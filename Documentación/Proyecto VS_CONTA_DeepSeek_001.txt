@@ -1,0 +1,164 @@
+========================================================================
+CONTEXTO DE SESIÓN — VS_CONTA
+Fecha: 2026-11-29
+Propósito: Continuar el desarrollo en la próxima sesión sin perder contexto.
+========================================================================
+
+1. ROL Y REGLAS DEL ASISTENTE
+------------------------------------------------------------------------
+- Rol: experto en Dart/Flutter (últimas estables), SOLID, DRY, KISS, YAGNI, UI/UX, instalación Linux, VPS, Firebird 2.5.9.
+- Rutas completas para todo archivo .dart.
+- Cambios de código: mostrar "BUSCA" y "REEMPLAZA POR" por separado.
+- Líneas de hasta 176 caracteres cuando sea posible; no tocar lo existente.
+- Lógica contable separada de widgets Flutter.
+- No alucinar: si hay duda, preguntar.
+- Español, trato de "tú", lenguaje asexuado.
+- Prefijos húngaros: s=String, i=int, b=bool, o=objeto, list=listas, func=funciones, Clase=clases propias. Nombres en español.
+
+2. ARQUITECTURA DECIDIDA
+------------------------------------------------------------------------
+- Backend Dart en VPS Ubuntu 22.04, escucha en 127.0.0.1:8080.
+- Nginx delante con TLS (Let's Encrypt) para www.vanguardiasystems.net.
+- Firebird 2.5.9 solo en 127.0.0.1:3050, nunca expuesto.
+- Clientes: Flutter Windows, Android y Web. Misma API HTTP/JSON.
+- Multi-tenant con aislamiento físico: cada cliente tiene su carpeta /vs_conta/<tenant>/ y su propia BD seguridad_<tenant>.fdb.
+- El cliente nunca envía rutas de archivos; envía alias lógico y el backend resuelve contra la BD de seguridad del tenant del JWT.
+- Registro cerrado: los tenants los crea el operador del VPS por CLI. Los usuarios los crea el admin de cada tenant.
+- Login requiere tres datos: tenant, username, password.
+- JWT + refresh token persistido en BD. Access token 15 min, refresh 7 días.
+- Contraseñas con Argon2id (OWASP 2024: m=19456, t=2, p=1).
+- API Key de DeepSeek vive solo en el VPS (variable de entorno). El cliente nunca la ve. La IA se usará más adelante, no ahora.
+- En producción no se usa CORS porque Flutter Web y API comparten origen https://www.vanguardiasystems.net. CORS solo opcional en desarrollo vía
+  ALLOWED_ORIGINS.
+- Acceso a Firebird vía ISQL ahora; migración a FFI (fbclient.so) después. La capa de acceso queda detrás de una interfaz para no tocar dominio.
+
+3. BASE DE DATOS DE SEGURIDAD (PLANTILLA)
+------------------------------------------------------------------------
+Archivo creado y poblado:
+  /vs_conta/_templates/seguridad_master.fdb
+Script:
+  /vs_conta/_templates/seguridad_master.sql
+Tablas verificadas (5):
+  - TENANT_INFO
+  - USUARIOS
+  - BASES_DATOS
+  - PERMISOS_BD
+  - REFRESH_TOKENS
+Generadores y triggers BEFORE INSERT creados para USUARIOS, BASES_DATOS y REFRESH_TOKENS. Firebird 2.5.9 no tiene IDENTITY ni BOOLEAN; se usan
+GENERATOR + TRIGGER y SMALLINT + CHECK.
+Campos relevantes:
+  USUARIOS: USR_IDENTI, USR_USERNAME, USR_PASSWORD (Argon2id PHC), USR_NOMBRE, USR_ACTIVO, USR_ES_ADMIN, USR_CREADO_EN.
+  BASES_DATOS: BDD_IDENTI, BDD_ALIAS, BDD_ARCHIVO, BDD_DESCRI, BDD_ACTIVA, BDD_CREADO_EN.
+  PERMISOS_BD: PRM_USR_ID, PRM_BDD_ID, PRM_NIVEL (1 lectura, 2 escritura, 3 admin).
+  REFRESH_TOKENS: RFT_IDENTI, RFT_USR_ID, RFT_TOKEN_HASH (SHA-256 hex),  RFT_EXPIRA_EN, RFT_REVOCADO, RFT_CREADO_EN.
+Plantilla de negocio pendiente: conta_master.fdb (para DBCOMPARER futuro).
+
+4. ARCHIVOS DEL BACKEND EN /opt/apis
+------------------------------------------------------------------------
+Existentes antes de hoy (no modificados en su lógica salvo server.dart):
+  /opt/apis/bin/server.dart
+  /opt/apis/lib/config/config.dart
+  /opt/apis/lib/db/firebird_service.dart
+  /opt/apis/lib/models/producto.dart
+  /opt/apis/lib/repositories/producto_repository.dart
+  /opt/apis/lib/routes/producto_routes.dart
+  /opt/apis/lib/server.dart
+  /opt/apis/pubspec.yaml
+
+Cambios aplicados hoy:
+  a) /opt/apis/pubspec.yaml: añadidas dependencias
+     dart_jsonwebtoken: ^2.14.0
+     cryptography: ^2.7.0
+     (dart pub get ejecutado correctamente)
+  b) /opt/apis/lib/config/config.dart: ampliado con:
+     tenantsRoot, securityMasterPath, businessMasterPath, jwtSecret, accessTokenTtl, refreshTokenTtl, allowedOrigins, mockTenant, mockUser,
+     mockPassword.
+     Variables de entorno: TENANTS_ROOT, SECURITY_MASTER, BUSINESS_MASTER, JWT_SECRET (mínimo 32 caracteres), ACCESS_TOKEN_MIN,
+     REFRESH_TOKEN_DAYS, ALLOWED_ORIGINS, MOCK_TENANT, MOCK_USER, MOCK_PASSWORD.
+  c) Nuevos archivos creados y validados con dart analyze:
+     /opt/apis/lib/infrastructure/jwt_service.dart
+     /opt/apis/lib/infrastructure/password_hasher.dart
+     /opt/apis/lib/application/auth_service.dart (MockAuthService)
+     /opt/apis/lib/routes/auth_routes.dart
+  d) /opt/apis/lib/server.dart modificado para montar AuthRoutes y usar
+     MockAuthService con JwtService. Ruta nueva:
+       POST /api/auth/login
+     Contrato de entrada:
+       { "tenant": "...", "username": "...", "password": "..." }
+     Contrato de salida 200:
+       { "accessToken", "refreshToken", "userId", "tenant", "username", "esAdmin" }
+     Salida 401: { "error": "Credenciales inválidas" }
+     Salida 400: { "error": "Datos incompletos" } o "Solicitud inválida".
+  e) Credenciales mock actuales: tenant=cluny, username=admin, password=1234 (configurables por entorno).
+  f) Prueba curl pendiente de confirmar:
+     curl -s -X POST http://127.0.0.1:8080/api/auth/login \
+       -H 'Content-Type: application/json' \
+       -d '{"tenant":"cluny","username":"admin","password":"1234"}'
+
+5. NGINX (CONFIRMADO)
+------------------------------------------------------------------------
+server_name vanguardiasystems.net www.vanguardiasystems.net;
+root /var/www/vsconta;
+location ^~ /api/ { proxy_pass http://127.0.0.1:8080; ... }
+No existe location /vs_conta apuntando a /, por lo que /vs_conta/_templates no está expuesto. Para publicar Flutter Web:
+  flutter build web --release --base-href /vs_conta/
+  copiar build/web/ a /var/www/vsconta/vs_conta/
+La API seguirá en /api/.
+
+6. DOCUMENTACIÓN DEL PROYECTO FLUTTER
+------------------------------------------------------------------------
+Repositorio: https://github.com/wojedav2104/vs_flutter_conta
+Carpeta Documentación, archivos leídos (prefijo 0):
+  00_00_01 especificaciones generales
+  00_00_02 nomenclatura
+  00_00_03 ventanas y UI
+  00_01 carpetas
+  00_02 drawer
+  00_03_01 y 00_03_02 ABMs
+  00_04 monedas
+  00_05 países
+Puntos clave:
+  - App: VS_CONTA. UI de primer nivel, muy fácil de usar.
+  - Login actual: nombre, contraseña con ojo, ¿olvidaste contraseña?, Ingresar, Cancelar, tema claro/oscuro.
+  - Ruta local del proyecto: D:\Flutter_aplicaciones\vs_conta\
+  - Pantalla de login: lib\generales\inicio\login.dart
+  - Widgets estandarizados para advertencia, confirmación, error, info.
+  - Drawer con secciones: Archivos, Tablas, Procesos, Informes, Utilitarios, Sistema. Ya previstos "5.1 Usuarios" y "6.1 Bases de Datos".
+  - ABMs con estructura fija: barra superior, grilla lateral izquierda, grilla de detalles editable, botones Agregar/Borrar/Modificar/Grabar/
+    Cancelar/Encontrar/Fin. Foco inicial en primera fila si hay datos.
+  - Monedas: PYG, PEN, EUR. Países: PRY, PER, FRA.
+
+7. PUNTO EXACTO DONDE QUEDAMOS
+------------------------------------------------------------------------
+Backend mock de login listo y compilando. Falta modificar Flutter:
+  1. Añadir campo "Empresa/Organización" a login.dart.
+  2. Añadir TextEditingController oControlEmpresa.
+  3. Modificar función ingresar() para llamar a POST /api/auth/login con {"tenant": empresa, "username": nombre, "password": contrasena}.
+  4. Si 200, navegar a pantalla principal. Si 401, mostrar error.
+Preguntas pendientes de responder por el usuario:
+  A. Confirmar ruta local exacta:
+     D:\Flutter_aplicaciones\vs_conta\lib\generales\inicio\login.dart
+  B. ¿El campo "Empresa/Organización" va antes o después del campo "Nombre"? (Actualmente el orden es Nombre → Contraseña).
+Con esas dos respuestas se entrega el bloque BUSCA/REEMPLAZA para login.dart y el método ingresar().
+
+8. TAREAS FUTURAS (NO INICIADAS)
+------------------------------------------------------------------------
+- Sustituir MockAuthService por FirebirdAuthService que lea seguridad_<tenant>.fdb y verifique Argon2id.
+- Implementar refresh y logout reales con REFRESH_TOKENS.
+- Middleware auth_middleware.dart que valide Bearer e inyecte JwtClaims en req.context.
+- CRUD de usuarios por tenant (/api/admin/usuarios) solo para esAdmin.
+- CRUD de bases de datos por tenant (/api/admin/bases) creando copia de conta_master.fdb.
+- CLI en VPS para crear tenants: dart run bin/vsconta.dart tenant create <nombre> (crea carpeta, copia seguridad_master.fdb, inserta TENANT_INFO y primer admin).
+- Migrar acceso Firebird de ISQL a FFI.
+- Integración futura con API DeepSeek de pago desde el backend, con lista blanca de consultas y aislamiento por tenant.
+- Implementar DBCOMPARER para Linux o equivalente.
+
+9. NOTAS FINALES
+------------------------------------------------------------------------
+- El mensaje "You have X% of today's quota remaining" pertenece a la interfaz gratuita de DeepSeek, no al backend. Desaparece al usar API de
+  pago. No afecta al código de VS_CONTA.
+- Firebird 2.5.9 está fuera de soporte; la seguridad depende del aislamiento en localhost y del backend.
+- No se ha tocado producto_routes.dart, producto_repository.dart ni firebird_service.dart en esta fase.
+========================================================================
+FIN DEL CONTEXTO
+========================================================================

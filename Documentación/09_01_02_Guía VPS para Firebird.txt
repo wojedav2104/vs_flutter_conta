@@ -1,28 +1,176 @@
-8. INSTALAR CADDY (PROXY INVERSO CON HTTPS AUTOMATICO PARA FLUTTER)
+================================================================================
+GUÍA DE CONFIGURACIÓN VPS (1024 MB RAM) - FIREBIRD 2.5.9 + API EN DART
+PARTE 2: Caddy (HTTPS), verificación y migración futura
+================================================================================
+
+RESUMEN DE LO QUE HAREMOS EN ESTA SEGUNDA PARTE:
+  8. Instalar Caddy como proxy inverso con HTTPS automático.
+  9. Verificar el stack completo (Firebird + API + Caddy).
+ 10. Notas para la migración futura a Firebird 5.x/6.x.
+ 11. Buenas prácticas de mantenimiento.
+================================================================================
+
+
+8. INSTALAR CADDY (PROXY INVERSO CON HTTPS AUTOMÁTICO)
 --------------------------------------------------------------------------------
+# Caddy se encarga de:
+#  - Recibir las peticiones HTTPS de la app Flutter en el puerto 443.
+#  - Obtener y renovar automáticamente el certificado SSL (Let's Encrypt).
+#  - Redirigir el tráfico a la API de Dart en localhost:8080.
+
 sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+  | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+  | sudo tee /etc/apt/sources.list.d/caddy-stable.list
 sudo apt update
 sudo apt install -y caddy
 
-# Configurar Caddyfile (apuntar tu subdominio al puerto de tu API Dart, ej: 8080)
+# Configurar el Caddyfile.
+# Reemplazá "tudominio.com.py" por tu dominio real (debe apuntar por DNS
+# a la IP pública de tu VPS antes de reiniciar Caddy).
 sudo nano /etc/caddy/Caddyfile
 
-# Reemplazar el contenido por:
-# tudominio.com.py {
-#     reverse_proxy localhost:8080
-# }
+# Contenido del Caddyfile:
+tudominio.com.py {
+    reverse_proxy localhost:8080
+}
 
-# Reiniciar Caddy para generar el certificado SSL gratuito:
+# Reiniciar Caddy para que genere el certificado SSL.
 sudo systemctl restart caddy
+sudo systemctl status caddy
+
+# NOTA: si querés añadir una capa extra de autenticación básica antes de
+# que la petición llegue a la API, podés usar:
+#   caddy hash-password
+# y agregar al bloque del dominio:
+#   basic_auth {
+#       usuario HASH_GENERADO
+#   }
+# Esto es opcional, pero recomendado si la API no tiene su propia
+# autenticación por token (JWT).
 
 
-9. NOTAS PARA LA FUTURA MIGRACION A FIREBIRD 5.X
+9. VERIFICAR EL STACK COMPLETO
 --------------------------------------------------------------------------------
-# Antes de desinstalar Firebird 2.5.9, respaldar tu base de datos en formato transportable:
-/opt/firebird/bin/gbak -b -v -user SYSDBA -password TU_CLAVE /var/lib/firebird/data/tu_base.fdb /tmp/respaldo_25.fbk
 
-# Luego de instalar Firebird 5.x, restaurar el respaldo:
-/opt/firebird/bin/gbak -c -v -user SYSDBA -password TU_CLAVE /tmp/respaldo_25.fbk /var/lib/firebird/data/tu_base_v5.fdb
+9.1. Firebird
+--------------------------------------------------------------------------------
+sudo service firebird status
+# Debe decir "Firebird is running" o similar.
+
+# Verificar que escucha en el puerto 3050 (solo localhost):
+sudo ss -tlnp | grep 3050
+
+
+9.2. API en Dart
+--------------------------------------------------------------------------------
+sudo systemctl status dart_api
+# Debe decir "active (running)".
+
+# Probar que la API responde localmente:
+curl http://localhost:8080/ping
+
+
+9.3. Caddy
+--------------------------------------------------------------------------------
+sudo systemctl status caddy
+
+# Probar que el dominio responde por HTTPS (desde tu PC, no desde el VPS):
+# curl https://tudominio.com.py/ping
+
+
+9.4. Consumo de memoria real
+--------------------------------------------------------------------------------
+free -h
+ps aux --sort=-%mem | head -n 11
+
+# Referencia: con 1 GB de RAM y este stack, el consumo típico debería ser:
+#  - Firebird:   ~200–300 MB (con las cachés configuradas)
+#  - API Dart:   ~50–100 MB
+#  - Caddy:      ~30–50 MB
+#  - SO + resto: ~300 MB
+#  - Total:      ~600–750 MB (deja margen para picos)
+
+
+10. NOTAS PARA LA MIGRACIÓN FUTURA A FIREBIRD 5.X / 6.X
+--------------------------------------------------------------------------------
+# REGLA DE ORO: el gbak de Firebird 2.5 respalda, el gbak de Firebird 5.x
+# restaura. NO al revés. El gbak nuevo no puede respaldar bases de datos
+# de versiones anteriores.
+
+# Paso 1: respaldar la base con el gbak de Firebird 2.5 (versión actual).
+/opt/firebird/bin/gbak -b -v \
+  -user SYSDBA -password TU_CLAVE \
+  /var/lib/firebird/data/tu_base.fdb \
+  /tmp/respaldo_25.fbk
+
+# Paso 2: instalar Firebird 5.x/6.x (Ubuntu 22.04 tiene paquetes .deb
+# oficiales; la instalación es directa).
+# sudo apt install firebird5-server
+
+# Paso 3: restaurar el respaldo con el gbak de la nueva versión.
+/usr/lib/firebird/5/bin/gbak -c -v \
+  -user SYSDBA -password TU_CLAVE \
+  /tmp/respaldo_25.fbk \
+  /var/lib/firebird/5/data/tu_base_v5.fdb
+
+
+11. BUENAS PRÁCTICAS DE MANTENIMIENTO
+--------------------------------------------------------------------------------
+
+11.1. Backups diarios automáticos (cron)
+--------------------------------------------------------------------------------
+# Crear un script de backup y programarlo con cron.
+sudo nano /usr/local/bin/backup_firebird.sh
+
+# Contenido del script:
+#!/bin/bash
+FECHA=$(date +%Y-%m-%d)
+/opt/firebird/bin/gbak -b -v \
+  -user SYSDBA -password TU_CLAVE \
+  /var/lib/firebird/data/tu_base.fdb \
+  /var/backups/firebird/tu_base_$FECHA.fbk
+# Rotación: borrar backups con más de 30 días
+find /var/backups/firebird -name "*.fbk" -mtime +30 -delete
+
+# Hacerlo ejecutable y programarlo para las 20:00 todos los días.
+sudo chmod +x /usr/local/bin/backup_firebird.sh
+sudo mkdir -p /var/backups/firebird
+sudo crontab -e
+# Agregar al final:
+# 0 20 * * * /usr/local/bin/backup_firebird.sh
+
+
+11.2. Actualizaciones de seguridad
+--------------------------------------------------------------------------------
+# Una vez por semana, aplicar actualizaciones de seguridad del SO:
+sudo apt update && sudo apt upgrade -y
+
+# NO actualizar Firebird sin antes respaldar.
+
+
+11.3. Monitoreo
+--------------------------------------------------------------------------------
+# Instalar htop para monitorear RAM/CPU en tiempo real:
+sudo apt install -y htop
+htop
+
+# Revisar logs de la API si algo falla:
+sudo journalctl -u dart_api -f
+
+# Revisar logs de Caddy:
+sudo journalctl -u caddy -f
+
+
+11.4. Seguridad
+--------------------------------------------------------------------------------
+# - NUNCA exponer el puerto 3050 de Firebird a internet.
+# - NUNCA ejecutar la API como root.
+# - Usar contraseñas fuertes para SYSDBA.
+# - Configurar autenticación por token (JWT) en la API.
+# - Mantener el SO actualizado.
+# - Si es posible, configurar fail2ban para bloquear intentos de SSH.
+================================================================================
+FIN DE LA GUÍA
 ================================================================================

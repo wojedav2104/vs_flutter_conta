@@ -1,7 +1,21 @@
 ================================================================================
-GUIA RAPIDA DE CONFIGURACION VPS (500 MB RAM) - FIREBIRD 2.5.9 + API EN DART
-Sistema Operativo Recomendado: Ubuntu 22.04 LTS o Debian 11/12
+GUÍA DE CONFIGURACIÓN VPS (1024 MB RAM) - FIREBIRD 2.5.9 + API EN DART
+Sistema Operativo: Ubuntu 22.04 x64
 ================================================================================
+
+
+RESUMEN DE LO QUE HAREMOS EN ESTA PRIMERA PARTE:
+  1. Actualizar el sistema.
+  2. Crear swap de 2 GB.
+  3. Configurar firewall (UFW).
+  4. Instalar Firebird 2.5.9.
+  5. Optimizar memoria de Firebird para 1 GB de RAM.
+  6. Preparar directorios para la base de datos y la API.
+  7. Compilar e instalar la API de Dart como servicio (systemd).
+
+La segunda parte cubre Caddy (HTTPS), verificación y migración futura.
+================================================================================
+
 
 1. ACTUALIZAR EL SISTEMA
 --------------------------------------------------------------------------------
@@ -9,9 +23,10 @@ sudo apt update && sudo apt upgrade -y
 sudo apt install -y curl wget ufw nano tar libncurses5 libtommath1
 
 
-2. CREAR MEMORIA SWAP DE 2 GB (OBLIGATORIO PARA 500 MB DE RAM)
+2. CREAR MEMORIA SWAP DE 2 GB (RECOMENDADO CON 1 GB DE RAM)
 --------------------------------------------------------------------------------
-# Crear archivo swap de 2GB
+# Con 1 GB de RAM, el swap ya no es crítico, pero sigue siendo una buena red de seguridad ante picos de consumo (Firebird + API + Caddy).
+
 sudo fallocate -l 2G /swapfile
 sudo chmod 600 /swapfile
 sudo mkswap /swapfile
@@ -20,96 +35,177 @@ sudo swapon /swapfile
 # Hacerlo permanente tras reinicios
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 
-# Optimizar uso de swap para servidores con poca RAM
+# Optimizar uso de swap: que el SO prefiera mantener datos en RAM y solo recurra al swap cuando sea realmente necesario.
 sudo sysctl vm.swappiness=10
 echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.conf
 
-# Verificar que la swap este activa
+# Verificar que la swap está activa
 free -h
 
 
-3. CONFIGURAR FIREWALL BASICO (UFW)
+3. CONFIGURAR FIREWALL BÁSICO (UFW)
 --------------------------------------------------------------------------------
-# Permitir SSH (Puerto 22) y HTTP/HTTPS (80 y 443 para tu API)
-# IMPORTANTE: NO abrir el puerto 3050 de Firebird hacia internet
+# IMPORTANTE: UFW puede bloquear tu conexión SSH si no habilitás el puerto 22 ANTES de activarlo. Verificá dos veces antes de ejecutar
+# el "ufw enable".
+
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
-sudo ufw allow 22/tcp
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
+sudo ufw allow 22/tcp       # SSH (para que no te quedes afuera)
+sudo ufw allow 80/tcp       # HTTP (Caddy redirige a HTTPS)
+sudo ufw allow 443/tcp      # HTTPS (Caddy)
 sudo ufw enable
 sudo ufw status
 
+# NOTA: NO abrir el puerto 3050. Firebird debe ser accesible solo desde localhost (la API es la única que hablará con Firebird).
 
-4. INSTALAR FIREBIRD 2.5.9 (SUPERCLASSIC O SUPERSERVER)
+
+4. INSTALAR FIREBIRD 2.5.9 (SUPERSERVER)
 --------------------------------------------------------------------------------
-# Nota: En Debian/Ubuntu reciente se crea enlace simbolico para libtommath
-sudo ln -s /usr/lib/x86_64-linux-gnu/libtommath.so.1 /usr/lib/x86_64-linux-gnu/libtommath.so.0
+# Enlace simbólico para libtommath (necesario en Ubuntu 22.04).
+# El "-sf" fuerza la creación aunque el archivo ya exista, evitando errores si se ejecuta el script más de una vez.
 
-# Descargar Firebird 2.5.9 (64-bit SuperServer - menor consumo de RAM para pruebas)
+sudo ln -sf /usr/lib/x86_64-linux-gnu/libtommath.so.1 /usr/lib/x86_64-linux-gnu/libtommath.so.0
+
+# Descargar Firebird 2.5.9 SuperServer (64-bit)
+
 cd /tmp
 wget https://github.com/FirebirdSQL/firebird/releases/download/R2_5_9/FirebirdSS-2.5.9.27139-0.amd64.tar.gz
 tar -xzvf FirebirdSS-2.5.9.27139-0.amd64.tar.gz
 cd FirebirdSS-2.5.9.27139-0.amd64
 
-# Ejecutar instalador (te pedira crear la contrasena para SYSDBA)
+# Ejecutar el instalador (te pedirá la contraseña de SYSDBA). IMPORTANTE: usar una contraseña fuerte. NUNCA "masterkey" en producción.
+
 sudo ./install.sh
 
-# Verificar que Firebird este corriendo en localhost
-sudo systemctl status firebird || ps aux | grep fbserver
+# Verificar que Firebird está corriendo. OJO: Firebird 2.5.9 instalado desde tarball usa un script init.d, NO systemd. 
+# Por eso usamos "service" y no "systemctl".
+
+sudo service firebird status
+
+# También puedes ver el proceso directamente:
+
+ps aux | grep fbserver
 
 
-5. OPTIMIZAR MEMORIA DE FIREBIRD (PARA 500 MB RAM)
+5. OPTIMIZAR MEMORIA DE FIREBIRD PARA 1 GB DE RAM
 --------------------------------------------------------------------------------
-# Editar configuracion de Firebird
 sudo nano /opt/firebird/firebird.conf
 
-# Buscar y ajustar estas lineas (quitar el # inicial si lo tiene):
-# DefaultDbCachePages = 2048
-# TempCacheLimit = 8388608
+# Buscar (o agregar al final) y ajustar estas líneas. Se quita el "#" inicial si lo tienen.
 
-# Reiniciar Firebird para aplicar cambios
-sudo /etc/init.d/firebird restart
+# Caché de páginas por base de datos. 8192 páginas × 8 KB ≈ 64 MB de caché por base de datos.
+
+DefaultDbCachePages = 8192
+
+# Caché temporal en BYTES (~200 MB, ~20 % de la RAM total).
+# NO usar 8388608 (8 MB): es demasiado bajo y degrada ORDER BY/GROUP BY.
+
+TempCacheLimit = 209715200
+
+# Caché del sistema de archivos por archivo (~2 MB por archivo).
+
+MaxFileSystemCache = 512
+
+# Reiniciar Firebird para aplicar los cambios.
+
+sudo service firebird restart
+sudo service firebird status
 
 
-6. PREPARAR DIRECTORIOS PARA TU BASE DE DATOS Y API EN DART
+6. PREPARAR DIRECTORIOS PARA LA BASE DE DATOS Y LA API
 --------------------------------------------------------------------------------
-# Crear carpeta para tus bases de datos .fdb
+# Carpeta para las bases .fdb (debe pertenecer al usuario "firebird")
+
 sudo mkdir -p /var/lib/firebird/data
 sudo chown -R firebird:firebird /var/lib/firebird/data
 
-# Crear carpeta para el binario compilado de tu API en Dart
-sudo mkdir -p /opt/mi_api_dart
-sudo chown -R $USER:$USER /opt/mi_api_dart
+# Carpeta para el binario compilado de la API en Dart
+
+sudo mkdir -p /opt/apis
 
 
-7. EJECUTAR TU API DE DART COMO SERVICIO EN SEGUNDO PLANO (SYSTEMD)
+7. COMPILAR E INSTALAR LA API DE DART COMO SERVICIO (SYSTEMD)
 --------------------------------------------------------------------------------
-# Subir tu binario compilado en Linux (ej: api_server) a /opt/mi_api_dart/api_server
-# Darle permisos de ejecucion:
-chmod +x /opt/mi_api_dart/api_server
 
-# Crear el servicio systemd:
+7.1. Instalar el SDK de Dart en el VPS
+--------------------------------------------------------------------------------
+# IMPORTANTE: si compilas en Windows con "dart compile exe", el binario resultante es para Windows (.exe) y NO funciona en Linux. Por eso
+# compilamos directamente en el VPS.
+
+sudo apt install -y apt-transport-https
+wget -qO- https://dl-ssl.google.com/linux/linux_signing_key.pub \
+  | sudo gpg --dearmor -o /usr/share/keyrings/dart.gpg
+echo 'deb [signed-by=/usr/share/keyrings/dart.gpg arch=amd64] https://storage.googleapis.com/download.dartlang.org/linux/debian stable main' \
+  | sudo tee /etc/apt/sources.list.d/dart_stable.list
+sudo apt update
+sudo apt install -y dart
+
+# Verificar la instalación
+
+dart --version
+
+
+7.2. Compilar la API
+--------------------------------------------------------------------------------
+# Subir el código fuente de la API a /opt/apis (con scp, rsync, git clone, o como prefieras).
+
+cd /opt/apis
+dart pub get
+dart compile exe bin/server.dart -o api_server
+
+# Verificar que el binario es para Linux (debe decir "ELF 64-bit")
+
+file api_server
+chmod +x api_server
+
+
+7.3. Crear el usuario dedicado para el servicio
+--------------------------------------------------------------------------------
+# NUNCA ejecutar la API como root. Creamos un usuario de sistema sin home ni shell, que solo puede ejecutar el binario.
+
+sudo adduser --system --group --no-create-home --shell /usr/sbin/nologin dart-api
+
+# Dar permisos al usuario sobre el directorio de la API
+
+sudo chown -R dart-api:dart-api /opt/apis
+
+
+7.4. Crear el servicio systemd
+--------------------------------------------------------------------------------
 sudo nano /etc/systemd/system/dart_api.service
 
-# Pegar el siguiente contenido dentro del archivo y guardar (Ctrl+O, Enter, Ctrl+X):
+# Pegar el siguiente contenido COMPLETO (Ctrl+O, Enter, Ctrl+X para guardar):
+
 [Unit]
 Description=API Backend en Dart para Flutter
 After=network.target
 
 [Service]
 Type=simple
-User=root
-WorkingDirectory=/opt/mi_api_dart
-ExecStart=/opt/mi_api_dart/api_server
+User=dart-api
+Group=dart-api
+WorkingDirectory=/opt/apis
+ExecStart=/opt/apis/api_server
 Restart=always
 RestartSec=3
+
+# Endurecimiento de seguridad (sandboxing)
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/apis
 
 [Install]
 WantedBy=multi-user.target
 
-# Activar e iniciar el servicio:
+# Activar e iniciar el servicio
+
 sudo systemctl daemon-reload
 sudo systemctl enable dart_api
 sudo systemctl start dart_api
 sudo systemctl status dart_api
+
+# Para ver los logs en vivo si algo falla:
+# sudo journalctl -u dart_api -f
