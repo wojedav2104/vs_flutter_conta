@@ -11,11 +11,13 @@ import '../temas/temas.dart';
 import '../validaciones/cap_validar.dart';
 import '../widgets/controles_preferencias.dart';
 import '../widgets/ventana_mensaje.dart';
+
 import 'pantalla_principal.dart';
 
 
 /// Pantalla de login de VS_CONTA.
 class ClaseLogin extends StatefulWidget {
+
   const ClaseLogin({
     super.key,
     required this.funcAlCambiar,
@@ -26,56 +28,72 @@ class ClaseLogin extends StatefulWidget {
   final ClasePreferencias oPreferencias;
 
   @override
-  State<ClaseLogin> createState() => ClaseEstadoLogin();
+  State<ClaseLogin> createState() => _ClaseEstadoLogin();
+
 }
 
-class ClaseEstadoLogin extends State<ClaseLogin> {
+
+class _ClaseEstadoLogin extends State<ClaseLogin> {
 
   bool bMostrarContrasena = false;
 
   final TextEditingController oControlContrasena = TextEditingController();
+  final TextEditingController oControlEmpresa    = TextEditingController();
   final TextEditingController oControlNombre     = TextEditingController();
 
   @override
   void initState() {
+
     super.initState();
+
     oControlContrasena.text = ClaseCapValidar.sContrasenaInicial;
+    oControlEmpresa.text    = ClaseCapValidar.sEmpresaInicial;
     oControlNombre.text     = ClaseCapValidar.sNombreInicial;
+
   }
 
   @override
   void dispose() {
+
     oControlContrasena.dispose();
+    oControlEmpresa.dispose();
     oControlNombre.dispose();
+
     super.dispose();
+
   }
 
   // ── Acciones ────────────────────────────────────────────────────────────
 
-  /// Sale de la aplicación, previa confirmación para evitar salidas
-  /// accidentales.
+  /// Sale de la aplicación, previa confirmación para evitar salidas accidentales.
   Future<void> cancelar() async {
+
     final String sIdioma = widget.oPreferencias.getIdioma();
+
     if (!mounted) return;
+
     final EnumRespuestaConfirmacion oRespuesta = await funcMostrarConfirmacion(
       context,
       sIdioma,
-      ClaseIdiomas.getTexto('aplicacion', sIdioma),
+      ClaseIdiomas.getTexto('aplicacion'    , sIdioma),
       ClaseIdiomas.getTexto('confirmarSalir', sIdioma),
       bMostrarCancelar : false,
     );
+
     if (oRespuesta == EnumRespuestaConfirmacion.si && mounted) {
       SystemNavigator.pop();
     }
+
   }
 
   Future<void> ingresar() async {
 
     final String sIdioma     = widget.oPreferencias.getIdioma();
-    final String sNombre     = oControlNombre.text.trim();
     final String sContrasena = oControlContrasena.text;
+    final String sEmpresa    = oControlEmpresa.text;
+    final String sNombre     = oControlNombre.text.trim();
 
-    if (sNombre.isEmpty || sContrasena.isEmpty) {
+    if (sEmpresa.isEmpty || sNombre.isEmpty || sContrasena.isEmpty) {
       if (!mounted) return;
       await funcMostrarError(
         context,
@@ -85,7 +103,8 @@ class ClaseEstadoLogin extends State<ClaseLogin> {
       );
       return;
     }
-    if (!ClaseCapValidar.validarCredenciales(sNombre, sContrasena)) {
+
+    if (!ClaseCapValidar.validarCredenciales(sEmpresa, sNombre, sContrasena)) {
       if (!mounted) return;
       await funcMostrarError(
         context,
@@ -95,7 +114,9 @@ class ClaseEstadoLogin extends State<ClaseLogin> {
       );
       return;
     }
+
     if (!mounted) return;
+
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (oContexto) => ClasePantallaPrincipal(
@@ -108,19 +129,23 @@ class ClaseEstadoLogin extends State<ClaseLogin> {
   }
 
   /// Recuperación de contraseña: pide el e-mail y muestra el aviso estándar.
-  /// TODO: cuando exista conexión con la BD, verificar que el e-mail esté
-  /// registrado y enviar el mensaje para crear la nueva contraseña.
+  /// TODO: cuando exista conexión con la BD, verificar que el e-mail esté registrado y enviar el mensaje para crear la nueva contraseña.
   Future<void> recuperarContrasena() async {
+
     final String sIdioma = widget.oPreferencias.getIdioma();
+
     if (!mounted) return;
+
     final String? sCorreo = await funcMostrarPedirTexto(
       context,
       sIdioma,
       ClaseIdiomas.getTexto('olvidasteContrasena', sIdioma),
-      ClaseIdiomas.getTexto('olvidasteMensaje', sIdioma),
-      ClaseIdiomas.getTexto('correoElectronico', sIdioma),
+      ClaseIdiomas.getTexto('olvidasteMensaje'   , sIdioma),
+      ClaseIdiomas.getTexto('correoElectronico'  , sIdioma),
     );
+
     if (sCorreo == null || !mounted) return;
+
     if (!ClaseCapValidar.esCorreoValido(sCorreo)) {
       await funcMostrarError(
         context,
@@ -130,12 +155,14 @@ class ClaseEstadoLogin extends State<ClaseLogin> {
       );
       return;
     }
+
     await funcMostrarInformacion(
       context,
       sIdioma,
       ClaseIdiomas.getTexto('aplicacion', sIdioma),
       ClaseIdiomas.getTexto('olvidasteConfirmacion', sIdioma),
     );
+
   }
 
   // ── Construcción de la interfaz ─────────────────────────────────────────
@@ -170,9 +197,7 @@ class ClaseEstadoLogin extends State<ClaseLogin> {
       width : ClaseGenLayout.dAnchoTarjetaLogin,
       child : Card(
         elevation : ClaseGenLayout.dElevacionTarjeta,
-        shape     : RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(ClaseGenRadios.dGrande),
-        ),
+        shape     : RoundedRectangleBorder(borderRadius: BorderRadius.circular(ClaseGenRadios.dGrande),),
         child: Padding(
           padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio32),
           child   : Column(
@@ -188,13 +213,15 @@ class ClaseEstadoLogin extends State<ClaseLogin> {
                   top    : ClaseGenEspacios.dEspacio08,
                   bottom : ClaseGenEspacios.dEspacio32,
                 ),
-                width      : ClaseGenEspacios.dEspacio64,
-                height     : ClaseGenEspacios.dEspacio04,
                 decoration : BoxDecoration(
                   color        : ClaseGenTemas.colorAcento(oContexto),
                   borderRadius : BorderRadius.circular(ClaseGenRadios.dCompleto),
                 ),
+                height     : ClaseGenEspacios.dEspacio04,
+                width      : ClaseGenEspacios.dEspacio64,
               ),
+              construirCampoEmpresa(oContexto),
+              const SizedBox(height: ClaseGenEspacios.dEspacio20),
               construirCampoNombre(oContexto),
               const SizedBox(height: ClaseGenEspacios.dEspacio20),
               construirCampoContrasena(oContexto),
@@ -218,6 +245,28 @@ class ClaseEstadoLogin extends State<ClaseLogin> {
     );
   }
 
+  Widget construirCampoEmpresa(BuildContext oContexto) {
+    final String sIdioma = widget.oPreferencias.getIdioma();
+    return TextField(
+      controller      : oControlEmpresa,
+      autofocus       : true,                       // ← foco inicial (decisión 3)
+      style           : ClaseGenEstilosTexto.textoCampo(oContexto),
+      textInputAction : TextInputAction.next,
+      decoration      : InputDecoration(
+        label : Row(
+          mainAxisSize : MainAxisSize.min,
+          children     : <Widget>[
+            Text(ClaseIdiomas.getTexto('Empresa u Organización', sIdioma), style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
+            Text(' *', style: ClaseGenEstilosTexto.etiquetaCampo(oContexto).copyWith(color: Theme.of(oContexto).colorScheme.error)),
+          ],
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(ClaseGenRadios.dPequeno),
+        ),
+      ),
+    );
+  }
+
   Widget construirCampoNombre(BuildContext oContexto) {
     final String sIdioma = widget.oPreferencias.getIdioma();
     return TextField(
@@ -229,11 +278,8 @@ class ClaseEstadoLogin extends State<ClaseLogin> {
         label : Row(
           mainAxisSize : MainAxisSize.min,
           children     : <Widget>[
-            Text(ClaseIdiomas.getTexto('nombre', sIdioma),
-                 style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
-            Text(' *',
-                 style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)
-                          .copyWith(color: Theme.of(oContexto).colorScheme.error)),
+            Text(ClaseIdiomas.getTexto('nombre', sIdioma), style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
+            Text(' *', style: ClaseGenEstilosTexto.etiquetaCampo(oContexto).copyWith(color: Theme.of(oContexto).colorScheme.error)),
           ],
         ),
         border: OutlineInputBorder(
@@ -257,16 +303,13 @@ class ClaseEstadoLogin extends State<ClaseLogin> {
         label : Row(
           mainAxisSize : MainAxisSize.min,
           children     : <Widget>[
-            Text(ClaseIdiomas.getTexto('contrasena', sIdioma),
-                 style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
-            Text(' *',
-                 style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)
-                          .copyWith(color: Theme.of(oContexto).colorScheme.error)),
+            Text(ClaseIdiomas.getTexto('contrasena', sIdioma), style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
+            Text(' *', style: ClaseGenEstilosTexto.etiquetaCampo(oContexto).copyWith(color: Theme.of(oContexto).colorScheme.error)),
           ],
         ),
         suffixIcon: IconButton(
-          tooltip   : ClaseIdiomas.getTexto('verContrasena', sIdioma),
           icon      : Icon(bMostrarContrasena ? Icons.visibility_off : Icons.visibility),
+          tooltip   : ClaseIdiomas.getTexto('verContrasena', sIdioma),
           onPressed : () => setState(() => bMostrarContrasena = !bMostrarContrasena),
         ),
         border: OutlineInputBorder(

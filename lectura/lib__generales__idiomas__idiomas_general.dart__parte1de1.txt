@@ -14,7 +14,7 @@ abstract final class ClaseIdiomasGeneral {
     'claro'                   : 'Claro',
     'configuracion'           : 'Configuración',
     'contrasena'              : 'Contraseña',
-    'credencialesIncorrectas' : 'El nombre o la contraseña no son correctos',
+    'credencialesIncorrectas' : 'Las credenciales que ingresaste no son correctas. Verifícalas',
     'enPreparacion'           : 'Este módulo estará disponible próximamente',
     'espanol'                 : 'Español',
     'formatoFechas'           : 'Formato de fechas',

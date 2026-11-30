@@ -3,13 +3,10 @@ import '../utilitarios/formatos.dart';
 import '../modelos/documentos.dart';
 
 
-/// Validaciones de los distintos tipos de datos, con mensajes en el idioma
-/// del usuario. Todas devuelven null si el valor es válido, o un mensaje de
-/// error traducido. Las cadenas de error admiten {0}, {1} (cuando el texto
-/// traducido se construye por partes).
+/// Validaciones de los distintos tipos de datos, con mensajes en el idioma del usuario. Todas devuelven null si el valor es válido, o un mensaje de error traducido. 
+/// Las cadenas de error admiten {0}, {1} (cuando el texto traducido se construye por partes).
 ///
-/// Los textos de error (valid*) se definen en idiomas_validaciones y se usan
-/// con ClaseIdiomas.getTexto + replaceAll.
+/// Los textos de error (valid*) se definen en idiomas_validaciones y se usan con ClaseIdiomas.getTexto + replaceAll.
 class ClaseCapValidar {
 
   // ── Texto ─────────────────────────────────────────────────────────────
@@ -17,8 +14,7 @@ class ClaseCapValidar {
   /// El valor no puede estar vacío.
   static String? validarObligatorio(String sValor, String sEtiqueta, String sIdioma) {
     if (sValor.trim().isEmpty) {
-      return ClaseIdiomas.getTexto('validObligatorio', sIdioma)
-          .replaceAll('{0}', sEtiqueta);
+      return ClaseIdiomas.getTexto('validObligatorio', sIdioma).replaceAll('{0}', sEtiqueta);
     }
     return null;
   }
@@ -75,8 +71,7 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// El valor debe tener exactamente iCantidad dígitos (se ignoran los
-  /// espacios en blanco).
+  /// El valor debe tener exactamente iCantidad dígitos (se ignoran los espacios en blanco).
   static String? validarDigitosExactos(
       String sValor, String sEtiqueta, int iCantidad, String sIdioma) {
     final String sDigitos = sValor.replaceAll(' ', '');
@@ -88,9 +83,7 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// Moneda: máximo 12 dígitos enteros y 2 decimales. Con los puntos de
-  /// separación de miles, el valor mostrado no supera los 15 caracteres
-  /// (la máscara '999.999.999.999').
+  /// Moneda: máximo 12 dígitos enteros y 2 decimales. Con los puntos de separación de miles, el valor mostrado no supera los 15 caracteres (la máscara '999.999.999.999').
   static String? validarNumeroValor(
       String sValor, String sEtiqueta, String sIdioma) {
     final String sTexto = sValor.trim();
@@ -103,9 +96,7 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// Valor según el Tipo de documento: el máximo es el mismo para todos los
-  /// tipos (12 dígitos enteros y 2 decimales). Se conserva el parámetro del
-  /// tipo por si en el futuro algún tipo admite otro ancho.
+  /// Valor según el Tipo de documento: el máximo es el mismo para todos los tipos (12 dígitos enteros y 2 decimales). Se conserva el parámetro del tipo por si en el futuro algún tipo admite otro ancho.
   static String? validarNumeroValorPorTipo(
       String sValor, String sTipoDocumento, String sEtiqueta, String sIdioma) {
     return validarNumeroValor(sValor, sEtiqueta, sIdioma);
@@ -126,11 +117,9 @@ class ClaseCapValidar {
 
   /// Formato del N° de documento según el Tipo de documento.
   ///
-  /// - Los comprobantes con timbrado (01, 02, 03, 04, 06, 09, 10) admiten
-  ///   solo dígitos y deben tener 13 (con o sin los guiones).
+  /// - Los comprobantes con timbrado (01, 02, 03, 04, 06, 09, 10) admiten solo dígitos y deben tener 13 (con o sin los guiones).
   /// - Los tipos 05, 07, 08, 11 admiten de 5 a 13 dígitos.
-  /// - Los tipos 12 a 18 (boletas, controles internos, entradas) requieren
-  ///   exactamente 7 dígitos.
+  /// - Los tipos 12 a 18 (boletas, controles internos, entradas) requieren exactamente 7 dígitos.
   static String? validarNumeroDocumentoPorTipo(
       String sValor, String sTipoDocumento, String sEtiqueta, String sIdioma) {
     final String sTexto = sValor.trim();
@@ -249,16 +238,11 @@ class ClaseCapValidar {
 
   /// Dígito verificador del R.U.C. (algoritmo Módulo 11 de la DNIT/SET).
   ///
-  /// Los dígitos de la base se multiplican de derecha a izquierda por los
-  /// factores 2, 3, 4, 5, 6, 7, 8, 9, 10 y 11 (el factor crece con la
-  /// posición y NO se recicla). Se calcula el resto de la suma dividida por
-  /// 11: si el resto es 0 o 1 el dígito verificador es 0; si no, es
-  /// 11 menos el resto (equivalente a: si el resultado es 10 o 11, DV = 0).
+  /// Los dígitos de la base se multiplican de derecha a izquierda por los factores 2, 3, 4, 5, 6, 7, 8, 9, 10 y 11 (el factor crece con la posición y NO se recicla). Se calcula el resto de la suma dividida por 11:
+  /// si el resto es 0 o 1 el dígito verificador es 0; si no, es 11 menos el resto (equivalente a: si el resultado es 10 o 11, DV = 0).
   ///
-  /// Recibe la base del RUC (por ejemplo '80101319') o el RUC completo
-  /// (por ejemplo '80101319-4') y devuelve el dígito verificador calculado.
-  /// Ejemplos verificados: 80101319 → 4, 1069218 → 5, 80031238 → 4,
-  /// 80014477 → 5.
+  /// Recibe la base del RUC (por ejemplo '80101319') o el RUC completo (por ejemplo '80101319-4') y devuelve el dígito verificador calculado.
+  /// Ejemplos verificados: 80101319 → 4, 1069218 → 5, 80031238 → 4, 80014477 → 5.
   static int funcDigitoVerificador(String sRuc) {
     final String sBase = sRuc.split('-').first.replaceAll(RegExp(r'[^0-9]'), '');
     int iSuma   = 0;
@@ -272,12 +256,8 @@ class ClaseCapValidar {
     return iDv;
   }
 
-  /// Completa un RUC escrito solo con la base, agregando el guion y el
-  /// dígito verificador ('1069218' → '1069218-5'). También completa
-  /// '1069218-'. Devuelve null si no hay nada que completar (valor vacío,
-  /// ya con dígito verificador o con formato no reconocido).
-  /// Es la ayuda al usuario al salir del campo; la validación al grabar
-  /// (validarRuc) sigue exigiendo el formato completo.
+  /// Completa un RUC escrito solo con la base, agregando el guion y el dígito verificador ('1069218' → '1069218-5'). También completa '1069218-'. Devuelve null si no hay nada que completar (valor vacío, ya con 
+  /// dígito verificador o con formato no reconocido). Es la ayuda al usuario al salir del campo; la validación al grabar (validarRuc) sigue exigiendo el formato completo.
   static String? funcCompletarRuc(String sValor) {
     final String sTexto = sValor.trim();
     if (sTexto.isEmpty) return null;
@@ -300,8 +280,7 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// La fecha debe ser válida y estar entre fMinima y fMaxima (ambas
-  /// incluidas). Vacío se acepta (la obligatoriedad la define el campo).
+  /// La fecha debe ser válida y estar entre fMinima y fMaxima (ambas incluidas). Vacío se acepta (la obligatoriedad la define el campo).
   /// Ej: fechas de movimientos → hasta el 31/12 del año actual;
   /// vigencia de los timbrados → hasta el 31/12 del año que viene.
   static String? validarFechaEnRango(
@@ -354,11 +333,9 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// El año de la fecha debe ser el año actual o el anterior (spec 02_05:
-  /// fecha de la retención). Una fecha no vacía con formato inválido
-  /// también es error.
+  /// El año de la fecha debe ser el año actual o el anterior (spec 02_05: fecha de la retención). Una fecha no vacía con formato inválido también es error.
   static String? validarFechaAnoActualOAnterior(
-      String sValor, String sEtiqueta, String sIdioma) {
+    String sValor, String sEtiqueta, String sIdioma) {
     final String sTexto = sValor.trim();
     if (sTexto.isEmpty) return null;
     final DateTime? fValor = funcParsearFecha(sTexto);
@@ -374,9 +351,9 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// La fecha debe estar entre el 1 de enero del ejercicio contable y
-  /// a) la fecha de hoy si el ejercicio es el año actual, o b) el 31 de
-  /// diciembre del ejercicio si es anterior al año actual.
+  /// La fecha debe estar entre el 1 de enero del ejercicio contable y:
+  /// a) la fecha de hoy si el ejercicio es el año actual, o 
+  /// b) el 31 de diciembre del ejercicio si es anterior al año actual.
   static String? validarFechaEnEjercicio(
       String sValor, String sEjercicio, String sEtiqueta, String sIdioma) {
     final int?      iEjercicio = int.tryParse(sEjercicio.trim());
@@ -395,8 +372,7 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// El ejercicio debe ser un año dentro del rango admitido por la
-  /// aplicación (ClaseFechas es la única fuente de esos límites).
+  /// El ejercicio debe ser un año dentro del rango admitido por la aplicación (ClaseFechas es la única fuente de esos límites).
   static String? validarEjercicio(String sValor, String sEtiqueta, String sIdioma) {
     final String sTexto = sValor.trim();
     if (sTexto.isEmpty) return null;
@@ -469,9 +445,7 @@ class ClaseCapValidar {
 
   // ── Cuentas contables ─────────────────────────────────────────────────
 
-  /// Formato de cuenta 99.99.99.99.99: hasta 5 grupos de números
-  /// separados por puntos (el primero de 1 o 2 dígitos y los demás de
-  /// exactamente 2 dígitos).
+  /// Formato de cuenta 99.99.99.99.99: hasta 5 grupos de números separados por puntos (el primero de 1 o 2 dígitos y los demás de exactamente 2 dígitos).
   static String? validarFormatoCuenta(String sValor, String sEtiqueta, String sIdioma) {
     final String sTexto = sValor.trim();
     if (sTexto.isEmpty) return null;
@@ -481,9 +455,7 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// true si sValor tiene el formato de cuenta 99.99.99.99.99: el primer
-  /// grupo tiene 1 o 2 dígitos y los demás exactamente 2 dígitos,
-  /// separados por puntos, hasta 5 grupos.
+  /// true si sValor tiene el formato de cuenta 99.99.99.99.99: el primer grupo tiene 1 o 2 dígitos y los demás exactamente 2 dígitos, separados por puntos, hasta 5 grupos.
   /// Ejemplos válidos: 1, 1.01, 2.03.01, 3.05.02.09, 10.02.05.03.04.
   static bool esFormatoCuenta(String sValor) =>
       RegExp(r'^\d{1,2}(\.\d{2}){0,4}$').hasMatch(sValor.trim());
@@ -504,8 +476,7 @@ class ClaseCapValidar {
     return sCuenta.substring(0, sCuenta.lastIndexOf('.'));
   }
 
-  /// La cuenta superior es obligatoria en las cuentas con más de un grupo
-  /// (las raíces —"1", "10"— no tienen superior).
+  /// La cuenta superior es obligatoria en las cuentas con más de un grupo (las raíces —"1", "10"— no tienen superior).
   static String? validarCuentaSuperior(
       String sNumeroCuenta, String sCuentaSuperior, String sIdioma) {
     if (contarGruposCuenta(sNumeroCuenta) > 1 && sCuentaSuperior.trim().isEmpty) {
@@ -527,8 +498,7 @@ class ClaseCapValidar {
   }
 
   /// La subcuenta debe tener exactamente 5 dígitos, entre 00001 y 99999.
-  /// El valor tecleado con menos dígitos se completa con ceros a la
-  /// izquierda antes de validar (regla: 1 → 00001, 123 → 00123).
+  /// El valor tecleado con menos dígitos se completa con ceros a la izquierda antes de validar (regla: 1 → 00001, 123 → 00123).
   static String? validarNumeroSubcuenta(
       String sValor, String sEtiqueta, String sIdioma) {
     final String sTexto = sValor.trim();
@@ -587,15 +557,15 @@ class ClaseCapValidar {
 
   /// Credenciales iniciales. Más adelante vendrán del ABM de Usuarios y de la BD.
   static const String sContrasenaInicial = '1234';
+  static const String sEmpresaInicial    = '';
   static const String sNombreInicial     = 'admin';
 
   /// Valida las credenciales del login.
-  static bool validarCredenciales(String sNombre, String sContrasena) {
-    return sNombre == sNombreInicial && sContrasena == sContrasenaInicial;
+  static bool validarCredenciales(String sEmpresa, String sNombre, String sContrasena) {
+    return sEmpresa == 'cluny' && sNombre == sNombreInicial && sContrasena == sContrasenaInicial;
   }
 
   /// Formato básico del e-mail.
-  static bool esCorreoValido(String sCorreo) =>
-      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(sCorreo);
+  static bool esCorreoValido(String sCorreo) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(sCorreo);
 
 }
