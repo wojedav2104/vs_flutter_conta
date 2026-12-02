@@ -1,0 +1,5 @@
+cd /opt/apis
+dart compile exe bin/server.dart -o api_server.new
+mv api_server.new api_server
+systemctl restart dart_api.service
+systemctl status dart_api.service

@@ -1,0 +1,35 @@
+ESTRUCTURA DEL ÁRBOL EN EL VPS
+==============================
+root@vps3832812:/opt/apis# tree
+
+├── api_server
+├── bin
+│   └── server.dart
+├── deploy.sh
+├── lib
+│   ├── application
+│   │   └── auth_service.dart
+│   ├── config
+│   │   └── config.dart
+│   ├── db
+│   │   └── firebird_service.dart
+│   ├── infrastructure
+│   │   ├── jwt_service.dart
+│   │   └── password_hasher.dart
+│   ├── models
+│   │   └── producto.dart
+│   ├── repositories
+│   │   └── producto_repository.dart
+│   ├── routes
+│   │   ├── auth_routes.dart
+│   │   └── producto_routes.dart
+│   └── server.dart
+├── pubspec.lock
+└── pubspec.yaml
+
+
+
+
+
+
+

@@ -1,0 +1,446 @@
+========================================================================
+CONTEXTO DE SESIÓN — VS_CONTA
+Fecha: 2026-12-01
+Propósito: Continuar el desarrollo en la próxima sesión sin perder contexto.
+Sesión previa: 2026-11-29
+========================================================================
+
+1. ROL Y REGLAS DEL ASISTENTE
+------------------------------------------------------------------------
+- Rol: experto en Dart/Flutter (últimas estables), SOLID, DRY, KISS, YAGNI, UI/UX,
+  instalación Linux, VPS, Firebird 2.5.9.
+- Rutas completas para todo archivo .dart.
+- Cambios de código: mostrar "BUSCA" y "REEMPLAZA POR" por separado.
+- Líneas de hasta 176 caracteres cuando sea posible; no tocar lo existente.
+- Lógica contable separada de widgets Flutter.
+- No alucinar: si hay duda, preguntar.
+- Español, trato de "tú", lenguaje asexuado.
+- Prefijos húngaros: s=String, i=int, b=bool, o=objeto, list=listas, func=funciones,
+  Clase=clases propias. Nombres en español.
+
+2. ARQUITECTURA DECIDIDA (sin cambios desde 2026-11-29)
+------------------------------------------------------------------------
+- Backend Dart en VPS Ubuntu 22.04, escucha en 127.0.0.1:8080.
+- Nginx delante con TLS (Let's Encrypt) para www.vanguardiasystems.net.
+- Firebird 2.5.9 solo en 127.0.0.1:3050, nunca expuesto.
+- Clientes: Flutter Windows, Android y Web. Misma API HTTP/JSON.
+- Multi-tenant con aislamiento físico: cada cliente tiene su carpeta
+  /vs_conta/<tenant>/ y su propia BD seguridad_<tenant>.fdb (Opción B confirmada:
+  una BD de seguridad por tenant, más segura que una única BD central).
+- El cliente nunca envía rutas de archivos; envía alias lógico y el backend resuelve
+  contra la BD de seguridad del tenant del JWT. Alias validado con regex estricta
+  ^[a-z0-9_]{1,16}$ (previsto en tenant_resolver.dart, aún NO implementado).
+- Registro cerrado: los tenants los crea el operador del VPS por CLI.
+- Login requiere tres datos: tenant, username, password.
+- JWT + refresh token persistido en BD. Access token 15 min, refresh 7 días.
+- Contraseñas con Argon2id (OWASP 2024: m=19456, t=2, p=1).
+- API Key de DeepSeek vive solo en el VPS (variable de entorno). IA no se usa aún.
+- CORS: en producción no aplica (mismo origen https://www.vanguardiasystems.net).
+  CORS solo opcional en desarrollo vía ALLOWED_ORIGINS.
+- Acceso a Firebird vía ISQL ahora; migración a FFI (fbclient.so) después.
+
+3. BASE DE DATOS DE SEGURIDAD (PLANTILLA)
+------------------------------------------------------------------------
+Archivo: /vs_conta/_templates/seguridad_master.fdb
+Script: /vs_conta/_templates/seguridad_master.sql
+Tablas (6): TENANTS, USUARIOS, BASES_DATOS, PERMISOS_BD, REFRESH_TOKENS.
+(Nota: el SQL adjunto en la sesión anterior mostraba 6 tablas, no 5.)
+Generadores y triggers BEFORE INSERT creados para TENANTS, USUARIOS,
+BASES_DATOS, PERMISOS_BD, REFRESH_TOKENS.
+Firebird 2.5.9 no tiene IDENTITY ni BOOLEAN; se usan GENERATOR + TRIGGER y
+CHAR(1) con dominio D_BOOLEAN ('T'/'F').
+
+Estructura real de tablas verificada en esta sesión:
+  TENANTS: TEN_IDENTI, TEN_NOMBRE (16), TEN_CARPET (64), TEN_FHACCE, TEN_CREADO.
+  USUARIOS: USR_IDENTI, USR_TENANT (16), USR_NOMBRE (16), USR_PASSWO (60),
+            USR_ACTIVO, USR_ADMINX, USR_CREADO. UNIQUE (USR_TENANT,USR_NOMBRE).
+  BASES_DATOS: BDD_IDENTI, BDD_IDETEN, BDD_NOMBRE (60), BDD_DESCRI (250),
+               BDD_ACTIVA, BDD_CREADA.
+  PERMISOS_BD: PBD_IDENTI, PBD_IDETEN, PBD_IDEUSU, PBD_IDEBDD, PBD_NIVELX (1-3),
+               PBD_CONECT. UNIQUE (PBD_IDETEN,PBD_IDEUSU,PBD_IDEBDD).
+  REFRESH_TOKENS: RFT_IDENTI, RFT_IDETEN, RFT_IDEUSU, RFT_TOKENH (64 hex SHA-256),
+                  RFT_EXPIRA, RFT_VIGENT, RFT_CREADO.
+                  UNIQUE (RFT_IDETEN,RFT_IDEUSU).
+
+4. ARCHIVOS DEL BACKEND EN /opt/apis
+------------------------------------------------------------------------
+Existentes (mock de login funcionando):
+  /opt/apis/bin/server.dart
+  /opt/apis/lib/config/config.dart
+  /opt/apis/lib/db/firebird_service.dart
+  /opt/apis/lib/models/producto.dart
+  /opt/apis/lib/repositories/producto_repository.dart
+  /opt/apis/lib/routes/producto_routes.dart
+  /opt/apis/lib/server.dart
+  /opt/apis/lib/infrastructure/jwt_service.dart
+  /opt/apis/lib/infrastructure/password_hasher.dart
+  /opt/apis/lib/application/auth_service.dart      (MockAuthService)
+  /opt/apis/lib/routes/auth_routes.dart
+  /opt/apis/pubspec.yaml (con dart_jsonwebtoken ^2.14.0 y cryptography ^2.7.0)
+
+Endpoint funcionando (verificado por HTTPS público con Invoke-RestMethod):
+  POST /api/auth/login
+  Entrada:  {"tenant":"...","username":"...","password":"..."}
+  Salida 200: {"accessToken","refreshToken","userId","tenant","username","esAdmin"}
+  Salida 401: {"error":"Credenciales inválidas"}
+  Salida 400: {"error":"Datos incompletos"} o {"error":"Solicitud inválida"}
+
+Variables de entorno requeridas: TENANTS_ROOT, SECURITY_MASTER, BUSINESS_MASTER,
+JWT_SECRET (≥32 caracteres), ACCESS_TOKEN_MIN, REFRESH_TOKEN_DAYS,
+ALLOWED_ORIGINS, MOCK_TENANT, MOCK_USER, MOCK_PASSWORD, FB_PASSWORD, FB_DATABASE,
+FB_USER, ISQL_PATH, PORT.
+Credenciales mock actuales: tenant=cluny, username=admin, password=1234.
+
+5. NOMBRE DEL SERVICIO SYSTEMD DEL BACKEND
+------------------------------------------------------------------------
+PENDIENTE CONFIRMAR: el usuario aún no informó el nombre exacto del servicio
+systemd (¿vs_conta_api? ¿apis?). Necesario para dar comandos de journalctl.
+
+6. NGINX (ESTADO ACTUAL ANTES DE MIGRAR — 2026-12-01)
+------------------------------------------------------------------------
+Archivo: /etc/nginx/sites-enabled/vsconta (renombrado a vsconta.txt para
+compartir; mismo archivo). Contenido actual verificado:
+
+  server {
+      server_name vanguardiasystems.net www.vanguardiasystems.net;
+      root /var/www/vsconta;
+      index index.html;
+
+      location ^~ /api/ {
+          proxy_pass http://127.0.0.1:8080;
+          proxy_http_version 1.1;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_read_timeout 60s;
+      }
+
+      location / {
+          try_files $uri $uri/ /index.html;
+      }
+
+      location ~* \.(js|css|png|jpg|svg|woff2)$ {
+          expires 7d;
+          add_header Cache-Control "public";
+      }
+
+      gzip on;
+      gzip_types text/css application/javascript application/json image/svg+xml;
+
+      listen 443 ssl;
+      ssl_certificate /etc/letsencrypt/live/vanguardiasystems.net/fullchain.pem;
+      ssl_certificate_key /etc/letsencrypt/live/vanguardiasystems.net/privkey.pem;
+      include /etc/letsencrypt/options-ssl-nginx.conf;
+      ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+  }
+
+  server {
+      if ($host = www.vanguardiasystems.net) { return 301 https://$host$request_uri; }
+      if ($host = vanguardiasystems.net)     { return 301 https://$host$request_uri; }
+      listen 80;
+      server_name vanguardiasystems.net www.vanguardiasystems.net;
+      return 404;
+  }
+
+7. MIGRACIÓN DE ESTRUCTURA DE CARPETAS (DECISIÓN TOMADA, NO EJECUTADA)
+------------------------------------------------------------------------
+Opción elegida: OPCIÓN 2 (agrupar por dominio).
+  ANTES: /var/www/vsconta
+  DESPUÉS:
+    /var/www/vanguardiasystems/                 ← docroot del dominio
+    ├── vs_conta/                               ← app actual (Flutter Web)
+    ├── vs_facturacion/                         ← futura
+    ├── vs_laboratorios/                        ← futura
+    └── vs_medicos/                             ← futura
+
+Motivos de la decisión:
+  1. Nombre del directorio coincide 1:1 con el segmento de la URL.
+  2. Agrupación por marca/dominio (futuros dominios no colisionan).
+  3. root semánticamente correcto: root = raíz del dominio, subcarpetas = apps.
+  4. Backup y permisos atómicos sobre toda la marca.
+
+8. PLAN DE MIGRACIÓN PENDIENTE (PASO A PASO — NO EJECUTADO AÚN)
+------------------------------------------------------------------------
+NOTA: el usuario aún NO ejecutó build ni subida ni cambios de Nginx.
+Al retomar, primero PREGUNTAR si quiere continuar desde el Paso 1 o si ya hizo algo.
+
+Paso 1 (Windows):
+  cd D:\Flutter_aplicaciones\vs_conta
+  flutter build web --release --base-href /vs_conta/
+  (NO hace falta --dart-define en release; AppConfig resuelve a prod automáticamente)
+
+Paso 2 (Windows → VPS):
+  Compress-Archive -Path D:\Flutter_aplicaciones\vs_conta\build\web\* -DestinationPath D:\build_vs_conta.zip -Force
+  scp D:\build_vs_conta.zip root@vps3832812:/tmp/
+
+  En VPS:
+    mkdir -p /var/www/vanguardiasystems/vs_conta
+    cd /var/www/vanguardiasystems/vs_conta
+    unzip -o /tmp/build_vs_conta.zip
+    rm /tmp/build_vs_conta.zip
+    chown -R www-data:www-data /var/www/vanguardiasystems
+    chmod -R 755 /var/www/vanguardiasystems
+    ls /var/www/vanguardiasystems/vs_conta/
+      (esperado: index.html, main.dart.js, flutter_service_worker.js, flutter.js,
+       flutter_bootstrap.js, assets/, canvaskit/, manifest.json, favicon.png, icons/)
+
+Paso 3 (Nginx — dos cambios):
+
+  3.1 CAMBIO root:
+    BUSCA:
+      root /var/www/vsconta;
+      index index.html;
+    REEMPLAZA POR:
+      root /var/www/vanguardiasystems;
+      index index.html;
+
+  3.2 CAMBIO bloque de routing + caché + gzip (reemplaza el bloque actual):
+    BUSCA:
+      # ── Flutter Web (SPA con fallback a index.html) ───────────────
+      location / {
+          try_files $uri $uri/ /index.html;
+      }
+
+      # ── Caché de estáticos ────────────────────────────────────────
+      location ~* \.(js|css|png|jpg|svg|woff2)$ {
+          expires 7d;
+          add_header Cache-Control "public";
+      }
+
+      gzip on;
+      gzip_types text/css application/javascript application/json image/svg+xml;
+
+    REEMPLAZA POR:
+      # ── VS_CONTA: redirección canónica ────────────────────────────
+      location = /vs_conta { return 301 /vs_conta/; }
+
+      # ── VS_CONTA: archivos críticos sin caché ─────────────────────
+      location = /vs_conta/index.html {
+          add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+          expires -1;
+      }
+      location = /vs_conta/flutter_service_worker.js {
+          add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+          expires -1;
+      }
+      location = /vs_conta/main.dart.js {
+          add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+          expires -1;
+      }
+      location = /vs_conta/flutter.js {
+          add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+          expires -1;
+      }
+      location = /vs_conta/flutter_bootstrap.js {
+          add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+          expires -1;
+      }
+      location = /vs_conta/manifest.json {
+          add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+          expires -1;
+      }
+
+      # ── VS_CONTA: SPA con fallback a su propio index ──────────────
+      location /vs_conta/ {
+          try_files $uri $uri/ /vs_conta/index.html;
+      }
+
+      # ── Estáticos con caché ───────────────────────────────────────
+      location ~* \.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|otf|wasm|json|map)$ {
+          expires 7d;
+          add_header Cache-Control "public";
+      }
+
+      # ── Raíz del dominio: sin app por defecto ─────────────────────
+      location / { return 404; }
+
+      gzip on;
+      gzip_types text/css application/javascript text/javascript application/json image/svg+xml application/wasm;
+
+  NO TOCAR:
+    - location ^~ /api/ { proxy_pass http://127.0.0.1:8080; ... } (INTACTO)
+    - listen 443 ssl + certificados Certbot (INTACTO)
+    - server { listen 80; ... } (redirect HTTP→HTTPS, INTACTO)
+
+Paso 4 (Aplicar y verificar):
+  nginx -t && systemctl reload nginx
+  (si nginx -t falla, NO recargar, mostrar el error)
+
+Paso 5 (Verificación en navegador):
+  - https://www.vanguardiasystems.net/vs_conta/     → login visible
+  - Login con cluny/admin/1234                       → PantallaPrincipal
+  - https://www.vanguardiasystems.net/vs_conta       → redirect 301 a /vs_conta/
+  - https://www.vanguardiasystems.net/               → 404 (intencional)
+  - /api/auth/login por Invoke-RestMethod            → devuelve 6 campos
+
+Paso 6 (Limpieza — SOLO después de verificar todo):
+  rm -rf /var/www/vsconta
+  (o respaldo: mv /var/www/vsconta /var/www/vsconta.bak_20261201)
+
+9. ESTADO DEL PROYECTO FLUTTER (D:\Flutter_aplicaciones\vs_conta\)
+------------------------------------------------------------------------
+Repositorio: https://github.com/wojedav2104/vs_flutter_conta
+Dependencias (pubspec.yaml): dio ^5.7.0, flutter_riverpod ^2.6.1,
+  flutter_secure_storage ^9.2.2, intl ^0.20.3, shared_preferences ^2.5.6,
+  web ^1.1.0, flutter_localizations, cupertino_icons ^2.0.0.
+(Se detectaron versiones más nuevas disponibles — Riverpod 3.x, secure_storage
+11.x — pero NO migrar todavía: YAGNI y breaking changes. Anotado para futuro.)
+
+Archivos clave del Flutter:
+  lib/main.dart                                    → ProviderScope + MaterialApp
+  lib/rutas/generador_rutas.dart                   → funcGenerarRuta
+  lib/generales/inicio/login.dart                  → ClaseLogin (login completo)
+  lib/generales/inicio/pantalla_principal.dart     → ClasePantallaPrincipal
+  lib/generales/config/app_config.dart             → NUEVO (resuelve apiBaseUrl)
+  lib/generales/servicios/auth_service.dart        → NUEVO (Dio + secure storage)
+  lib/generales/idiomas/idiomas.dart               → ClaseIdiomas
+  lib/generales/idiomas/idiomas_general.dart       → ClaseIdiomasGeneral
+  lib/generales/validaciones/cap_validar.dart      → ClaseCapValidar
+  lib/generales/preferencias/preferencias.dart     → ClasePreferencias
+  lib/generales/widgets/controles_preferencias.dart, ventana_mensaje.dart
+  lib/generales/temas/espacios.dart, estilos_textos.dart, layout.dart,
+    radios.dart, temas.dart
+
+10. CAMBIOS APLICADOS EN FLUTTER EN ESTA SESIÓN
+------------------------------------------------------------------------
+A) NUEVO: lib/generales/config/app_config.dart
+   - Resuelve apiBaseUrl por prioridad:
+     1. --dart-define=API_BASE_URL=...
+     2. kReleaseMode → https://www.vanguardiasystems.net/api
+     3. Debug: Android → http://10.0.2.2:8080, resto (Web/Windows/Linux/macOS)
+        → http://127.0.0.1:8080
+   - tiempoEsperaHttp = 20s.
+
+B) NUEVO: lib/generales/servicios/auth_service.dart
+   - Clase ResultadoLogin con constructores .exito y .error.
+   - Clase AuthService con Dio configurado + FlutterSecureStorage.
+   - iniciarSesion({tenant, username, password}) → POST /auth/login.
+   - Guarda accessToken/refreshToken en FlutterSecureStorage.
+   - cerrarSesion() borra ambos tokens.
+   - _mensajeDesdeError mapea DioException → mensaje en español.
+
+C) MODIFICADO: lib/generales/inicio/login.dart
+   - Import de '../servicios/auth_service.dart'.
+   - Campos nuevos: bool bCargando, AuthService _oAuthService.
+   - Campo "Empresa / Organización" con autofocus, ANTES de Nombre.
+   - ingresar() reescrita: valida obligatorios, setState(bCargando=true),
+     llama AuthService.iniciarSesion, muestra error o navega a PantallaPrincipal.
+   - Botones Ingresar/Cancelar con spinner y disabled mientras bCargando.
+   - Label usa clave 'empresaOrganizacion' (no texto literal).
+
+D) MODIFICADO: lib/generales/idiomas/idiomas_general.dart
+   - mapEs y mapFr tienen clave 'empresaOrganizacion':
+     ES → 'Empresa / Organización'
+     FR → 'Entreprise / Organisation'
+
+E) MODIFICADO: lib/generales/validaciones/cap_validar.dart
+   - ELIMINADO: validarCredenciales() (era del mock, DRY/YAGNI/seguridad).
+   - Mantiene constantes iniciales con TODO(prod):
+       sContrasenaInicial = '1234'
+       sEmpresaInicial    = 'cluny'
+       sNombreInicial     = 'admin'
+   - Se usan en initState de login.dart para precargar campos.
+
+11. PRUEBAS REALIZADAS Y RESULTADOS
+------------------------------------------------------------------------
+A) Backend por localhost (VPS con curl): OK, devuelve 6 campos.
+B) Backend por HTTPS público con Invoke-RestMethod desde Windows: OK.
+C) curl.exe desde PowerShell 5.1: FALLA con {"error":"Solicitud inválida"}.
+   CAUSA: bug conocido de PS 5.1 al pasar JSON con comillas a ejecutables nativos
+   (mutila el body). NO es problema del backend ni de Nginx.
+   REGLA: en este Windows usar SIEMPRE Invoke-RestMethod para probar la API,
+   nunca curl.exe.
+D) flutter analyze: 7 info preexistentes, 0 warnings, 0 errores.
+   Los 7 info NO son de código nuevo (abm_comun, campo_formulario,
+   formulario_cabecera_detalle, grilla_detalles, tool/partir_lectura).
+E) flutter run -d windows --dart-define=API_BASE_URL=https://www.vanguardiasystems.net/api
+   → FUNCIONA PERFECTO: login cluny/admin/1234 → PantallaPrincipal. ✅
+F) flutter run -d chrome --dart-define=API_BASE_URL=https://www.vanguardiasystems.net/api
+   → FUNCIONA PERFECTO. ✅
+   (Lanzado desde VSCode SIN --dart-define falla con "No se pudo conectar con el
+   servidor" porque usa 127.0.0.1:8080 fallback. No es CORS, es config de VSCode.
+   Anotado como mejora futura: armar launch.json con dart-define.)
+
+12. PUNTO EXACTO DONDE QUEDAMOS (2026-12-01)
+------------------------------------------------------------------------
+Estado:
+  - Backend mock: FUNCIONANDO (por localhost y por HTTPS público).
+  - Login Windows: FUNCIONANDO end-to-end.
+  - Login Chrome: FUNCIONANDO end-to-end con --dart-define.
+  - Migración de carpetas a /var/www/vanguardiasystems/: DECIDIDA, NO EJECUTADA.
+  - Nginx: SIN TOCAR (sigue apuntando a /var/www/vsconta).
+  - Deploy de Flutter Web a producción: PENDIENTE (falta build + subida + nginx).
+
+Lo último que se le entregó al usuario:
+  - Plan completo de migración (Pasos 1-6, incluye los dos BUSCA/REEMPLAZA de Nginx).
+  - El usuario aún no confirmó si ejecutó build, subida, o cambios en Nginx.
+
+Al retomar la próxima sesión:
+  1. PREGUNTAR: ¿ejecutaste el build y la subida? ¿Aplicaste los cambios de Nginx?
+  2. Según respuesta, continuar desde el paso exacto que corresponda.
+  3. Si ya está deployado y funciona, cerrar migración y pasar al siguiente hito.
+
+13. SIGUIENTE HITO (después de cerrar deploy)
+------------------------------------------------------------------------
+→ auth_middleware.dart en el backend + GET /api/auth/whoami.
+
+Objetivo:
+  - Validar Bearer en cada request.
+  - Inyectar JwtClaims (userId, tenant, esAdmin) en req.context.
+  - Endpoint whoami devuelve los claims actuales.
+  - Base para proteger /api/admin/usuarios, /api/admin/bases, etc.
+  - Permite auto-login en Flutter: al arrancar, si hay token guardado,
+    llamar whoami; si OK → PantallaPrincipal, si no → login.
+
+Archivos previstos:
+  - /opt/apis/lib/middleware/auth_middleware.dart (nuevo)
+  - /opt/apis/lib/routes/auth_routes.dart (agregar GET /whoami)
+  - /opt/apis/lib/server.dart (montar middleware en rutas protegidas)
+
+Después (roadmap completo del proyecto original, sin cambios):
+  1. FirebirdAuthService real (lee seguridad_<tenant>.fdb, Argon2id).
+     Incluye tenant_resolver.dart con regex ^[a-z0-9_]{1,16}$.
+  2. Refresh + logout reales con REFRESH_TOKENS.
+  3. CRUD de usuarios por tenant (/api/admin/usuarios, solo esAdmin).
+  4. CRUD de bases de datos por tenant (/api/admin/bases, copia conta_master.fdb).
+  5. CLI en VPS: dart run bin/vsconta.dart tenant create <nombre>.
+  6. Migrar acceso Firebird de ISQL a FFI (fbclient.so).
+  7. Integración DeepSeek API (backend, lista blanca, aislamiento por tenant).
+  8. DBCOMPARER para Linux o equivalente.
+
+14. NOTAS Y DECISIONES FUTURAS ANOTADAS
+------------------------------------------------------------------------
+- Renombrar /etc/nginx/sites-enabled/vsconta → NO hacerlo. Certbot guarda
+  rutas en /etc/letsencrypt/renewal/ y un rename confunde la renovación.
+  El contenido importa, no el nombre del archivo.
+- Auto-login (persistencia de sesión en F5): pendiente, requiere whoami.
+- Aislamiento de usuarios por app (que un usuario de contabilidad no entre
+  a facturación): decisión futura, requiere campo "app" en usuarios.
+- Migrar Riverpod 2.6.1 → 3.5.0: NO urgente, breaking changes.
+- Migrar flutter_secure_storage 9.2.4 → 11.2.0: NO urgente, cambios de API.
+- Firebird 2.5.9 fuera de soporte: seguridad depende del aislamiento localhost.
+- El mensaje "You have X% of today's quota remaining" es de la UI gratuita
+  de DeepSeek, no del código VS_CONTA.
+- Un script de deploy unificado (DRY para múltiples apps) será útil cuando
+  existan 3+ apps; hoy es YAGNI.
+
+15. RESUMEN DE LO QUE HAY QUE VERIFICAR AL RETOMAR
+------------------------------------------------------------------------
+☐ ¿Se ejecutó "flutter build web --release --base-href /vs_conta/"?
+☐ ¿Se subió el build a /var/www/vanguardiasystems/vs_conta/?
+☐ ¿Se aplicaron los dos BUSCA/REEMPLAZA de Nginx?
+☐ ¿Se verificó nginx -t antes del reload?
+☐ ¿Se probó https://www.vanguardiasystems.net/vs_conta/ en el navegador?
+☐ ¿Login funciona en producción web? (cluny/admin/1234)
+☐ ¿https://www.vanguardiasystems.net/ devuelve 404?
+☐ ¿/api/auth/login sigue respondiendo con Invoke-RestMethod?
+☐ ¿Se borró o renombró /var/www/vsconta (viejo)?
+☐ ¿Se confirmó nombre del servicio systemd del backend (para journalctl)?
+
+Con lo anterior respondido, sabemos exactamente en qué paso estamos y
+seguimos desde ahí.
+
+========================================================================
+FIN DEL CONTEXTO
+========================================================================

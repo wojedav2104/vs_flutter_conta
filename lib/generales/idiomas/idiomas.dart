@@ -12,8 +12,7 @@ import 'idiomas_ventas.dart';
 
 /// Textos de la interfaz en los idiomas de la aplicación.
 ///
-/// Los textos están organizados en módulos por área (uno por archivo).
-/// Este archivo los reúne y ofrece getTexto().
+/// Los textos están organizados en módulos por área (uno por archivo). Este archivo los reúne y ofrece getTexto().
 abstract final class ClaseIdiomas {
 
   static final Map<String, String> mapTextosEs = <String, String>{
@@ -42,9 +41,7 @@ abstract final class ClaseIdiomas {
     ...ClaseIdiomasVentas.mapFr,    
   };
 
-  /// Devuelve el texto traducido de una clave. Si la clave no existe,
-  /// devuelve la propia clave (facilita detectar textos faltantes durante
-  /// el desarrollo).
+  /// Devuelve el texto traducido de una clave. Si la clave no existe, devuelve la propia clave (facilita detectar textos faltantes durante el desarrollo).
   static String getTexto(String sClave, String sIdioma) {
     final Map<String, String> mapTextos = (sIdioma == 'fr') ? mapTextosFr : mapTextosEs;
     return mapTextos[sClave] ?? sClave;

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../idiomas/idiomas.dart';
 import '../preferencias/preferencias.dart';
+import '../servicios/auth_service.dart';
 import '../temas/espacios.dart';
 import '../temas/estilos_textos.dart';
 import '../temas/layout.dart';
@@ -36,6 +37,9 @@ class ClaseLogin extends StatefulWidget {
 class _ClaseEstadoLogin extends State<ClaseLogin> {
 
   bool bMostrarContrasena = false;
+  bool bCargando          = false;
+
+  final AuthService _oAuthService = AuthService();
 
   final TextEditingController oControlContrasena = TextEditingController();
   final TextEditingController oControlEmpresa    = TextEditingController();
@@ -88,9 +92,11 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
 
   Future<void> ingresar() async {
 
+    if (bCargando) return;
+
     final String sIdioma     = widget.oPreferencias.getIdioma();
     final String sContrasena = oControlContrasena.text;
-    final String sEmpresa    = oControlEmpresa.text;
+    final String sEmpresa    = oControlEmpresa.text.trim();
     final String sNombre     = oControlNombre.text.trim();
 
     if (sEmpresa.isEmpty || sNombre.isEmpty || sContrasena.isEmpty) {
@@ -104,18 +110,27 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
       return;
     }
 
-    if (!ClaseCapValidar.validarCredenciales(sEmpresa, sNombre, sContrasena)) {
-      if (!mounted) return;
+    setState(() => bCargando = true);
+
+    final ResultadoLogin oResultado = await _oAuthService.iniciarSesion(
+      sTenant   : sEmpresa,
+      sUsername : sNombre,
+      sPassword : sContrasena,
+    );
+
+    if (!mounted) return;
+
+    setState(() => bCargando = false);
+
+    if (!oResultado.bExito) {
       await funcMostrarError(
         context,
         sIdioma,
         ClaseIdiomas.getTexto('aplicacion', sIdioma),
-        ClaseIdiomas.getTexto('credencialesIncorrectas', sIdioma),
+        oResultado.sMensajeError,
       );
       return;
     }
-
-    if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -127,6 +142,7 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
     );
 
   }
+
 
   /// Recuperación de contraseña: pide el e-mail y muestra el aviso estándar.
   /// TODO: cuando exista conexión con la BD, verificar que el e-mail esté registrado y enviar el mensaje para crear la nueva contraseña.
@@ -256,7 +272,7 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
         label : Row(
           mainAxisSize : MainAxisSize.min,
           children     : <Widget>[
-            Text(ClaseIdiomas.getTexto('Empresa u Organización', sIdioma), style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
+            Text(ClaseIdiomas.getTexto('empresaOrganizacion', sIdioma), style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
             Text(' *', style: ClaseGenEstilosTexto.etiquetaCampo(oContexto).copyWith(color: Theme.of(oContexto).colorScheme.error)),
           ],
         ),
@@ -271,7 +287,6 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
     final String sIdioma = widget.oPreferencias.getIdioma();
     return TextField(
       controller      : oControlNombre,
-      autofocus       : true,                       // ← foco inicial (decisión 3)
       style           : ClaseGenEstilosTexto.textoCampo(oContexto),
       textInputAction : TextInputAction.next,
       decoration      : InputDecoration(
@@ -327,11 +342,17 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
       children: <Widget>[
         Expanded(
           child: FilledButton.icon(
-            onPressed : ingresar,
+            onPressed : bCargando ? null : ingresar,
             style     : FilledButton.styleFrom(
               minimumSize: const Size(0, ClaseGenLayout.dAltoBoton),
             ),
-            icon      : const Icon(Icons.login),
+            icon      : bCargando
+                ? const SizedBox(
+                    width  : 18,
+                    height : 18,
+                    child  : CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.login),
             label     : Text(sIngresar,
                         style: ClaseGenEstilosTexto.botonGrande(oContexto)),
           ),
@@ -339,7 +360,7 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
         const SizedBox(width: ClaseGenEspacios.dEspacio16),
         Expanded(
           child: OutlinedButton.icon(
-            onPressed : cancelar,
+            onPressed : bCargando ? null : cancelar,
             style     : OutlinedButton.styleFrom(
               minimumSize: const Size(0, ClaseGenLayout.dAltoBoton),
             ),

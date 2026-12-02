@@ -556,16 +556,13 @@ class ClaseCapValidar {
   // ── Credenciales y correo ─────────────────────────────────────────────
 
   /// Credenciales iniciales. Más adelante vendrán del ABM de Usuarios y de la BD.
+  /// TODO(prod): eliminar estas credenciales iniciales cuando ya haya conexión a la Base de Datos
   static const String sContrasenaInicial = '1234';
-  static const String sEmpresaInicial    = '';
+  static const String sEmpresaInicial    = 'cluny';
   static const String sNombreInicial     = 'admin';
-
-  /// Valida las credenciales del login.
-  static bool validarCredenciales(String sEmpresa, String sNombre, String sContrasena) {
-    return sEmpresa == 'cluny' && sNombre == sNombreInicial && sContrasena == sContrasenaInicial;
-  }
 
   /// Formato básico del e-mail.
   static bool esCorreoValido(String sCorreo) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(sCorreo);
 
 }
+
