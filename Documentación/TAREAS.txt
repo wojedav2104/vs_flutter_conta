@@ -1,0 +1,30 @@
+1. Para verificar el login exitoso:
+   a) Verificar que el tenant exista. Se puede saber que existe el tenant si existe la carpeta: /var/lib/firebird/vs_conta/databases/<tenant>
+      donde <tenant> debe ser reemplazado por el nombre del tenant.
+      Ejemplo: /var/lib/firebird/vs_conta/databases/cluny/
+   b) Conectarse como usuario SYSDBA a la Base de Datos de seguridad del tenant, la cual se encuentra en su carpeta y tiene como nombre: 
+      seguridad.fdb.
+      Ejemplo:/var/lib/firebird/vs_conta/databases/cluny/seguridad.fdb
+   c) Verificar que el nombre del usuario exista en el campo USR_NOMBRE de la tabla USUARIOS de seguridad.fdb
+   d) Verificar que el hash del campo "Contraseña" escrito por el usuario en la pantalla de login coincida con el hash grabado en el campo
+      USR_PASSWO de la tabla de USUARIOS de seguridad.fdb
+   e) Si alguna de las validaciones anteriores falló, la pantalla de login debe mostrarle un mensaje al usuario
+
+2. Después de un login exitoso:
+   a) Se debe verificar que la estructura de /var/lib/firebird/vs_conta/modelos/seguridad_master.fdb coincida con la estructura de seguridad.fdb
+      del tenant. Si no coinciden entonces se debe actualizar a seguridad.fdb para que su estructura sea idéntica a la de seguridad_master.fdb
+      (es muy probable que esto jamás ocurra, pero se debe prever)
+   b) Se debe buscar en el campo USR_NOMBDD de la vista V_SEGURIDAD_ABM_USUARIOS de la Base de Datos seguridad.fdb del tenant el nombre de la
+      Base de Datos del tenant a la cual debe conectarse inicialmente el usuario. Si no existe esa Base de Datos entonces se le debe mostrar al
+      usuario el mensaje: "Ingresaste a la aplicación pero sin conexión a una Base de Datos"
+   c) Si existe la Base de Datos cuyo nombre está en el campo USR_NOMBDD de la vista V_SEGURIDAD_ABM_USUARIOS de la Base de Datos del tenant 
+      entonces se debe verificar que su estructura coincida con la estructura de /var/lib/firebird/vs_conta/modelos/conta_master.fdb, si no
+      coinciden entonces se debe actualizar la estructura de la Base de Datos cuyo nombre está en el campo USR_NOMBDD para que coincida con la 
+      estructura de conta_master.fdb
+   d) Debe realizarse la conexión a la Base de Datos cuyo nombre está en el campo USR_NOMBDD de la vista V_SEGURIDAD_ABM_USUARIOS de la Base de
+      Datos del tenant (por supuesto, la que corresponda al usuario que hizo el login)
+   e) Debe mostrarse la pantalla principal de la aplicación (D:\Flutter_aplicaciones\vs_conta\lib\generales\inicio\pantalla_principal.dart)
+   f) En el drawer, debajo de "Base de Datos conectada" debe mostrarse el nombre de la Base de Datos conectada, en estos momentos dice "ASUNCION"
+      porque es el resultado de pruebas anteriores, a partir de ahora debe mostrar el nombre real de la Base de Datos con la cual se está 
+      conectado.
+

@@ -50,8 +50,10 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
 
     super.initState();
 
+    final String sTenantRecordado = widget.oPreferencias.getTenant();
+
     oControlContrasena.text = ClaseCapValidar.sContrasenaInicial;
-    oControlEmpresa.text    = ClaseCapValidar.sEmpresaInicial;
+    oControlEmpresa.text    = sTenantRecordado.isNotEmpty ? sTenantRecordado : ClaseCapValidar.sEmpresaInicial;
     oControlNombre.text     = ClaseCapValidar.sNombreInicial;
 
   }
@@ -131,6 +133,8 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
       );
       return;
     }
+
+    await widget.oPreferencias.setTenant(sEmpresa);
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(

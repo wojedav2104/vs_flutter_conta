@@ -299,8 +299,7 @@ Archivos clave del Flutter:
   lib/generales/validaciones/cap_validar.dart      → ClaseCapValidar
   lib/generales/preferencias/preferencias.dart     → ClasePreferencias
   lib/generales/widgets/controles_preferencias.dart, ventana_mensaje.dart
-  lib/generales/temas/espacios.dart, estilos_textos.dart, layout.dart,
-    radios.dart, temas.dart
+  lib/generales/temas/espacios.dart, estilos_textos.dart, layout.dart, radios.dart, temas.dart
 
 10. CAMBIOS APLICADOS EN FLUTTER EN ESTA SESIÓN
 ------------------------------------------------------------------------
@@ -308,8 +307,7 @@ A) NUEVO: lib/generales/config/app_config.dart
    - Resuelve apiBaseUrl por prioridad:
      1. --dart-define=API_BASE_URL=...
      2. kReleaseMode → https://www.vanguardiasystems.net/api
-     3. Debug: Android → http://10.0.2.2:8080, resto (Web/Windows/Linux/macOS)
-        → http://127.0.0.1:8080
+     3. Debug: Android → http://10.0.2.2:8080, resto (Web/Windows/Linux/macOS) → http://127.0.0.1:8080
    - tiempoEsperaHttp = 20s.
 
 B) NUEVO: lib/generales/servicios/auth_service.dart
@@ -324,8 +322,7 @@ C) MODIFICADO: lib/generales/inicio/login.dart
    - Import de '../servicios/auth_service.dart'.
    - Campos nuevos: bool bCargando, AuthService _oAuthService.
    - Campo "Empresa / Organización" con autofocus, ANTES de Nombre.
-   - ingresar() reescrita: valida obligatorios, setState(bCargando=true),
-     llama AuthService.iniciarSesion, muestra error o navega a PantallaPrincipal.
+   - ingresar() reescrita: valida obligatorios, setState(bCargando=true), llama AuthService.iniciarSesion, muestra error o navega a PantallaPrincipal.
    - Botones Ingresar/Cancelar con spinner y disabled mientras bCargando.
    - Label usa clave 'empresaOrganizacion' (no texto literal).
 
@@ -347,10 +344,8 @@ E) MODIFICADO: lib/generales/validaciones/cap_validar.dart
 A) Backend por localhost (VPS con curl): OK, devuelve 6 campos.
 B) Backend por HTTPS público con Invoke-RestMethod desde Windows: OK.
 C) curl.exe desde PowerShell 5.1: FALLA con {"error":"Solicitud inválida"}.
-   CAUSA: bug conocido de PS 5.1 al pasar JSON con comillas a ejecutables nativos
-   (mutila el body). NO es problema del backend ni de Nginx.
-   REGLA: en este Windows usar SIEMPRE Invoke-RestMethod para probar la API,
-   nunca curl.exe.
+   CAUSA: bug conocido de PS 5.1 al pasar JSON con comillas a ejecutables nativos (mutila el body). NO es problema del backend ni de Nginx.
+   REGLA: en este Windows usar SIEMPRE Invoke-RestMethod para probar la API, nunca curl.exe.
 D) flutter analyze: 7 info preexistentes, 0 warnings, 0 errores.
    Los 7 info NO son de código nuevo (abm_comun, campo_formulario,
    formulario_cabecera_detalle, grilla_detalles, tool/partir_lectura).
@@ -358,8 +353,7 @@ E) flutter run -d windows --dart-define=API_BASE_URL=https://www.vanguardiasyste
    → FUNCIONA PERFECTO: login cluny/admin/1234 → PantallaPrincipal. ✅
 F) flutter run -d chrome --dart-define=API_BASE_URL=https://www.vanguardiasystems.net/api
    → FUNCIONA PERFECTO. ✅
-   (Lanzado desde VSCode SIN --dart-define falla con "No se pudo conectar con el
-   servidor" porque usa 127.0.0.1:8080 fallback. No es CORS, es config de VSCode.
+   (Lanzado desde VSCode SIN --dart-define falla con "No se pudo conectar con el servidor" porque usa 127.0.0.1:8080 fallback. No es CORS, es config de VSCode.
    Anotado como mejora futura: armar launch.json con dart-define.)
 
 12. PUNTO EXACTO DONDE QUEDAMOS (2026-12-01)
@@ -390,8 +384,7 @@ Objetivo:
   - Inyectar JwtClaims (userId, tenant, esAdmin) en req.context.
   - Endpoint whoami devuelve los claims actuales.
   - Base para proteger /api/admin/usuarios, /api/admin/bases, etc.
-  - Permite auto-login en Flutter: al arrancar, si hay token guardado,
-    llamar whoami; si OK → PantallaPrincipal, si no → login.
+  - Permite auto-login en Flutter: al arrancar, si hay token guardado, llamar whoami; si OK → PantallaPrincipal, si no → login.
 
 Archivos previstos:
   - /opt/apis/lib/middleware/auth_middleware.dart (nuevo)
@@ -399,8 +392,7 @@ Archivos previstos:
   - /opt/apis/lib/server.dart (montar middleware en rutas protegidas)
 
 Después (roadmap completo del proyecto original, sin cambios):
-  1. FirebirdAuthService real (lee seguridad_<tenant>.fdb, Argon2id).
-     Incluye tenant_resolver.dart con regex ^[a-z0-9_]{1,16}$.
+  1. FirebirdAuthService real (lee seguridad_<tenant>.fdb, Argon2id). Incluye tenant_resolver.dart con regex ^[a-z0-9_]{1,16}$.
   2. Refresh + logout reales con REFRESH_TOKENS.
   3. CRUD de usuarios por tenant (/api/admin/usuarios, solo esAdmin).
   4. CRUD de bases de datos por tenant (/api/admin/bases, copia conta_master.fdb).
@@ -411,19 +403,15 @@ Después (roadmap completo del proyecto original, sin cambios):
 
 14. NOTAS Y DECISIONES FUTURAS ANOTADAS
 ------------------------------------------------------------------------
-- Renombrar /etc/nginx/sites-enabled/vsconta → NO hacerlo. Certbot guarda
-  rutas en /etc/letsencrypt/renewal/ y un rename confunde la renovación.
+- Renombrar /etc/nginx/sites-enabled/vsconta → NO hacerlo. Certbot guarda rutas en /etc/letsencrypt/renewal/ y un rename confunde la renovación.
   El contenido importa, no el nombre del archivo.
 - Auto-login (persistencia de sesión en F5): pendiente, requiere whoami.
-- Aislamiento de usuarios por app (que un usuario de contabilidad no entre
-  a facturación): decisión futura, requiere campo "app" en usuarios.
+- Aislamiento de usuarios por app (que un usuario de contabilidad no entre a facturación): decisión futura, requiere campo "app" en usuarios.
 - Migrar Riverpod 2.6.1 → 3.5.0: NO urgente, breaking changes.
 - Migrar flutter_secure_storage 9.2.4 → 11.2.0: NO urgente, cambios de API.
 - Firebird 2.5.9 fuera de soporte: seguridad depende del aislamiento localhost.
-- El mensaje "You have X% of today's quota remaining" es de la UI gratuita
-  de DeepSeek, no del código VS_CONTA.
-- Un script de deploy unificado (DRY para múltiples apps) será útil cuando
-  existan 3+ apps; hoy es YAGNI.
+- El mensaje "You have X% of today's quota remaining" es de la UI gratuita de DeepSeek, no del código VS_CONTA.
+- Un script de deploy unificado (DRY para múltiples apps) será útil cuando existan 3+ apps; hoy es YAGNI.
 
 15. RESUMEN DE LO QUE HAY QUE VERIFICAR AL RETOMAR
 ------------------------------------------------------------------------
@@ -438,8 +426,7 @@ Después (roadmap completo del proyecto original, sin cambios):
 ☐ ¿Se borró o renombró /var/www/vsconta (viejo)?
 ☐ ¿Se confirmó nombre del servicio systemd del backend (para journalctl)?
 
-Con lo anterior respondido, sabemos exactamente en qué paso estamos y
-seguimos desde ahí.
+Con lo anterior respondido, sabemos exactamente en qué paso estamos y seguimos desde ahí.
 
 ========================================================================
 FIN DEL CONTEXTO
