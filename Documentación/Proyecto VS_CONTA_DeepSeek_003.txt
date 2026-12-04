@@ -1,8 +1,8 @@
 ========================================================================
 CONTEXTO DE SESIÓN — VS_CONTA
-Fecha: 2026-12-02
-Propósito: Continuar el desarrollo en la próxima sesión sin perder contexto.
-Sesión previa: 2026-12-01 (migración cerrada) y 2026-11-29 (backend mock)
+Fecha: 2026-12-04 (actualizado; cierre anterior 2026-12-03)
+Propósito: Continuar el desarrollo sin perder contexto.
+Sesiones previas: 2026-12-01 (migración), 2026-12-02 (diseño), 2026-12-03 (Hito 1 cerrado)
 ========================================================================
 
 1. ROL Y REGLAS DEL ASISTENTE
@@ -17,7 +17,7 @@ Sesión previa: 2026-12-01 (migración cerrada) y 2026-11-29 (backend mock)
 - Prefijos húngaros: s=String, i=int, b=bool, o=objeto, list=listas, func=funciones, Clase=clases propias. Nombres en español.
 - EN ESTE WINDOWS: usar SIEMPRE Invoke-RestMethod para probar la API, NUNCA curl.exe (bug conocido de PS 5.1 con JSON: mutila el body).
 
-2. ARQUITECTURA DECIDIDA (actualizada 2026-12-02)
+2. ARQUITECTURA DECIDIDA
 ------------------------------------------------------------------------
 - Backend Dart en VPS Ubuntu 22.04, escucha en 0.0.0.0:8080 (Nginx en 127.0.0.1).
 - Nginx delante con TLS (Let's Encrypt) para www.vanguardiasystems.net.
@@ -36,27 +36,32 @@ Sesión previa: 2026-12-01 (migración cerrada) y 2026-11-29 (backend mock)
         │   └── seguridad.fdb      ← seguridad del tenant
         ├── psamaniego/seguridad.fdb
         └── rsanchez/seguridad.fdb
-- El cliente nunca envía rutas de archivos; envía alias lógico y el backend resuelve. Alias validado con regex estricta ^[a-z0-9_]{1,16}$ (tenant_resolver.dart, AÚN NO IMPLEMENTADO).
+- El cliente nunca envía rutas de archivos; envía alias lógico y el backend resuelve. Alias validado con regex estricta ^[a-z0-9_]{1,16}$ (tenant_resolver.dart, YA IMPLEMENTADO 2026-12-03).
 - Registro cerrado: los tenants los crea el operador del VPS por CLI.
 - Login requiere tres datos: tenant, username, password.
 - JWT + refresh token persistido en BD. Access token 15 min, refresh 7 días.
 - Contraseñas con Argon2id (OWASP 2024: m=19456, t=2, p=1).
 - API Key de DeepSeek vive solo en el VPS (variable de entorno). IA no se usa aún.
-- CORS: en producción no aplica (mismo origen https://www.vanguardiasystems.net). CORS solo opcional en desarrollo vía ALLOWED_ORIGINS.
+- CORS: en producción NO se necesita (mismo origen https://www.vanguardiasystems.net). El cliente Flutter Web se sirve desde /vs_conta/ y llama a /api/ → mismo origen → sin preflight.
+  Windows/Android no son navegadores → CORS no les aplica.
+  CORS queda como opcional SOLO para desarrollo vía ALLOWED_ORIGINS. Cuando se toque server.dart, condicionar el middleware CORS a un flag de entorno y limitar origen.
+  DECISIÓN 2026-12-04: confirmado, en producción no se necesita CORS.
 - Acceso a Firebird vía ISQL ahora; migración a FFI (fbclient.so) después.
 
 3. BASE DE DATOS DE SEGURIDAD (PLANTILLA Y TENANTS)
 ------------------------------------------------------------------------
 Archivo plantilla: /var/lib/firebird/vs_conta/modelos/seguridad_master.fdb
 Script: D:\Flutter_aplicaciones\vs_conta\lib\generales\basesdatos\seguridad_master.sql
-Estructura del script = fuente de verdad. Puede estar desactualizado en detalles menores (ver §16 "Discrepancias").
+Estructura del script = fuente de verdad. Puede estar desactualizado en detalles menores (ver §17 "Discrepancias").
 
-Tablas reales (8, no 6 como decía el contexto anterior):
+Tablas reales (8):
   TENANT (singular), BASES_DATOS, USUARIOS, PERMISOS_BD, REFRESH_TOKENS, ACCESOS.
+  (Nota: el .sql viejo mencionaba 6; la realidad verificada el 2026-12-02 es 8 filas contando vistas. Los 6 son tablas base; las otras 2 son REFRESH_TOKENS y ACCESOS, que ya existían como tablas y no como vistas.)
   Vistas: V_SEGURIDAD_ABM_TENANT, V_SEGURIDAD_ABM_BASES_DATOS, V_SEGURIDAD_ABM_USUARIOS, V_SEGURIDAD_ABM_PERMISOS_BD, V_SEGURIDAD_ABM_TOKENS, V_SEGURIDAD_ABM_ACCESOS.
   Stored procedures: SP_SEGURIDAD_GRABAR_TENANT, _BASE_DATOS, _USUARIO, _PERMISOS, _TOKEN, _ACCESO.
   Generators: uno por tabla (auto-IDs con triggers BI_*).
-  Dominios: D_IDENTIFICADOR (INTEGER), D_NOMBRE_016/032/042/060/064/250, D_NIVEL (SMALLINT 1-3), D_BOOLEAN (CHAR(1) 'T'/'F'), D_FECHA_HORA, D_FOTOGRAFIA (BLOB), D_COMENTARIOS (BLOB).
+  Dominios: D_IDENTIFICADOR (INTEGER), D_NOMBRE_016/032/042/060/064/250, D_NIVEL (SMALLINT 1-3), D_BOOLEAN (CHAR(1) 'T'/'F'), D_FECHA_HORA,
+            D_FOTOGRAFIA (BLOB), D_COMENTARIOS (BLOB).
 
 Estructura detallada (verificada en cluny/seguridad.fdb el 2026-12-02):
 
@@ -76,8 +81,7 @@ Estructura detallada (verificada en cluny/seguridad.fdb el 2026-12-02):
   USUARIOS (en la BD del tenant, SIN USR_TENANT; el tenant es implícito):
     USR_IDENTI  D_IDENTIFICADOR  PK (trigger auto-genera)
     USR_NOMBRE  D_NOMBRE_016     UNIQUE, NOT NULL
-    USR_PASSWO  D_NOMBRE_250     NOT NULL  ← en master = 250
-                                            ← en tenants = 60 (pendiente ALTER)
+    USR_PASSWO  D_NOMBRE_250     NOT NULL  ← corregido a 250 en los 4 tenants el 2026-12-03
     USR_EMAILX  D_NOMBRE_042     UNIQUE, NOT NULL (recuperación de contraseña)
     USR_ACTIVO  D_BOOLEAN        NOT NULL
     USR_IDEBDD  D_IDENTIFICADOR  NOT NULL, FK → BASES_DATOS.BDD_IDENTI
@@ -101,38 +105,45 @@ Estructura detallada (verificada en cluny/seguridad.fdb el 2026-12-02):
     RFT_EXPIRA  D_FECHA_HORA     NOT NULL
     RFT_VIGENT  D_BOOLEAN        NOT NULL
     RFT_CREADO  D_FECHA_HORA     default CURRENT_TIMESTAMP
+    ⚠️ RFT_TOKENH NO es una credencial para conectar a las BD de trabajo. Es el SHA-256 hex del refresh token que el CLIENTE guarda y envía a
+       /api/auth/refresh. Sirve solo para validar sesión. Las conexiones a las BD de trabajo usan credenciales del SERVIDOR (FB_USER/FB_PASSWORD
+       en /etc/dart-api/env); el cliente nunca ve credenciales de Firebird.
 
-  ACCESOS (JSON de permisos por opción, nueva):
+  ACCESOS (JSON de permisos por opción):
     ACC_IDENTI  D_IDENTIFICADOR  PK
     ACC_IDEUSU  D_IDENTIFICADOR  UNIQUE (FK lógica a USUARIOS)
     ACC_PERMIS  D_COMENTARIOS    JSON con estructura VIABM por opción
 
 Firebird 2.5.9 no tiene IDENTITY ni BOOLEAN; se usan GENERATOR + TRIGGER y CHAR(1) con dominio D_BOOLEAN ('T'/'F').
-
 Contraseña SYSDBA del motor Firebird: 8 chars máx (límite del motor, no aplica a contraseñas de usuarios de la app).
 
 4. ARCHIVOS DEL BACKEND EN /opt/apis
 ------------------------------------------------------------------------
-Estructura actual verificada (2026-12-02):
+Estructura ACTUAL (verificada 2026-12-03, post Hito 1):
 
-  /opt/apis/bin/server.dart              (punto de entrada; compilado a api_server)
-  /opt/apis/lib/config/config.dart
+  /opt/apis/bin/server.dart                       (punto de entrada; compilado a api_server)
+  /opt/apis/lib/config/config.dart                (incluye tenantsRoot, securityTemplate, businessTemplate)
   /opt/apis/lib/db/firebird_service.dart
+  /opt/apis/lib/routes/auth_routes.dart
+  /opt/apis/lib/server.dart                       (FirebirdAuthService inyectado; CORS a limpiar)
+  /opt/apis/lib/infrastructure/jwt_service.dart
+  /opt/apis/lib/infrastructure/password_hasher.dart
+  /opt/apis/lib/application/auth_service.dart     (solo LoginResult + AuthService abstract;
+                                                   MockAuthService BORRADO 2026-12-03)
+  /opt/apis/lib/application/auth_middleware.dart  (autenticarJwt - implementado y verificado)
+  /opt/apis/lib/application/firebird_auth_service.dart  (real, verificado 2026-12-03)
+  /opt/apis/lib/application/tenant_resolver.dart        (regex + rutas + .fdb)
+  /opt/apis/tool/crear_usuario.dart                     (CLI, base del Hito 5)
+  /opt/apis/pubspec.yaml
+  /opt/apis/api_server                                  (binario compilado)
+
+Archivos ELIMINADOS el 2026-12-03 (decisión de arquitectura):
   /opt/apis/lib/models/producto.dart
   /opt/apis/lib/repositories/producto_repository.dart
   /opt/apis/lib/routes/producto_routes.dart
-  /opt/apis/lib/routes/auth_routes.dart
-  /opt/apis/lib/server.dart
-  /opt/apis/lib/infrastructure/jwt_service.dart
-  /opt/apis/lib/infrastructure/password_hasher.dart
-  /opt/apis/lib/application/auth_service.dart         (LoginResult + AuthService
-                                                       abstract + MockAuthService)
-  /opt/apis/lib/application/auth_middleware.dart      (autenticarJwt - YA IMPLEMENTADO)
-  /opt/apis/lib/application/firebird_auth_service.dart ← A CREAR
-  /opt/apis/lib/application/tenant_resolver.dart       ← A CREAR
-  /opt/apis/tool/crear_usuario.dart                    ← A CREAR
-  /opt/apis/pubspec.yaml
-  /opt/apis/api_server                                 (binario compilado)
+  Carpetas: /opt/apis/lib/models/, /opt/apis/lib/repositories/
+Motivo: el backend de identidad es AGNÓSTICO al dominio. Los CRUD de dominio (productos, facturas, asientos, etc.) vivirán en backends separados
+(/opt/apis_conta, /opt/apis_facturacion, ...) que validarán el MISMO JWT contra /opt/apis. DRY a nivel de sistema, no de archivo.
 
 pubspec.yaml REAL (2026-12-02):
   name: api_server
@@ -141,30 +152,23 @@ pubspec.yaml REAL (2026-12-02):
     shelf: ^1.4.1
     shelf_cors_headers: ^0.1.5
     shelf_router: ^1.1.4
-    dart_jsonwebtoken: ^3.4.1    ← el contexto anterior decía ^2.14.0
+    dart_jsonwebtoken: ^3.4.1
     cryptography: ^2.7.0
 
-Endpoints implementados y verificados:
-  POST /api/auth/login       (usa MockAuthService actualmente)
+Endpoints implementados:
+  POST /api/auth/login       (FirebirdAuthService real desde 2026-12-03)
   GET  /api/whoami           (protegido con autenticarJwt, devuelve claims)
   GET  /api/health           (público)
-  GET/POST/PUT/DELETE /api/productos... (CRUD contra conta_master.fdb)
 
-Middleware de autenticación YA EXISTE (lib/application/auth_middleware.dart):
-  - Función autenticarJwt({required JwtService jwt, required List<String> lstRutasPublicas}) → Middleware.
+Middleware autenticarJwt (lib/application/auth_middleware.dart):
+  - Firma: autenticarJwt({required JwtService jwt, required List<String> lstRutasPublicas}) → Middleware.
   - Comparación exacta o prefijo de carpeta para rutas públicas.
   - Inyecta JwtClaims en req.context['claims'].
   - Captura JWTException y FormatException → 401.
-  - Ya montado en server.dart con lista pública: ['/api/auth/login', '/api/health'].
+  - Montado en server.dart con lista pública: ['/api/auth/login', '/api/health'].
   - Ruta whoami lee req.context['claims'] y devuelve {userId, tenant, username, esAdmin}.
 
-Verificado en producción 2026-12-02:
-  - /api/whoami con token válido → 4 campos.
-  - /api/whoami sin token → 401.
-  - /api/whoami con token basura → 401.
-  - /api/auth/login (mock) → 6 campos {accessToken, refreshToken="mock-refresh-token", userId, tenant, username, esAdmin}.
-
-5. SERVICIO SYSTEMD (RESUELTO)
+5. SERVICIO SYSTEMD
 ------------------------------------------------------------------------
 Nombre: dart_api.service
 Archivo unit: /etc/systemd/system/dart_api.service
@@ -176,11 +180,11 @@ Puerto: 0.0.0.0:8080
 Comandos:
   systemctl status dart_api.service --no-pager
   systemctl restart dart_api.service
-  systemctl daemon-reload                 (después de tocar el unit file)
+  systemctl daemon-reload
   journalctl -u dart_api.service -n 50 --no-pager
-  journalctl -u dart_api.service -f       (seguimiento en vivo)
+  journalctl -u dart_api.service -f
 
-Ciclo de deploy tras cambio de código Dart:
+Ciclo de deploy CONFIRMADO (usarlo siempre):
   cd /opt/apis
   systemctl stop dart_api.service
   dart compile exe bin/server.dart -o api_server
@@ -189,35 +193,34 @@ Ciclo de deploy tras cambio de código Dart:
   journalctl -u dart_api.service -n 30 --no-pager
   curl -s https://www.vanguardiasystems.net/api/health
 
-Contenido ACTUAL del env file (/etc/dart-api/env):
-  FB_DATABASE=127.0.0.1:/var/lib/firebird/data/miapi.fdb   ← ROTO, archivo ya no existe
+Contenido ACTUAL del env file (/etc/dart-api/env) — corregido 2026-12-03:
   FB_USER=SYSDBA
   FB_PASSWORD=secret12
+  ISQL_PATH=/opt/firebird/bin/isql
+  TENANTS_ROOT=/var/lib/firebird/vs_conta/databases
+  SECURITY_TEMPLATE=/var/lib/firebird/vs_conta/modelos/seguridad_master.fdb
+  BUSINESS_TEMPLATE=/var/lib/firebird/vs_conta/modelos/conta_master.fdb
+  JWT_SECRET=fzoIogSJaS6qHyOIhMLgwYiKblVvVX+BjcAiuaCEYO6iBdBbbubTX8g225mfDRQG
   PORT=8080
-
-PENDIENTE: reemplazar por env corregido (ver §16 "Tareas pendientes").
-
-El unit file tenía Environment=JWT_SECRET=... duplicado (mala práctica). El usuario quedó en quitarlo (comando con sed provisto, pendiente confirmar ejecución).
+  (FB_DATABASE ya no se usa en producción: el endpoint de productos fue eliminado.)
 
 6. NGINX (MIGRACIÓN COMPLETADA — 2026-12-01)
 ------------------------------------------------------------------------
 Archivo: /etc/nginx/sites-enabled/vsconta (mantener nombre, NO renombrar: Certbot guarda rutas en /etc/letsencrypt/renewal/).
 
-root = /var/www/vanguardiasystems      ← CAMBIADO (antes /var/www/vsconta)
+root = /var/www/vanguardiasystems
 App en /var/www/vanguardiasystems/vs_conta/
 location /api/ → proxy_pass 127.0.0.1:8080
 location /vs_conta/ → try_files SPA con fallback a /vs_conta/index.html
 location / → 404 intencional
-Archivos críticos de Flutter Web sin caché (index.html, main.dart.js, flutter.js, flutter_bootstrap.js, flutter_service_worker.js, manifest.json).
-Resto de estáticos con caché 7d.
-gzip activo.
+Archivos críticos de Flutter Web sin caché (index.html, main.dart.js, flutter.js,
+flutter_bootstrap.js, flutter_service_worker.js, manifest.json).
+Resto de estáticos con caché 7d. gzip activo.
 
-Verificado funcionando 2026-12-02:
+Verificado 2026-12-02 y 2026-12-03:
   - https://www.vanguardiasystems.net/vs_conta/ → login visible ✅
-  - Login cluny/admin/1234 → PantallaPrincipal ✅
   - https://www.vanguardiasystems.net/vs_conta → 301 a /vs_conta/ ✅
   - https://www.vanguardiasystems.net/ → 404 ✅
-  - /api/auth/login por Invoke-RestMethod → 6 campos ✅
 
 7. CARPETA VIEJA /var/www/vsconta
 ------------------------------------------------------------------------
@@ -228,8 +231,9 @@ Eliminada o renombrada (confirmado por el usuario el 2026-12-02).
 9. ESTADO DEL PROYECTO FLUTTER (D:\Flutter_aplicaciones\vs_conta\)
 ------------------------------------------------------------------------
 Repositorio: https://github.com/wojedav2104/vs_flutter_conta
-Dependencias: dio ^5.7.0, flutter_riverpod ^2.6.1, flutter_secure_storage ^9.2.2, intl ^0.20.3, shared_preferences ^2.5.6, web ^1.1.0, flutter_localizations, cupertino_icons ^2.0.0.
-(No migrar todavía: Riverpod 3.x y secure_storage 11.x tienen breaking changes. Anotado para futuro.)
+Dependencias: dio ^5.7.0, flutter_riverpod ^2.6.1, flutter_secure_storage ^9.2.2, intl ^0.20.3, shared_preferences ^2.5.6, web ^1.1.0,
+              flutter_localizations, cupertino_icons ^2.0.0.
+(No migrar todavía: Riverpod 3.x y secure_storage 11.x tienen breaking changes.)
 
 Archivos clave:
   lib/main.dart                                    → ProviderScope + MaterialApp
@@ -247,22 +251,22 @@ Archivos clave:
   lib/generales/temas/espacios.dart, estilos_textos.dart, layout.dart,
     radios.dart, temas.dart
 
-Estado Flutter 2026-12-02:
+Estado Flutter 2026-12-03:
   - flutter analyze: 7 info preexistentes, 0 warnings, 0 errores.
-  - Windows + Chrome en producción: FUNCIONA end-to-end.
-  - VSCode sin --dart-define falla con "No se pudo conectar" (usar launch.json con dart-define o lanzar por CLI; anotado para futuro, no urgente).
-  - build web release ya deployado en /var/www/vanguardiasystems/vs_conta/.
+  - Windows + Chrome en producción: FUNCIONA end-to-end contra el backend real.
+  - VSCode sin --dart-define falla con "No se pudo conectar" (usar launch.json con dart-define o lanzar por CLI; pendiente, no urgente).
+  - build web release deployado en /var/www/vanguardiasystems/vs_conta/.
 
-10. CAMBIOS FLUTTER APLICADOS (2026-12-01)
+10. CAMBIOS FLUTTER APLICADOS
 ------------------------------------------------------------------------
-A) NUEVO: lib/generales/config/app_config.dart
+A) NUEVO (2026-12-01): lib/generales/config/app_config.dart
    - apiBaseUrl por prioridad:
      1. --dart-define=API_BASE_URL=...
      2. kReleaseMode → https://www.vanguardiasystems.net/api
      3. Debug: Android → http://10.0.2.2:8080, resto → http://127.0.0.1:8080
    - tiempoEsperaHttp = 20s.
 
-B) NUEVO: lib/generales/servicios/auth_service.dart
+B) NUEVO (2026-12-01): lib/generales/servicios/auth_service.dart
    - Clase ResultadoLogin (.exito / .error)
    - Clase AuthService con Dio + FlutterSecureStorage
    - iniciarSesion({tenant, username, password})
@@ -270,213 +274,91 @@ B) NUEVO: lib/generales/servicios/auth_service.dart
    - leerAccessToken() / leerRefreshToken()
    - _mensajeDesdeError mapea DioException → mensaje en español
 
-C) MODIFICADO: login.dart
+C) MODIFICADO (2026-12-01): login.dart
    - Campo "Empresa / Organización" con autofocus, ANTES de Nombre.
    - ingresar() valida, muestra spinner, navega o muestra error.
    - Botones disabled mientras bCargando.
 
-D) MODIFICADO: idiomas_general.dart
+D) MODIFICADO (2026-12-01): idiomas_general.dart
    - clave 'empresaOrganizacion' en ES y FR.
 
-E) MODIFICADO: cap_validar.dart
+E) MODIFICADO (2026-12-01): cap_validar.dart
    - ELIMINADO: validarCredenciales() (era del mock).
-   - Constantes iniciales con TODO(prod): sContrasenaInicial='1234', sEmpresaInicial='cluny', sNombreInicial='admin' (usadas en initState de
-     login.dart para precargar campos; en producción se cambia la contraseña).
+   - Constantes sContrasenaInicial='', sEmpresaInicial='', sNombreInicial='' (vacías; NO precargan cluny/1234/admin).
+   - El tenant de la última conexión exitosa se precarga vía SharedPreferences (ClasePreferencias), no vía constantes.
 
-11. PRUEBAS REALIZADAS (2026-12-01 y 2026-12-02)
+11. PRUEBAS REALIZADAS
 ------------------------------------------------------------------------
-Windows + Chrome + HTTPS público: LOGIN FUNCIONA end-to-end con mock.
-flutter build web --release --base-href /vs_conta/: OK, deployado.
-Backend por HTTPS público con Invoke-RestMethod: OK, 6 campos.
-Backend por curl.exe desde PowerShell 5.1: FALLA (bug PS 5.1 con JSON).
-  → Regla: SIEMPRE Invoke-RestMethod en este Windows.
+2026-12-01/02: login end-to-end con mock, build web, backend HTTPS.
+2026-12-03: 7/7 pruebas contra backend REAL (login 3 usuarios, whoami, 401, tenant inexistente, path traversal). Ver §20.
 
-12. PUNTO EXACTO DONDE QUEDAMOS (2026-12-02)
+12. (Histórico — superado por §20. Estado al 2026-12-02, conservado para trazabilidad.)
 ------------------------------------------------------------------------
-Estado:
   - Migración de carpetas + Nginx + systemd: CERRADA ✅
   - Backend auth_middleware + /api/whoami: CERRADO ✅
   - Auto-login Flutter: DESCARTADO (decisión del usuario).
-  - Hito 1 (FirebirdAuthService real): EN CURSO, aún sin escribir código.
+  - Hito 1: EN CURSO al cierre del 2026-12-02 → CERRADO el 2026-12-03 (§20).
 
-Lo que el usuario respondió el 2026-12-02:
-  1. Contraseña admin cluny: "ClunySecreto" (12 chars, válida; el límite de 8 chars es solo para SYSDBA del motor Firebird, no para usuarios de la app).
-  2. Decisión: ampliar USR_PASSWO a VARCHAR(250) — ya está en el master, pero los tenants siguen en VARCHAR(60).
-  3. Método para crear usuarios: Opción A (tool/crear_usuario.dart). Base para el CLI del hito 5.
-  4. Estructura de BD: ver §2 y §3. Los tenants deben tener estructura idéntica a seguridad_master.fdb. Verificación/actualización de estructura en login → tarea FUTURA anotada (§14).
-  5. FK_USUARIOS (USR_IDEBDD → BASES_DATOS.BDD_IDENTI) SÍ EXISTE (el .sql adjunto podría estar desactualizado en ese detalle).
-
-Lo que el usuario NO confirmó todavía (preguntas abiertas):
-  - Ejecutó el bloque de diagnóstico SSH del último turno? (4 tenants, VER §16).
-  - Email de admin para cluny: propuso admin@cluny.com (no confirmado).
-  - Base por defecto: propuso asuncion (no confirmado).
-  - Es admin? (USR_ADMINX='T'): se asumió SÍ, no confirmado.
-  - Crear también usuarios para los otros 3 tenants: recomendado NO por ahora.
-
-Diagnósticos pendientes de ejecutar (bloque SSH provisto el 2026-12-02):
-  - Confirmar en los 4 tenants si USR_PASSWO sigue en 60 (probable).
-  - Verificar si cluny tiene fila en TENANT con TEN_NOMBRE='cluny'.
-  - Verificar si cluny tiene registros en BASES_DATOS (asuncion, pozocolorado).
-  - Verificar tablas de cluny (debe tener las 8 del master).
-
-13. HITO 1 EN CURSO (FirebirdAuthService real)
+13. HITO 1 (FirebirdAuthService real) — CERRADO ✅ 2026-12-03
 ------------------------------------------------------------------------
-Objetivo: reemplazar MockAuthService por autenticación real contra <tenant>/seguridad.fdb. La tabla USUARIOS tiene hash Argon2id en USR_PASSWO.
-Al login exitoso: leer USR_IDEBDD → devolver en el payload (resuelve también el bug de ClaseSesion en Flutter, ver §14).
-
-Pasos (en orden, no adelantar):
-
-  P1  [ ] Quitar Environment=JWT_SECRET= del unit file + daemon-reload + restart.
-  P2  [ ] Ejecutar bloque SSH de diagnóstico (§16 Tarea 1).
-  P3  [ ] Backup cluny/seguridad.fdb → seguridad.fdb.bak_20261202.
-  P4  [ ] ALTER TABLE USUARIOS ALTER USR_PASSWO TYPE D_NOMBRE_250 (en los 4 tenants, uno por uno con respaldo previo).
-  P5  [ ] Confirmar USR_PASSWO=250 en los 4 tenants.
-  P6  [ ] Fix /etc/dart-api/env con variables de §16 Tarea 2.
-  P7  [ ] Crear /opt/apis/lib/application/tenant_resolver.dart (~30 líneas).
-  P8  [ ] Crear /opt/apis/tool/crear_usuario.dart (~200 líneas).
-  P9  [ ] Ejecutar crear_usuario para cluny/admin/ClunySecreto/<email>/asuncion/--admin.
-  P10 [ ] Crear /opt/apis/lib/application/firebird_auth_service.dart (~120 líneas).
-  P11 [ ] Actualizar /opt/apis/lib/config/config.dart con tenantsRoot, securityTemplate, businessTemplate (los nuevos getters).
-  P12 [ ] BUSCA/REEMPLAZA en /opt/apis/lib/server.dart: MockAuthService(...)  →  FirebirdAuthService(...) + agregar import.
-  P13 [ ] BUSCA/REEMPLAZA en /opt/apis/lib/application/auth_service.dart:
-            ELIMINAR clase MockAuthService completa.
-            CONSERVAR LoginResult y AuthService (abstract).
-  P14 [ ] dart analyze + dart compile exe + systemctl restart.
-  P15 [ ] Invoke-RestMethod login real: 200 + 6 campos + tokens reales (no mock).
-  P16 [ ] Invoke-RestMethod login con clave mala: 401.
-  P17 [ ] Invoke-RestMethod login con tenant inexistente (xxxx): 401.
-  P18 [ ] Invoke-RestMethod /api/whoami con el token real: 4 campos.
-
-Archivos que se crearán (contenido ya diseñado, no pegado aún):
-  - tenant_resolver.dart: validar() con regex ^[a-z0-9_]{1,16}$ + rutaSeguridad().
-  - firebird_auth_service.dart: SELECT en USUARIOS por USR_NOMBRE, verifica USR_ACTIVO='T', PasswordHasher.verify contra USR_PASSWO, arma JwtClaims, devuelve LoginResult. Lanza/retorna null ante credenciales inválidas.
-    Refresh token: 'mock-refresh-token' temporal (hito 2 real).
-  - crear_usuario.dart: CLI con flags --tenant --username --password --email
-    --basedatos --admin. Idempotente (INSERT OR UPDATE por UNIQUE en USR_NOMBRE y USR_EMAILX). Base para el CLI del hito 5.
+Pasos P1-P18 ejecutados y verificados. Ver §20 para el resultado final.
+Contenido de los archivos creados: ver §20 (resumen) y los archivos reales en /opt/apis/lib/application/tenant_resolver.dart,
+/opt/apis/lib/application/firebird_auth_service.dart, /opt/apis/tool/crear_usuario.dart.
+Refresh token actual: 'mock-refresh-token' literal (Hito 2 lo reemplaza por real).
 
 14. NOTAS Y DECISIONES FUTURAS ANOTADAS
 ------------------------------------------------------------------------
-- Auto-login Flutter: DESCARTADO (Camino 1). El usuario prefiere login cada vez. Motivos: sesiones cortas, equipos personales, aceptado por usuarios. Si en el futuro se pide: reabrir splash + whoami (plan ya diseñado).
-- ClaseSesion NUNCA se popula: pantalla_principal.dart usa ClaseSesion.getBaseDatos() pero nadie llama setBaseDatos(). Hoy muestra siempre 'ASUNCION' (valor por defecto). FIX NATURAL en hito 1: al login exitoso, FirebirdAuthService devuelve la BDD (USR_IDEBDD → BASES_DATOS resuelta) y login.dart la escribe en ClaseSesion.setBaseDatos(...).
-- Verificación de consistencia de estructura master vs tenant al login: TAREA FUTURA pedida explícitamente por el usuario (2026-12-02). Si difieren, aplicar migración de estructura a seguridad.fdb del tenant. No es YAGNI: los tenants actuales ya difieren del master (USR_PASSWO 60 vs 250).
+- Auto-login Flutter: DESCARTADO. El usuario prefiere login cada vez.
+- ClaseSesion NUNCA se popula: pantalla_principal.dart usa ClaseSesion.getBaseDatos() pero nadie llama setBaseDatos(). Hoy muestra
+  siempre 'ASUNCION' (valor por defecto).
+  → FIX NATURAL en Hito 2/3: el login debe devolver también la BDD activa (USR_IDEBDD → BASES_DATOS.BDD_NOMBRE resuelto). login.dart la escribirá
+    con ClaseSesion.setBaseDatos(...) antes de navegar.
+  → Nota: el contexto anterior decía "fix en Hito 1", pero el Hito 1 cerró sin incluir baseDatos en LoginResult. Se pospone a Hito 2/3.
+- Verificación de consistencia de estructura master vs tenant al login:
+  TAREA FUTURA pedida explícitamente por el usuario (2026-12-02).
+  Qué es: comparar metadatos (RDB$RELATION_FIELDS, RDB$FIELDS, RDB$RELATION_CONSTRAINTS, etc.) entre seguridad_master.fdb y
+  <tenant>/seguridad.fdb. Si difieren, aplicar migración de estructura (ALTER/CREATE) o al menos registrar la discrepancia y bloquear con mensaje.
+  Por qué no ahora: requiere tabla de versión de esquema (ej. SCHEMA_VERSION), motor de migración y versionado de plantilla. Con 4 tenants y control manual del VPS, un ALTER documentado es más simple y seguro. Cobra sentido cuando haya decenas de tenants o se cree un tenant desde UI sin operador. Ya existió divergencia real: USR_PASSWO 60 vs 250 (resuelto 2026-12-03).
 - Renombrar /etc/nginx/sites-enabled/vsconta: NO. Certbot guarda rutas.
-- Aislamiento de usuarios por app (contabilidad vs facturación): decisión futura, requiere campo "app" en usuarios.
+- Aislamiento de usuarios por app (contabilidad vs facturación): futuro, requiere campo "app" en usuarios.
 - Migrar Riverpod 2.6.1 → 3.5.0: NO urgente.
 - Migrar flutter_secure_storage 9.2.4 → 11.2.0: NO urgente.
 - Firebird 2.5.9 fuera de soporte: seguridad depende del aislamiento localhost.
 - Script deploy unificado: YAGNI hasta tener 3+ apps.
 - launch.json para VSCode con --dart-define: pendiente, no urgente.
-- Backups de tenants del 2026-12-02 en /root/respaldo-data-2026-12-02/ (asebriano, cluny, psamaniego, rsanchez). Se pueden borrar cuando todo
-  esté estable (o dejar como respaldo histórico).
+- Backups de tenants del 2026-12-02 en /root/respaldo-data-2026-12-02/.
 
-15. ROADMAP COMPLETO (post hito 1)
+15. ROADMAP COMPLETO
 ------------------------------------------------------------------------
-  1. FirebirdAuthService real ← EN CURSO
-  2. POST /api/auth/refresh + tabla REFRESH_TOKENS real + POST /api/auth/logout (SHA-256 del token en RFT_TOKENH, expiración 7 días, RFT_VIGENT flag).
-  3. CRUD de usuarios por tenant (/api/admin/usuarios, solo esAdmin).
+  1. ✅ Hito 1: FirebirdAuthService real (CERRADO 2026-12-03)
+  2. Hito 2: POST /api/auth/refresh + tabla REFRESH_TOKENS real + POST /api/auth/logout (SHA-256 del token en RFT_TOKENH, expiración 7 días, RFT_VIGENT flag).
+  3. Hito 3: CRUD de usuarios por tenant (/api/admin/usuarios, solo esAdmin).
   4. CRUD de bases de datos por tenant (/api/admin/bases, copia conta_master.fdb).
-  5. CLI en VPS: dart run bin/vsconta.dart tenant create <nombre> (crea carpeta, copia seguridad_master.fdb, inserta TENANT, etc.)
+  5. CLI en VPS: dart run bin/vsconta.dart tenant create <nombre>.
   6. Migrar acceso Firebird de ISQL a FFI (fbclient.so). Cambia LD_LIBRARY_PATH en el unit file; el servicio sigue llamándose dart_api.service.
   7. Integración DeepSeek API (backend, lista blanca, aislamiento por tenant).
   8. DBCOMPARER para Linux o equivalente.
-  9. (NUEVA, pedida 2026-12-02) Verificación de consistencia de estructura entre seguridad_master.fdb y seguridad.fdb de cada tenant al login;
-     migración automática si difieren.
+  9. Verificación de consistencia de estructura master vs tenant al login (tarea futura, ver §14).
 
-16. TAREAS PENDIENTES INMEDIATAS (antes de escribir código del hito 1)
+16. (Histórico — tareas previas al Hito 1, todas ejecutadas. Conservado para trazabilidad.)
 ------------------------------------------------------------------------
-[ ] TAREA 1 — Diagnóstico SSH (no ejecutado al cierre de la sesión 2026-12-02):
-
-    set -a; . /etc/dart-api/env; set +a
-    export ISC_USER="$FB_USER" ISC_PASSWORD="$FB_PASSWORD"
-
-    # Longitud de USR_PASSWO en los 4 tenants
-    for tenant in asebriano cluny psamaniego rsanchez; do
-      echo "=== $tenant ==="
-      ${ISQL_PATH} -q "127.0.0.1:$TENANTS_ROOT/$tenant/seguridad.fdb" <<'SQL'
-    SET LIST ON;
-    SELECT rf.RDB$FIELD_LENGTH AS PASSWO_LEN
-    FROM RDB$RELATION_FIELDS rrf
-    JOIN RDB$FIELDS rf ON rrf.RDB$FIELD_SOURCE = rf.RDB$FIELD_NAME
-    WHERE rrf.RDB$RELATION_NAME = 'USUARIOS'
-      AND rrf.RDB$FIELD_NAME = 'USR_PASSWO';
-    SQL
-    done
-
-    # Contenido de cluny
-    echo "=== cluny: TENANT ==="
-    ${ISQL_PATH} -q "127.0.0.1:$TENANTS_ROOT/cluny/seguridad.fdb" <<'SQL'
-    SET LIST ON;
-    SELECT TEN_IDENTI, TEN_NOMBRE, TEN_FHACCE FROM TENANT;
-    SQL
-
-    echo "=== cluny: BASES_DATOS ==="
-    ${ISQL_PATH} -q "127.0.0.1:$TENANTS_ROOT/cluny/seguridad.fdb" <<'SQL'
-    SET LIST ON;
-    SELECT BDD_IDENTI, BDD_NOMBRE, BDD_ACTIVA FROM BASES_DATOS;
-    SQL
-
-    echo "=== cluny: tablas ==="
-    ${ISQL_PATH} -q "127.0.0.1:$TENANTS_ROOT/cluny/seguridad.fdb" <<'SQL'
-    SET LIST ON;
-    SELECT RDB$RELATION_NAME AS TABLA FROM RDB$RELATIONS
-    WHERE RDB$SYSTEM_FLAG = 0 ORDER BY RDB$RELATION_NAME;
-    SQL
-
-[ ] TAREA 2 — Reemplazar /etc/dart-api/env con:
-
-    # /etc/dart-api/env — Variables del backend VS_CONTA
-    # Permisos: root:root 600
-
-    FB_USER=SYSDBA
-    FB_PASSWORD=secret12
-    ISQL_PATH=/opt/firebird/bin/isql
-
-    TENANTS_ROOT=/var/lib/firebird/vs_conta/databases
-    SECURITY_TEMPLATE=/var/lib/firebird/vs_conta/modelos/seguridad_master.fdb
-    BUSINESS_TEMPLATE=/var/lib/firebird/vs_conta/modelos/conta_master.fdb
-
-    # Endpoint productos (temporal, apunta a la plantilla)
-    FB_DATABASE=127.0.0.1:/var/lib/firebird/vs_conta/modelos/conta_master.fdb
-
-    JWT_SECRET=fzoIogSJaS6qHyOIhMLgwYiKblVvVX+BjcAiuaCEYO6iBdBbbubTX8g225mfDRQG
-    PORT=8080
-
-    Después: chown root:root /etc/dart-api/env && chmod 600 /etc/dart-api/env
-             systemctl restart dart_api.service
-
-[ ] TAREA 3 — Quitar Environment=JWT_SECRET= del unit file:
-
-    sed -i.bak '/^Environment=JWT_SECRET=/d' /etc/systemd/system/dart_api.service
-    grep JWT_SECRET /etc/systemd/system/dart_api.service   # sin salida esperada
-    grep JWT_SECRET /etc/dart-api/env                       # sí debe estar
-    systemctl daemon-reload && systemctl restart dart_api.service
-    curl -s https://www.vanguardiasystems.net/api/health    # {"status":"ok"}
-
-[ ] TAREA 4 — Confirmar respuestas abiertas:
-    - Email de admin cluny: ¿admin@cluny.com?
-    - Base por defecto de admin: ¿asuncion?
-    - USR_ADMINX='T': confirmar sí.
-    - Crear usuarios para los otros 3 tenants: recomendado NO aún.
+  TAREA 1 (diagnóstico SSH): ejecutada.
+  TAREA 2 (env corregido): ejecutada.
+  TAREA 3 (quitar Environment=JWT_SECRET del unit): ejecutada.
+  TAREA 4 (respuestas abiertas): resueltas el 2026-12-03 — email admin cluny admin@cluny.com; base por defecto asuncion; USR_ADMINX='T'; no se
+          crearon usuarios para los otros 3 tenants (recomendación aplicada).
 
 17. DISCREPANCIAS DETECTADAS ENTRE .sql ADJUNTO Y BD REAL
 ------------------------------------------------------------------------
-El .sql adjunto el 2026-12-02 (seguridad_master.sql) es una foto del master "de escritorio" (D:\...\basesdatos\seguridad_master.fdb) y puede no coincidir 1:1 con la BD del VPS:
-
-  - FK_USUARIOS (USR_IDEBDD → BASES_DATOS.BDD_IDENTI): el .sql adjunto NO la muestra, pero el usuario CONFIRMA (2026-12-02) que SÍ EXISTE en el VPS. El .sql es de una versión anterior. Tratar la FK como existente.
-
-  - USR_PASSWO: en el .sql es D_NOMBRE_250 (VARCHAR 250). En los tenants del VPS es VARCHAR(60) — al menos en cluny, y probablemente en los otros 3.
-    El master del VPS se actualizó a 250 pero los tenants se crearon antes. → Tarea P4 (ALTER).
-
-  - El .sql adjunto no incluye TENANT con TEN_CARPET (el contexto viejo mencionaba TEN_CARPET VARCHAR(64)). La versión actual del VPS usa
-    TEN_NOMBRE VARCHAR(16), sin TEN_CARPET. La carpeta del tenant es implícita ($TENANTS_ROOT/<tenant>/).
-
-  - El contexto del 2026-12-01 mencionaba tablas TENANTS (plural), USUARIOS con USR_TENANT, BASES_DATOS con BDD_IDETEN, etc. La realidad (VPS
-    2026-12-02) es: tabla TENANT singular con 1 fila forzada, sin USR_TENANT en la BD del tenant, sin campos multi-tenant repetidos. Ese diseño es correcto para multi-tenant físico.
+  - FK_USUARIOS (USR_IDEBDD → BASES_DATOS.BDD_IDENTI): el .sql adjunto NO la muestra, pero el usuario CONFIRMA (2026-12-02) que SÍ EXISTE en el VPS. Tratar la FK como existente.
+  - USR_PASSWO: en el .sql es D_NOMBRE_250. En los tenants del VPS era 60; ya corregido a 250 el 2026-12-03.
+  - TENANT sin TEN_CARPET: la versión actual usa TEN_NOMBRE VARCHAR(16) y la carpeta es implícita ($TENANTS_ROOT/<tenant>/).
+  - Diseño multi-tenant físico: sin USR_TENANT, sin BDD_IDETEN, sin campos multi-tenant repetidos. Correcto para aislamiento físico.
 
 18. COMANDOS Y HERRAMIENTAS FRECUENTES
 ------------------------------------------------------------------------
-En VPS (SSH):
-  # Cargar env en la sesión actual
+VPS (SSH):
+  # Cargar env
   set -a; . /etc/dart-api/env; set +a
   export ISC_USER="$FB_USER" ISC_PASSWORD="$FB_PASSWORD"
 
@@ -489,19 +371,16 @@ En VPS (SSH):
   # isql contra la plantilla
   ${ISQL_PATH} -q "$SECURITY_TEMPLATE"
 
-  # Backup de una seguridad.fdb (con el servicio parado idealmente)
+  # Backup
   cp -a /var/lib/firebird/vs_conta/databases/cluny/seguridad.fdb \
-        /var/lib/firebird/vs_conta/databases/cluny/seguridad.fdb.bak_20261202
+        /var/lib/firebird/vs_conta/databases/cluny/seguridad.fdb.bak_$(date +%Y%m%d)
 
-  # Ver quién escucha en 8080
+  # Quién escucha en 8080
   ss -tlnp | grep 8080
 
-  # Nombre del servicio a partir del PID
-  cat /proc/<PID>/cgroup | grep -oE '[^/]+\.service' | head -1
-
-En Windows (PowerShell 5.1):
+Windows (PowerShell 5.1):
   # Login
-  $body  = @{ tenant="cluny"; username="admin"; password="ClunySecreto" } | ConvertTo-Json
+  $body  = @{ tenant="cluny"; username="FGONZALEZ"; password="Fidel1" } | ConvertTo-Json
   $login = Invoke-RestMethod -Uri "https://www.vanguardiasystems.net/api/auth/login" `
             -Method Post -ContentType "application/json" -Body $body
   $login | Format-List
@@ -516,11 +395,91 @@ En Windows (PowerShell 5.1):
 
 19. AL RETOMAR LA PRÓXIMA SESIÓN
 ------------------------------------------------------------------------
-1. PREGUNTAR: ¿se ejecutaron Tarea 1, 2 y 3 de §16? ¿Con qué resultado?
-2. PREGUNTAR: ¿se confirmaron las respuestas abiertas de §16 Tarea 4?
-3. Si Tarea 1 está OK y USR_PASSWO=60 en tenants → ejecutar P3 (backup) y P4 (ALTER) de §13.
-4. Si Tarea 2 y 3 están OK → pasar directo a P7-P14 (escribir código).
-5. Si algo falló → diagnosticar antes de avanzar.
+1. Estado general: Hito 1 CERRADO. Flujo login real funcionando end-to-end.
+2. Decidir próximo paso entre Hito 2 (refresh real + logout, recomendado) y Hito 3 (CRUD usuarios). Ver §22.
+3. Antes de tocar código: revisar §21 (deudas técnicas) para no arrastrarlas.
+4. Revisar §23 (correcciones y aclaraciones 2026-12-04).
+
+20. HITO 1 CERRADO — FirebirdAuthService real (2026-12-03)
+------------------------------------------------------------------------
+Estado: ✅ CERRADO.
+
+Archivos nuevos creados:
+  /opt/apis/lib/application/tenant_resolver.dart
+  /opt/apis/lib/application/firebird_auth_service.dart
+  /opt/apis/tool/crear_usuario.dart
+Archivos modificados:
+  /opt/apis/lib/config/config.dart
+  /opt/apis/lib/server.dart
+  /opt/apis/lib/application/auth_service.dart
+Archivos ELIMINADOS (decisión de arquitectura):
+  producto.dart, producto_repository.dart, producto_routes.dart (y carpetas models/, repositories/ vacías)
+
+Usuarios reales en cluny/seguridad.fdb al cierre (prueba, se borrarán en prod):
+  ID=1 FGONZALEZ / Fidel1 / fidel@hotmail.com   / asuncion.fdb     / admin=T
+  ID=3 HMARIA    / Maria1 / hmaria@hotmail.com  / pozocolorado.fdb / admin=T
+  ID=4 CONSULTA  / Consul / consulta@cluny.com  / asuncion.fdb     / admin=F
+  Todos con hash Argon2id real (PASS_LEN=97).
+
+Pruebas superadas (7/7):
+  1. Login FGONZALEZ → 200 con userId=1, esAdmin=True.
+  2. Login HMARIA    → 200 con userId=3, esAdmin=True.
+  3. Login CONSULTA  → 200 con userId=4, esAdmin=False.
+  4. whoami token FGONZALEZ → 4 campos coherentes.
+  5. Clave mala → 401.
+  6. Tenant inexistente → 401.
+  7. Path traversal "../etc" → 401 (TenantResolver rechaza antes de tocar disco).
+
+Logs del VPS: bots escaneando /api/.git/config, /api/.env, /api/mcp → 401.
+
+21. DEUDAS TÉCNICAS ANOTADAS
+------------------------------------------------------------------------
+- CORS actual: ALLOW_ORIGIN='*' en server.dart. En producción no se necesita (confirmado 2026-12-04, mismo origen). Condicionar el middleware a un flag de entorno cuando se toque CORS. No urgente.
+- shelf_cors_headers permite 'X-Empresa' que ya no se usa (tenant viene del JWT). DECISIÓN 2026-12-04: eliminar X-Empresa de la lista de headers permitidos cuando se toque CORS. No urgente.
+- refreshToken sigue siendo 'mock-refresh-token' literal (Hito 2 lo reemplaza por real: 32 bytes random → SHA-256 hex en RFT_TOKENH).
+- login.dart de Flutter: CORREGIDO 2026-12-04. No precarga cluny/1234/admin; defaults vacíos en cap_validar.dart; tenant desde SharedPreferences (última conexión exitosa). Este punto ya NO es deuda.
+- ClaseSesion nunca se popula: fix natural en Hito 2/3 (el login debe devolver baseDatos = BDD_NOMBRE resuelto de USR_IDEBDD). Ver §14.
+- Verificación de consistencia de estructura master vs tenant al login: tarea futura, ver §14.
+
+22. PRÓXIMO HITO: 2 (refresh real + logout) o 3 (CRUD usuarios)
+------------------------------------------------------------------------
+DECISIÓN PENDIENTE al retomar. Recomendación del asistente: Hito 2 primero (2a backend, 2b Flutter). Sin refresh real, el access token de 15 min obliga a re-loguear cada 15 min. El Hito 3 puede esperar (el CLI cubre la necesidad).
+
+22.1 Hito 2 (refresh real + logout):
+  Backend:
+    - POST /api/auth/refresh: recibe refreshToken, valida SHA-256 en REFRESH_TOKENS, verifica RFT_VIGENT='T' y RFT_EXPIRA > now(), emite nuevo
+      access token + rota el refresh (invalida el viejo).
+    - POST /api/auth/logout: marca RFT_VIGENT='F' del usuario autenticado.
+    - Login actual emite refreshToken real (32 bytes random → SHA-256 hex en BD).
+  Flutter:
+    - AuthService.refrescar() con Dio.
+    - Interceptor Dio: si 401 con token actual, intenta refresh una vez y reintenta la petición original. Si refresh falla → logout.
+    - (Opcional) Pantalla de sesión expirada.
+  Tabla ya existe (REFRESH_TOKENS con RFT_TOKENH VARCHAR(64) para SHA-256).
+  ⚠️ Recordatorio §3: RFT_TOKENH es hash del refresh token, NO credencial de conexión a BD de trabajo.
+
+22.2 Hito 3 (CRUD usuarios por tenant):
+  Backend:
+    - GET    /api/admin/usuarios           (lista usuarios del tenant del JWT)
+    - GET    /api/admin/usuarios/:id       (detalle)
+    - POST   /api/admin/usuarios           (crear, reutiliza crear_usuario logic)
+    - PUT    /api/admin/usuarios/:id       (modificar)
+    - DELETE /api/admin/usuarios/:id       (baja lógica: USR_ACTIVO='F')
+    Todos requieren claims.esAdmin == true.
+  Flutter:
+    - Pantalla de gestión de usuarios (solo visible si esAdmin).
+  Elimina la necesidad del CLI en producción; el CLI se mantiene para el PRIMER admin de cada tenant.
+
+23. CORRECCIONES Y ACLARACIONES 2026-12-04
+------------------------------------------------------------------------
+Estas correcciones se hicieron sobre el contexto del 2026-12-03:
+
+1. CORS en producción: NO se necesita (mismo origen). Confirmado.
+2. X-Empresa: eliminar de headers permitidos en shelf_cors_headers. Confirmado.
+3. RFT_TOKENH: es SHA-256 hex del refresh token del cliente, NO credencial para conectar a BD de trabajo. Las conexiones a BD de trabajo usan credenciales del SERVIDOR (FB_USER/FB_PASSWORD). El cliente nunca ve credenciales de Firebird (seguridad: si el cliente tuviera credenciales, cualquiera con el APK/.exe podría abrir la BD).
+4. login.dart: NO precarga cluny/1234/admin. Defaults vacíos en cap_validar.dart; tenant de la última conexión exitosa vía SharedPreferences. El contexto del 2026-12-03 estaba desactualizado en este punto.
+5. ClaseSesion: explicado en §14. Fix en Hito 2/3 (no Hito 1, que ya cerró sin incluir baseDatos en LoginResult).
+6. Verificación master vs tenant: explicada en §14. Justificación de por qué es tarea futura (requiere versionado de esquema + motor de migración; con 4 tenants y control manual del VPS no es rentable aún).
 
 ========================================================================
 FIN DEL CONTEXTO

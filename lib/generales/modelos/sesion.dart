@@ -1,19 +1,18 @@
 /// Contrato de la sesión: Base de Datos conectada y país.
 ///
-/// Los consumidores dependen de este contrato (DIP). La implementación
-/// concreta se puede reemplazar: hoy es predefinida, mañana podrá ser
-/// Firebird o una falsa para pruebas.
+/// Los consumidores dependen de este contrato (DIP). La implementación concreta se puede reemplazar: hoy es predefinida, mañana podrá ser Firebird o una falsa para pruebas.
 abstract class ClaseInterfazSesion {
+
   String getBaseDatos();
   void setBaseDatos(String sValor);
   String getPais();
   String getClavePais();
+
 }
 
 /// Implementación con valores predefinidos (sin conexión a BD).
 ///
-/// Cada Base de Datos corresponde a un país. Los valores son predefinidos;
-/// la conexión real llegará más adelante.
+/// Cada Base de Datos corresponde a un país. Los valores son predefinidos; la conexión real llegará más adelante.
 class ClaseSesionPredefinida implements ClaseInterfazSesion {
 
   // ── Países (códigos de paises.json) ──────────────────────────────────
@@ -56,9 +55,8 @@ class ClaseSesionPredefinida implements ClaseInterfazSesion {
 
 /// Fachada estática: conserva la API pública de siempre.
 ///
-/// La implementación concreta vive en oImplementacion y se puede
-/// reemplazar (por ejemplo al conectar Firebird, o por un doble de
-/// prueba). Los valores por defecto de la sesión son predefinidos.
+/// La implementación concreta vive en oImplementacion y se puede reemplazar (por ejemplo al conectar Firebird, o por un doble de prueba). Los valores por defecto de la sesión son 
+/// predefinidos.
 abstract final class ClaseSesion {
 
   /// Implementación activa de la sesión.
@@ -75,8 +73,7 @@ abstract final class ClaseSesion {
   static const String sBaseDatosPorDefecto = 'ASUNCION';
 
   // ── País de cada Base de Datos (sin la extensión .fdb) ───────────────
-  static const Map<String, String> mapPaisPorBase =
-      ClaseSesionPredefinida.mapPaisPorBase;
+  static const Map<String, String> mapPaisPorBase = ClaseSesionPredefinida.mapPaisPorBase;
 
   // ── Estado de la sesión (delegado a la implementación) ───────────────
   static String getBaseDatos()              => oImplementacion.getBaseDatos();
@@ -87,3 +84,4 @@ abstract final class ClaseSesion {
   static String getClavePais() => oImplementacion.getClavePais();
 
 }
+
