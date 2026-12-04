@@ -14,6 +14,7 @@ class ResultadoLogin {
     required this.tenant,
     required this.username,
     required this.esAdmin,
+    required this.sBdInicial,
   })  : bExito        = true,
         sMensajeError = '';
 
@@ -24,7 +25,8 @@ class ResultadoLogin {
         userId        = 0,
         tenant        = '',
         username      = '',
-        esAdmin       = false;
+        esAdmin       = false,
+        sBdInicial    = '';
 
   final bool   bExito;
   final String sMensajeError;
@@ -35,6 +37,9 @@ class ResultadoLogin {
   final String tenant;
   final String username;
   final bool   esAdmin;
+
+  /// Nombre de la BD contable inicial del usuario; '' si no tiene ninguna.
+  final String sBdInicial;
 
 }
 
@@ -88,6 +93,7 @@ class AuthService {
         tenant       : (oDatos['tenant']       as String?) ?? sTenant,
         username     : (oDatos['username']     as String?) ?? sUsername,
         esAdmin      : (oDatos['esAdmin']      as bool?)   ?? false,
+        sBdInicial   : (oDatos['bdInicial']    as String?) ?? '',
       );
 
       await _oAlmacen.write(key: _sClaveAccess,  value: oResultado.accessToken);

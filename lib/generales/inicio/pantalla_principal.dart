@@ -78,7 +78,9 @@ class ClaseEstadoPantallaPrincipal extends State<ClasePantallaPrincipal>
           crossAxisAlignment : CrossAxisAlignment.start,
           mainAxisAlignment  : MainAxisAlignment.center,
           children: <Widget>[
-            Text(ClaseSesion.getBaseDatos(),
+            Text(ClaseSesion.getBaseDatos().isEmpty
+                 ? ClaseIdiomas.getTexto('bdSinConexion', widget.oPreferencias.getIdioma())
+                 : ClaseSesion.getBaseDatos(),
                  style: ClaseGenEstilosTexto.tituloMediano(oContexto)
                           .copyWith(fontWeight: FontWeight.w600)),
             Text(ClaseIdiomas.getTexto(ClaseSesion.getClavePais(),

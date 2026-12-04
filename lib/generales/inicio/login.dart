@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../idiomas/idiomas.dart';
+import '../modelos/sesion.dart';
 import '../preferencias/preferencias.dart';
 import '../servicios/auth_service.dart';
 import '../temas/espacios.dart';
@@ -136,7 +137,22 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
 
     await widget.oPreferencias.setTenant(sEmpresa);
 
+    // TAREAS 2b/2f: la sesión toma la BD real que el backend resolvió para este usuario (USR_NOMBDD de V_SEGURIDAD_ABM_USUARIOS). Sin BD registrada: aviso y sesión en vacío 
+    // (el AppBar y el drawer muestran "Sin conexión").
+    ClaseSesion.setBaseDatos(oResultado.sBdInicial);
+
+    if (oResultado.sBdInicial.isEmpty) {
+      if (!mounted) return;
+      await funcMostrarInformacion(
+        context,
+        sIdioma,
+        ClaseIdiomas.getTexto('aplicacion', sIdioma),
+        ClaseIdiomas.getTexto('mensajeSinConexionBd', sIdioma),
+      );
+    }
+
     Navigator.of(context).pushReplacement(
+
       MaterialPageRoute<void>(
         builder: (oContexto) => ClasePantallaPrincipal(
           funcAlCambiar : widget.funcAlCambiar,

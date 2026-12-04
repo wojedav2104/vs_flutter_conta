@@ -47,8 +47,8 @@ class ClaseMenuLateral extends StatelessWidget {
 
   static final List<ClaseOpcionMenu> _listProcesos = <ClaseOpcionMenu>[
     ClaseOpcionMenu(oIcono: Icons.event_busy_outlined,  sClave: 'menuCierreAnual',         sRuta: ClaseRutas.rutaCierreAnual),
-    ClaseOpcionMenu(oIcono: Icons.download_outlined,    sClave: 'menuImportarSqlConta',    sRuta: ClaseRutas.rutaImportarSqlConta, listPaises: <String>[ClaseSesion.paisParaguay]),
-    ClaseOpcionMenu(oIcono: Icons.upload_file_outlined, sClave: 'menuMarangatu',           sRuta: ClaseRutas.rutaMarangatu, listPaises: <String>[ClaseSesion.paisParaguay]),
+    ClaseOpcionMenu(oIcono: Icons.download_outlined,    sClave: 'menuImportarSqlConta',    sRuta: ClaseRutas.rutaImportarSqlConta, listPaises: <String>[ClaseSesion.sPaisParaguay]),
+    ClaseOpcionMenu(oIcono: Icons.upload_file_outlined, sClave: 'menuMarangatu',           sRuta: ClaseRutas.rutaMarangatu, listPaises: <String>[ClaseSesion.sPaisParaguay]),
     ClaseOpcionMenu(oIcono: Icons.lock_open_outlined,   sClave: 'menuReaperturaCuentas',   sRuta: ClaseRutas.rutaReaperturaCuentas),
     ClaseOpcionMenu(oIcono: Icons.sort,                 sClave: 'menuReorganizarAsientos', sRuta: ClaseRutas.rutaReorganizarAsientos),
   ];
@@ -131,7 +131,9 @@ class ClaseMenuLateral extends StatelessWidget {
           const SizedBox(height: ClaseGenEspacios.dEspacio04),
           Text(ClaseIdiomas.getTexto('baseConectada', sIdioma),
                style: ClaseGenEstilosTexto.normalChico(oContexto)),
-          Text(ClaseSesion.getBaseDatos(),
+          Text(ClaseSesion.getBaseDatos().isEmpty
+               ? ClaseIdiomas.getTexto('bdSinConexion', sIdioma)
+               : ClaseSesion.getBaseDatos(),
                style: ClaseGenEstilosTexto.textoCampo(oContexto)
                         .copyWith(color: oTema.colorScheme.onPrimaryContainer,
                                   fontWeight: FontWeight.w600)),

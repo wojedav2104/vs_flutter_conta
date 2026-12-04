@@ -16,18 +16,18 @@ abstract class ClaseInterfazSesion {
 class ClaseSesionPredefinida implements ClaseInterfazSesion {
 
   // ── Países (códigos de paises.json) ──────────────────────────────────
-  static const String paisArgentina = 'ARG';
-  static const String paisFrancia   = 'FRA';
-  static const String paisParaguay  = 'PRY';
-  static const String paisPeru      = 'PER';
-  static const String paisUruguay   = 'URY';
+  static const String sPaisArgentina = 'ARG';
+  static const String sPaisFrancia   = 'FRA';
+  static const String sPaisParaguay  = 'PRY';
+  static const String sPaisPeru      = 'PER';
+  static const String sPaisUruguay   = 'URY';
 
   // ── País de cada Base de Datos (sin la extensión .fdb) ───────────────
   static const Map<String, String> mapPaisPorBase = <String, String>{
-    'ASUNCION'      : paisParaguay,
-    'LA_PLATA'      : paisArgentina,
-    'LIMA'          : paisPeru,
-    'POZO_COLORADO' : paisParaguay,
+    'ASUNCION'      : sPaisParaguay,
+    'LA_PLATA'      : sPaisArgentina,
+    'LIMA'          : sPaisPeru,
+    'POZO_COLORADO' : sPaisParaguay,
   };
 
   String _sBaseDatos = 'ASUNCION';
@@ -39,16 +39,16 @@ class ClaseSesionPredefinida implements ClaseInterfazSesion {
   void setBaseDatos(String sValor) => _sBaseDatos = sValor;
 
   @override
-  String getPais() => mapPaisPorBase[_sBaseDatos] ?? paisParaguay;
+  String getPais() => mapPaisPorBase[_sBaseDatos] ?? sPaisParaguay;
 
   @override
   String getClavePais() {
     switch (getPais()) {
-      case paisArgentina : return 'paisArgentina';
-      case paisFrancia   : return 'paisFrancia';
-      case paisPeru      : return 'paisPeru';
-      case paisUruguay   : return 'paisUruguay';
-      default            : return 'paisParaguay';
+      case sPaisArgentina : return 'paisArgentina';
+      case sPaisFrancia   : return 'paisFrancia';
+      case sPaisPeru      : return 'paisPeru';
+      case sPaisUruguay   : return 'paisUruguay';
+      default             : return 'paisParaguay';
     }
   }
 }
@@ -63,11 +63,11 @@ abstract final class ClaseSesion {
   static ClaseInterfazSesion oImplementacion = ClaseSesionPredefinida();
 
   // ── Países ───────────────────────────────────────────────────────────
-  static const String paisArgentina = ClaseSesionPredefinida.paisArgentina;
-  static const String paisFrancia   = ClaseSesionPredefinida.paisFrancia;
-  static const String paisParaguay  = ClaseSesionPredefinida.paisParaguay;
-  static const String paisPeru      = ClaseSesionPredefinida.paisPeru;
-  static const String paisUruguay   = ClaseSesionPredefinida.paisUruguay;
+  static const String sPaisArgentina = ClaseSesionPredefinida.sPaisArgentina;
+  static const String sPaisFrancia   = ClaseSesionPredefinida.sPaisFrancia;
+  static const String sPaisParaguay  = ClaseSesionPredefinida.sPaisParaguay;
+  static const String sPaisPeru      = ClaseSesionPredefinida.sPaisPeru;
+  static const String sPaisUruguay   = ClaseSesionPredefinida.sPaisUruguay;
 
   // ── Valores por defecto ──────────────────────────────────────────────
   static const String sBaseDatosPorDefecto = 'ASUNCION';
