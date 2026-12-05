@@ -1,3 +1,34 @@
+cat		(concatenate. Sirve para unir, crear, copiar y añadir contenido a archivos, además de mostrarlos en pantalla.)
+		 Ejemplos:
+			cat miArchivo.txt	---> Muestra el contenido de miArchivo.txt
+			cat > misNotas.txt	---> Escribe texto hasta que se presione [CTRL] + [D] en una línea nueva
+			cat >> misNotas.txt	---> Ídem al anterior pero añadiendo texto al final en lugar de borrarlo
+
+chmod		(change mode. Cambia los permisos de acceso de archivos y directorios. r(4)=lectura, w(2)=escritura, x(1)=ejecución. 
+		 Hay tres grupos de usuarios: u=propietario del archivo o directorio, g=usuarios que pertenecen al grupo, o=los demás usuarios).
+	 	 	Ejemplo: chmod 644 archivo.txt (6=dueño lee y escribe, 4=grupo solamente lee, 4=los demás usuarios solamente leen)
+
+chown		(change owner. Cambia el usuario propietario y, opcionalmente, el grupo asignado a uno o más archivos o directorios)
+		 	Sintaxis: sudo chown [OPCIONES] [USUARIO][:GRUPO] ARCHIVO_O_DIRECTORIO
+		 	Ejemplo: sudo chown elizabeth archivo.txt
+
+ls -a		(ls=list, a=todos. Muestra los dueños y los grupos actuales de todos los archivos, incluyendo los ocultos)
+
+ls -l		(ls=list, l=formato largo. Muestra el dueño y el grupo actuales de un archivo)
+		 	Ejemplo: ls -l miArchivo.txt
+
+ls -la		(ls=list, l=formato largo, a=todos. Muestra en formato largo absolutamente todo el contenido, incluyendo los archivos ocultos.)
+			Ejemplo: ls -la
+
+ls -ld		(ls=list, l=formato largo, d=directorio. Muestra el dueño y el grupo actuales de una carpeta)
+			Ejemplo: ls -ld /var/lib/firebird/vs_conta
+
+tree		(árbol. Muestra la estructura del árbol de carpetas y archivos)
+
+
+
+
+
 ESTRUCTURA DEL ÁRBOL EN EL VPS
 ==============================
 root@vps3832812:/opt/apis# tree

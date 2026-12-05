@@ -481,6 +481,137 @@ Estas correcciones se hicieron sobre el contexto del 2026-12-03:
 5. ClaseSesion: explicado en §14. Fix en Hito 2/3 (no Hito 1, que ya cerró sin incluir baseDatos en LoginResult).
 6. Verificación master vs tenant: explicada en §14. Justificación de por qué es tarea futura (requiere versionado de esquema + motor de migración; con 4 tenants y control manual del VPS no es rentable aún).
 
+24. DECISIONES 2026-12-04 (continuación)
+------------------------------------------------------------------------
+24.1 Semántica de PBD_NIVELX (APROBADA):
+     Nivel 1: fila en PERMISOS_BD, PBD_CONECT='T'. Acceso completo (lectura+escritura).
+     Nivel 2: fila en PERMISOS_BD, PBD_CONECT='T'. Solo lectura. La app lista la BD y permite consultar, pero oculta botones de alta/edición/
+              borrado. El BACKEND también debe rechazar escrituras (no basta ocultar en UI).
+     Nivel 3: NO EXISTE FILA en PERMISOS_BD. Invisible. La app nunca la lista porque el backend no la devuelve. "No existir" es más seguro
+              que "existe pero hay que recordar ocultarla".
+     PBD_CONECT: bloqueo administrativo temporal. Ortogonal a PBD_NIVELX.
+                 Ej.: usuario de vacaciones → PBD_CONECT='F' sin borrar lafila. Al volver → 'T'. PBD_NIVELX dice "qué puede hacer";
+                 PBD_CONECT dice "si puede entrar ahora".
+     Implementación: Hito 3 (control de acceso por BD).
+
+24.2 Cambio de BD inicial por el usuario (REQUISITO):
+     El usuario autenticado debe poder cambiar su USR_IDEBDD.
+     Endpoint: PUT /api/usuarios/me/basedatos { baseDatos: "..." }
+     Validación: que tenga PERMISOS_BD con PBD_NIVELX=1 (o 2, si solo lectura cuenta como "inicial") y PBD_CONECT='T' sobre la BD destino.
+     UI: selector en pantalla principal o ajustes.
+     Implementación: Hito 3.
+
+24.3 Usuarios de prueba en cluny/seguridad.fdb (2026-12-04):
+     FGONZALEZ (id=1, admin=T, base=asuncion, permisos 1/2/3/4)
+     HMARIA    (id=2, admin=T, base=pozocolorado, permisos 2/3)
+     CONSULTA  (id=?, admin=F, base=asuncion, permisos 1/3) — A RECREAR
+     Los 3 son de prueba; se borrarán en producción.
+
+24.4 CLI de usuarios:
+     - /opt/apis/tool/crear_usuario.dart     (crear/upsert) — YA EXISTE
+     - /opt/apis/tool/cambiar_password.dart  (cambio de contraseña) — NUEVO 2026-12-04
+     Unificación en un binario con subcomandos: Hito 5 (no urgente).
+
+24.5 gbak de respaldo: SIN PRISA. Las BD están en la PC del usuario y en el VPS. Se hará cuando se pase a producción real o antes del Hito 2 si se quiere red de seguridad (decisión pendiente, no bloqueante).
+
+24.6 Lección aprendida (PuTTY): NO pegar scripts con `exit` directo en la
+     terminal. Bash interpreta cada línea y `exit` cierra la shell → se
+     cierra PuTTY. Para scripts ad-hoc, usar subshell `( ... )` en una sola
+     línea, o `cat > archivo <<'EOF' ... EOF`, o funciones con `return`
+     (no `exit`).
+
+25. ESTADO AL CIERRE 2026-12-05
+------------------------------------------------------------------------
+Completado:
+  - Permisos de archivos verificados y correctos:
+      /opt/firebird/security2.fdb          → 660 firebird:firebird
+      /var/lib/firebird/vs_conta/**        → dirs 750, .fdb 660
+      dart-api SIN permisos sobre los .fdb (correcto: el backend habla por
+      TCP 127.0.0.1:3050, nunca abre el archivo).
+  - Repo Git remoto eliminado y .git local borrado (decisión 2026-12-04:
+    no versionar binarios .fdb en Git).
+  - seguridad_master.SQL renombrado a seguridad_master.sql (minúsculas).
+  - comedor.fdb y consolidado.fdb registradas en BASES_DATOS (BDD 3 y 4) y con permisos en PERMISOS_BD para pruebas.
+  - asuncion.fdb y pozocolorado.fdb con estructura actualizada al master.
+  - CONSULTA recreado/actualizado vía CLI:
+      id=4, password=Consulta1, email=consulta@cluny.com,
+      base=asuncion.fdb, admin=F. (El CLI reportó UPDATE, no INSERT:
+      CONSULTA ya existía con id=4.)
+  - Funciones bash instaladas en ~/.bashrc (backup en
+    ~/.bashrc.bak.<timestamp>):
+      crear_usuario()     → dart run tool/crear_usuario.dart
+      cambiar_password()  → dart run tool/cambiar_password.dart
+    Ambas cargan /etc/dart-api/env en subshell y hacen cd /opt/apis.
+    Uso desde cualquier directorio:
+      crear_usuario --tenant cluny --username X --password Y --email Z --basedatos W
+      cambiar_password --tenant cluny --username X --password Y [--reset-tokens]
+  - /opt/apis/tool/cambiar_password.dart CREADO (2026-12-05) con flags
+    --tenant --username (--password | --password-stdin) [--reset-tokens].
+
+Pendiente inmediato (ejecutar al retomar, si no se hizo ya):
+  1. dart analyze tool/cambiar_password.dart  → "No issues found!"
+  2. INSERT en PERMISOS_BD para CONSULTA:
+       (USR 4, BDD 1, NIVEL 1, 'T')  → asuncion
+       (USR 4, BDD 3, NIVEL 1, 'T')  → comedor
+  3. DELETE FROM REFRESH_TOKENS WHERE RFT_IDEUSU NOT IN (SELECT USR_IDENTI FROM USUARIOS)
+  4. Verificar login CONSULTA/Consulta1 → 200 con userId=4, esAdmin=False.
+
+Nota sobre CONSULTA: crear_usuario.dart NO toca PERMISOS_BD. El UPDATE de hoy solo cambió USR_PASSWO, USR_EMAILX, USR_ACTIVO, USR_IDEBDD y USR_ADMINX. Los permisos de CONSULTA sobre las BDD 1 y 3 se insertan aparte (paso 2).
+
+Próximo hito: Hito 2 (refresh real + logout) — decisión pendiente de confirmar al retomar. Ver §22.1. El Hito 3 (CRUD usuarios) sigue como
+alternativa. Recomendación sin cambios: Hito 2 primero.
+
+Recordatorio §3: RFT_TOKENH es SHA-256 hex del refresh token del cliente, NO credencial de conexión a BD de trabajo. Las conexiones a BD de trabajo usan FB_USER/FB_PASSWORD del servidor.
+
+26 bis. HITO 2 BACKEND CERRADO Y VERIFICADO (2026-12-05)
+------------------------------------------------------------------------
+Estado: ✅ COMPLETO Y PROBADO end-to-end.
+
+Diseño del refresh (CORRECTO, sin bug — corregido respecto a §26):
+  _nuevaSesion: RAW = 32 bytes random → SHA-256(RAW) en RFT_TOKENH devuelve RAW al cliente (no el hash).
+  Verificado: sha256sum(RAW_devuelto) == RFT_TOKENH. Correcto. El §26 que alertaba "bug" era interpretación errónea del test.
+
+Piezas implementadas (en firebird_auth_service.dart y auth_routes.dart):
+  - Login emite refresh real y lo persiste:      ✅ _nuevaSesion
+  - POST /api/auth/refresh con rotación:         ✅ refrescarSesion + _refresh
+  - POST /api/auth/logout con RFT_VIGENT='F':    ✅ cerrarSesion + _logout
+  - Sesión única por usuario (DELETE + INSERT):  ✅ _nuevaSesion
+  - SHA-256 en RFT_TOKENH, RAW al cliente:       ✅ _hashToken
+  - Expiración 7 días (Config.refreshTokenDias): ✅ DATEADD
+
+Pruebas 6/6 superadas (2026-12-05, PowerShell contra producción):
+  1. Login CONSULTA → 200 con par de tokens.
+  2. /refresh con refresh del login → 200, tokens NUEVOS (rotación).
+  3. /refresh con refresh viejo → 401.
+  4. /whoami con access nuevo → 200, 4 campos coherentes.
+  5. /logout con refresh nuevo → 200 {ok:true}.
+  6. /refresh con refresh revocado → 401.
+
+Limpieza realizada:
+  DELETE FROM REFRESH_TOKENS WHERE CHAR_LENGTH(RFT_TOKENH) <> 64;
+  → eliminó la fila basura '1234567890123456' (FGONZALEZ).
+  Queda solo RFT_IDENTI=2, RFT_IDEUSU=4, len=64, VIGENT=T (CONSULTA).
+
+CLI funcionando:
+  cambiar_password --tenant cluny --username FGONZALEZ --password Fidel1 → OK
+
+Flutter: login funciona con los 3 usuarios:
+  FGONZALEZ/Fidel1, HMARIA/Maria1, CONSULTA/Consulta1.
+
+Docstring desactualizado (cosmético): firebird_auth_service.dart línea 22 dice "refresh sigue de mock hasta el hito 2". Ya no aplica. Corregir cuando se toque el archivo por otra razón (no urgente).
+
+Hito 2b (Flutter) — PENDIENTE (4 tareas):
+  a) login.dart: leer bdInicial y llamar ClaseSesion.setBaseDatos(...). Cierra el bug §14 (ClaseSesion nunca se popula). ~30 min.
+  b) auth_service.dart (Flutter): refrescar() + cerrarSesion() vía Dio.
+  c) Interceptor Dio: 401 → refrescar() una vez → reintentar; si falla, logout. El propio /refresh debe saltarse el interceptor (evitar bucle).
+  d) Botón de logout en PantallaPrincipal (o menú).
+
+Hito 3 (CRUD usuarios) — PENDIENTE, alternativa a 2b.
+
+Recordatorio §3: RFT_TOKENH es SHA-256 hex del refresh token del cliente, NO credencial de conexión a BD de trabajo.
+
+Próximo paso al retomar: decidir Flutter Hito 2b vs Hito 3. Recomendación: Hito 2b primero (el backend ya está listo, y sin interceptor el access de 15 min obliga a re-login). Es trabajo de cliente, no bloquea nada más.
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================
