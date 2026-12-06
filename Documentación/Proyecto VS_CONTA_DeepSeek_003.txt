@@ -874,6 +874,34 @@ Próximo bloque: Flutter Fase 1 (3 cambios: sesion.dart,
 Después: flutter build web --release + deploy.
 Después: JWT multi-servidor (deuda prioridad media-alta, ver §28).
 
+36. FLUTTER FASE 1 — PAISINICIAL EN CLASESESIÓN (2026-12-06)
+------------------------------------------------------------------------
+Cambios a aplicar (3 archivos):
+  1. sesion.dart:
+     - Interfaz ClaseInterfazSesion gana setPais(String).
+     - Implementación: se ELIMINA mapPaisPorBase (los nombres de BD
+       no se hardcodean en código; decisión 2026-12-05). Se agrega
+       _sPais con default sPaisParaguay; getPais() devuelve _sPais;
+       setPais normaliza (trim + uppercase) y solo asigna si no vacío.
+     - Fachada ClaseSesion: se elimina mapPaisPorBase re-exportado;
+       se agrega setPais(String).
+  2. auth_service.dart (Flutter):
+     - ResultadoLogin.exito: nuevo required sPaisInicial.
+     - ResultadoLogin.error: sPaisInicial = ''.
+     - Nuevo campo final sPaisInicial.
+     - iniciarSesion parsea oDatos['paisInicial'] as String? ?? ''.
+  3. login.dart:
+     - Tras ClaseSesion.setBaseDatos, si sPaisInicial no vacío se
+       llama ClaseSesion.setPais(oResultado.sPaisInicial).
+
+Sin cambios de backend. El backend ya devuelve paisInicial (PRY, etc.).
+
+Pendiente post-aplicación:
+  - flutter analyze (esperado: 7 info preexistentes).
+  - flutter build web --release --base-href /vs_conta/.
+  - Deploy en /var/www/vanguardiasystems/vs_conta/.
+  - Prueba funcional: los 3 usuarios entran y ven su BD/país.
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================

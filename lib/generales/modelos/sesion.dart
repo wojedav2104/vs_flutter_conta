@@ -11,6 +11,7 @@ abstract class ClaseInterfazSesion {
 
 }
 
+
 /// Implementación con valores predefinidos (sin conexión a BD).
 ///
 /// Cada Base de Datos corresponde a un país. El valor real llega del backend al iniciar sesión (USR_NOMBDD, p.ej. 'asuncion.fdb'); el predefinido solo cubre el arranque previo al 
