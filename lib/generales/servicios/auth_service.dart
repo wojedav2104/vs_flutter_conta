@@ -15,6 +15,7 @@ class ResultadoLogin {
     required this.username,
     required this.esAdmin,
     required this.sBdInicial,
+    required this.sPaisInicial,
   })  : bExito        = true,
         sMensajeError = '';
 
@@ -26,7 +27,8 @@ class ResultadoLogin {
         tenant        = '',
         username      = '',
         esAdmin       = false,
-        sBdInicial    = '';
+        sBdInicial    = '',
+        sPaisInicial  = '';
 
   final bool   bExito;
   final String sMensajeError;
@@ -41,6 +43,9 @@ class ResultadoLogin {
   /// Nombre de la BD contable inicial del usuario; '' si no tiene ninguna.
   final String sBdInicial;
 
+  /// Código ISO del país de la BD inicial (de la tabla PAISES vía BASES_DATOS.BDD_IDEPAI). '' si el backend todavía no lo envía; en ese caso ClaseSesion conserva su país por defecto.
+  final String sPaisInicial;
+
 }
 
 
@@ -49,13 +54,21 @@ class AuthService {
 
   AuthService({Dio? oDio, FlutterSecureStorage? oAlmacen})
       : _oDio     = oDio     ?? _crearDioPorDefecto(),
-        _oAlmacen = oAlmacen ?? const FlutterSecureStorage();
+        _oAlmacen = oAlmacen ?? const FlutterSecureStorage() {
+    // Refresh silencioso: si una petición protegida recibe 401, intenta
+    // renovar el access token UNA vez y reintenta la original.
+    _oDio.interceptors.add(_InterceptorRefresco(oAuth: this));
+  }
 
   final Dio                  _oDio;
   final FlutterSecureStorage _oAlmacen;
 
+  /// Future compartido para que N 401 concurrentes disparen un solo /refresh.
+  Future<bool>? _fRefrescoEnCurso;
+
   static const String _sClaveAccess  = 'vs_access_token';
   static const String _sClaveRefresh = 'vs_refresh_token';
+  static const String _sClaveTenant  = 'vs_tenant';
 
   static Dio _crearDioPorDefecto() => Dio(
         BaseOptions(
@@ -94,10 +107,12 @@ class AuthService {
         username     : (oDatos['username']     as String?) ?? sUsername,
         esAdmin      : (oDatos['esAdmin']      as bool?)   ?? false,
         sBdInicial   : (oDatos['bdInicial']    as String?) ?? '',
+        sPaisInicial : (oDatos['paisInicial']  as String?) ?? '',
       );
 
       await _oAlmacen.write(key: _sClaveAccess,  value: oResultado.accessToken);
       await _oAlmacen.write(key: _sClaveRefresh, value: oResultado.refreshToken);
+      await _oAlmacen.write(key: _sClaveTenant,  value: oResultado.tenant);
 
       return oResultado;
 
@@ -108,9 +123,82 @@ class AuthService {
     }
   }
 
+  /// Cierra la sesión: revoca el refresh token en el backend (best-effort) y
+  /// borra los tokens locales. Si el backend falla, igual borra local: el
+  /// usuario debe poder salir aunque el servidor no responda.
   Future<void> cerrarSesion() async {
+    final String? sRefresh = await _oAlmacen.read(key: _sClaveRefresh);
+    final String? sTenant  = await _oAlmacen.read(key: _sClaveTenant);
+
+    if (sRefresh != null && sRefresh.isNotEmpty &&
+        sTenant  != null && sTenant.isNotEmpty) {
+      try {
+        await _oDio.post<Map<String, dynamic>>(
+          '/auth/logout',
+          data: <String, dynamic>{
+            'tenant'       : sTenant,
+            'refreshToken' : sRefresh,
+          },
+        );
+      } catch (_) {
+        // Best-effort: si falla, el refresh token caducará solo (7 días).
+      }
+    }
+
     await _oAlmacen.delete(key: _sClaveAccess);
     await _oAlmacen.delete(key: _sClaveRefresh);
+    await _oAlmacen.delete(key: _sClaveTenant);
+  }
+
+  /// Renueva el access token usando el refresh token guardado.
+  /// Devuelve true si el refresh fue exitoso y los tokens locales quedaron
+  /// actualizados. Devuelve false si no hay refresh token o el backend lo
+  /// rechazó (el llamante debe hacer logout local).
+  Future<bool> refrescar() async {
+    // Si ya hay un refresh en curso, esperar ese mismo (evita N /refresh
+    // simultáneos cuando varias peticiones dan 401 a la vez).
+    final Future<bool>? fExistente = _fRefrescoEnCurso;
+    if (fExistente != null) return fExistente;
+
+    final Future<bool> fNuevo = _refrescarInterno();
+    _fRefrescoEnCurso = fNuevo;
+    try {
+      return await fNuevo;
+    } finally {
+      _fRefrescoEnCurso = null;
+    }
+  }
+
+  Future<bool> _refrescarInterno() async {
+    final String? sRefresh = await _oAlmacen.read(key: _sClaveRefresh);
+    final String? sTenant  = await _oAlmacen.read(key: _sClaveTenant);
+    if (sRefresh == null || sRefresh.isEmpty ||
+        sTenant  == null || sTenant.isEmpty) {
+      return false;
+    }
+
+    try {
+      final Response<Map<String, dynamic>> oResp =
+          await _oDio.post<Map<String, dynamic>>(
+        '/auth/refresh',
+        data: <String, dynamic>{
+          'tenant'       : sTenant,
+          'refreshToken' : sRefresh,
+        },
+      );
+      final Map<String, dynamic>? oDatos = oResp.data;
+      if (oDatos == null) return false;
+
+      final String sNuevoAccess  = (oDatos['accessToken']  as String?) ?? '';
+      final String sNuevoRefresh = (oDatos['refreshToken'] as String?) ?? '';
+      if (sNuevoAccess.isEmpty || sNuevoRefresh.isEmpty) return false;
+
+      await _oAlmacen.write(key: _sClaveAccess,  value: sNuevoAccess);
+      await _oAlmacen.write(key: _sClaveRefresh, value: sNuevoRefresh);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<String?> leerAccessToken()  => _oAlmacen.read(key: _sClaveAccess);
@@ -140,3 +228,74 @@ class AuthService {
   }
 
 }
+
+/// Interceptor Dio: ante 401 en una petición protegida, intenta refrescar el
+/// access token UNA vez y reintenta la original. Excluye /auth/login,
+/// /auth/refresh y /auth/logout para evitar bucles. Si el refresh falla,
+/// hace logout local y propaga el 401 original al llamante.
+class _InterceptorRefresco extends Interceptor {
+
+  _InterceptorRefresco({required this.oAuth});
+
+  final AuthService oAuth;
+
+  static const Set<String> _rutasExcluidas = <String>{
+    '/auth/login',
+    '/auth/refresh',
+    '/auth/logout',
+  };
+
+  @override
+  Future<void> onError(
+    DioException oError,
+    ErrorInterceptorHandler oHandler,
+  ) async {
+    final RequestOptions oPeticion = oError.requestOptions;
+    final int? iCodigo             = oError.response?.statusCode;
+
+    // Solo 401 en rutas no excluidas.
+    if (iCodigo != 401 || _rutasExcluidas.contains(oPeticion.path)) {
+      return oHandler.next(oError);
+    }
+
+    // Si esta petición ya fue reintentada, no reintentar otra vez (evita
+    // bucles si el reintento también da 401).
+    if (oPeticion.extra['_vsReintentado'] == true) {
+      return oHandler.next(oError);
+    }
+
+    // Intentar refresh (compartido si hay varios 401 concurrentes).
+    final bool bRefrescado = await oAuth.refrescar();
+    if (!bRefrescado) {
+      await oAuth.cerrarSesion();
+      return oHandler.next(oError);
+    }
+
+    // Reintentar la petición original con el access nuevo.
+    final String? sNuevoAccess = await oAuth.leerAccessToken();
+    if (sNuevoAccess == null || sNuevoAccess.isEmpty) {
+      return oHandler.next(oError);
+    }
+
+    try {
+      final RequestOptions oNueva = oPeticion.copyWith(
+        headers: <String, dynamic>{
+          ...oPeticion.headers,
+          'Authorization': 'Bearer $sNuevoAccess',
+        },
+        extra: <String, dynamic>{
+          ...oPeticion.extra,
+          '_vsReintentado': true,
+        },
+      );
+      final Response<dynamic> oRespNueva =
+          await oAuth._oDio.fetch<dynamic>(oNueva);
+      return oHandler.resolve(oRespNueva);
+    } on DioException catch (oError2) {
+      return oHandler.next(oError2);
+    }
+    
+  }
+
+}
+

@@ -141,6 +141,12 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
     // (el AppBar y el drawer muestran "Sin conexión").
     ClaseSesion.setBaseDatos(oResultado.sBdInicial);
 
+    // País de la BD inicial (lo envía el backend desde PAISES vía
+    // BASES_DATOS.BDD_IDEPAI). Si aún no llega, ClaseSesion conserva su
+    // valor por defecto; no rompemos la UI mientras se migra el esquema.
+    if (oResultado.sPaisInicial.isNotEmpty) {
+      ClaseSesion.setPais(oResultado.sPaisInicial);
+    }
     if (oResultado.sBdInicial.isEmpty) {
       if (!mounted) return;
       await funcMostrarInformacion(

@@ -6,15 +6,15 @@ abstract class ClaseInterfazSesion {
   String getBaseDatos();
   void setBaseDatos(String sValor);
   String getPais();
+  void setPais(String sValor);
   String getClavePais();
 
 }
 
 /// Implementación con valores predefinidos (sin conexión a BD).
 ///
-/// Cada Base de Datos corresponde a un país. El valor real llega del backend al
-/// iniciar sesión (USR_NOMBDD, p.ej. 'asuncion.fdb'); el predefinido solo cubre
-/// el arranque previo al login.
+/// Cada Base de Datos corresponde a un país. El valor real llega del backend al iniciar sesión (USR_NOMBDD, p.ej. 'asuncion.fdb'); el predefinido solo cubre el arranque previo al 
+/// login.
 class ClaseSesionPredefinida implements ClaseInterfazSesion {
 
   // ── Países (códigos de paises.json) ──────────────────────────────────
@@ -24,25 +24,15 @@ class ClaseSesionPredefinida implements ClaseInterfazSesion {
   static const String sPaisPeru      = 'PER';
   static const String sPaisUruguay   = 'URY';
 
-  // ── País de cada Base de Datos (nombre del archivo, sin .fdb) ────────
-  // La clave es el nombre del archivo real del VPS, en mayúsculas:
-  // asuncion.fdb → ASUNCION, pozocolorado.fdb → POZOCOLORADO.
-  static const Map<String, String> mapPaisPorBase = <String, String>{
-    'ASUNCION'     : sPaisParaguay,
-    'LAPLATA'      : sPaisArgentina,
-    'LIMA'         : sPaisPeru,
-    'POZOCOLORADO' : sPaisParaguay,
-  };
-
   String _sBaseDatos = 'ASUNCION';
+  String _sPais      = sPaisParaguay;
 
   @override
   String getBaseDatos() => _sBaseDatos;
 
   @override
   void setBaseDatos(String sValor) {
-    // Normaliza el nombre: sin extensión y en mayúsculas ('asuncion.fdb' →
-    // 'ASUNCION'), igual que las claves de mapPaisPorBase.
+    // Normaliza el nombre: sin extensión y en mayúsculas ('asuncion.fdb' → 'ASUNCION').
     final bool bExtension = sValor.length >= 4 &&
         sValor.substring(sValor.length - 4).toLowerCase() == '.fdb';
     _sBaseDatos = (bExtension
@@ -52,7 +42,15 @@ class ClaseSesionPredefinida implements ClaseInterfazSesion {
   }
 
   @override
-  String getPais() => mapPaisPorBase[_sBaseDatos] ?? sPaisParaguay;
+  String getPais() => _sPais;
+
+  /// Fija el país de la sesión. Lo envía el backend en el login (viene de la tabla PAISES vía BASES_DATOS.BDD_IDEPAI). Si llega vacío, conserva el valor por defecto para no romper el
+  ///  arranque previo al login.
+  @override
+  void setPais(String sValor) {
+    final String sNormalizado = sValor.trim().toUpperCase();
+    if (sNormalizado.isNotEmpty) _sPais = sNormalizado;
+  }
 
   @override
   String getClavePais() {
@@ -85,16 +83,14 @@ abstract final class ClaseSesion {
   // ── Valores por defecto ──────────────────────────────────────────────
   static const String sBaseDatosPorDefecto = 'ASUNCION';
 
-  // ── País de cada Base de Datos (nombre del archivo, sin .fdb) ────────
-  static const Map<String, String> mapPaisPorBase = ClaseSesionPredefinida.mapPaisPorBase;
-
   // ── Estado de la sesión (delegado a la implementación) ───────────────
   static String getBaseDatos()              => oImplementacion.getBaseDatos();
   static void   setBaseDatos(String sValor) => oImplementacion.setBaseDatos(sValor);
 
   // ── Métodos ──────────────────────────────────────────────────────────
-  static String getPais()      => oImplementacion.getPais();
-  static String getClavePais() => oImplementacion.getClavePais();
+  static String getPais()              => oImplementacion.getPais();
+  static void   setPais(String sValor) => oImplementacion.setPais(sValor);
+  static String getClavePais()         => oImplementacion.getClavePais();
 
 }
 

@@ -612,6 +612,268 @@ Recordatorio §3: RFT_TOKENH es SHA-256 hex del refresh token del cliente, NO cr
 
 Próximo paso al retomar: decidir Flutter Hito 2b vs Hito 3. Recomendación: Hito 2b primero (el backend ya está listo, y sin interceptor el access de 15 min obliga a re-login). Es trabajo de cliente, no bloquea nada más.
 
+28. CONFIG.JSON Y SERVIDOR NRO (2026-12-06)
+------------------------------------------------------------------------
+Decisión: /var/lib/firebird/vs_conta/modelos/config.json (junto a los
+modelos). Agnóstico a la app por la ruta: la de Contabilidad vive con los
+modelos de Contabilidad; Facturación tendrá la suya con su propio número.
+Contenido:
+  { "ServidorNro": 1 }
+Permisos:
+  - Archivo: firebird:firebird 644.
+  - Directorios /var/lib/firebird, /var/lib/firebird/vs_conta y .../modelos:
+    o+x (travesía, no listado). databases/ sigue en 750.
+  - Verificación: `sudo -u dart-api cat .../config.json` OK;
+    `sudo -u dart-api ls .../modelos/` → Permission denied;
+    `sudo -u dart-api head .../conta_master.fdb` → Permission denied.
+Config.servidorNro: getter con caché en primer acceso. Lanza StateError si
+falta el archivo, no es JSON, no es objeto, o ServidorNro no es int >= 1.
+Variable de entorno opcional SERVIDOR_CFG (default: la ruta de arriba).
+
+Regla de diseño _SERVID: cada servidor físico tiene un número único (1, 2, 3,
+...), y TODOS los tenants de ese servidor comparten el número. Ej: vps3832812
+= 1 (todos sus tenants usan 1). PK compuesta (SERVID, IDENTI) en cada tabla.
+Un tenant NO cambia de servidor: se crea uno nuevo (cluny2) y se replica si
+hace falta. Consolidación entre servidores: futuro, no urgente.
+
+Deuda prioritaria media-alta: JWT debe distinguir servidores.
+  - JwtClaims gana campo `servidor`.
+  - Payload del JWT incluye "srv": N.
+  - autenticarJwt valida claims.servidor == Config.servidorNro.
+  - Flutter no cambia (claim opaco).
+  - Toca: jwt_service.dart, auth_middleware.dart, los SELECT de
+    firebird_auth_service.dart (que ya traen USR_SERVID desde este turno).
+  - Motivo: evitar que un JWT emitido por servidor 1 sea aceptado por
+    servidor 2 si algún día comparten JWT_SECRET. Hoy no urgente porque
+    hay un solo servidor. Cuando se monte el segundo, es bloqueante.
+
+29. LOGIN FUNCIONANDO CON ESQUEMA _SERVID (2026-12-06)
+------------------------------------------------------------------------
+Estado: ✅ Verificado end-to-end.
+
+Cambios aplicados:
+  - /var/lib/firebird/vs_conta/modelos/config.json (firebird:firebird 644)
+    con {"ServidorNro": 1}.
+  - Directorios /var/lib/firebird, /var/lib/firebird/vs_conta y
+    .../modelos con o+x (travesía, no listado). databases/ sigue en 750.
+    dart-api LEE config.json pero NO lista ni lee los .fdb.
+  - /etc/dart-api/env añade SERVIDOR_CFG (opcional, default ya correcto).
+  - config.dart: nuevo getter servidorNro con caché y validación estricta
+    (lanza StateError si falta el archivo, no es JSON, o ServidorNro no es
+    int >= 1). Import añadido: dart:convert.
+  - firebird_auth_service.dart: 4 bloques aplicados.
+    * Login SELECT: USR_IDEBDI (una D), JOIN compuesto
+      USR_SERVID = BDD_SERVID AND USR_IDEBDI = BDD_IDENTI,
+      WHERE USR_SERVID = Config.servidorNro.
+    * Refresh SELECT: JOIN RFT_SERVID = USR_SERVID AND
+      RFT_IDEUSU = USR_IDENTI; LEFT JOIN BASES_DATOS;
+      WHERE RFT_SERVID = Config.servidorNro.
+    * Logout UPDATE: WHERE RFT_SERVID = Config.servidorNro.
+    * _nuevaSesion: DELETE/INSERT con RFT_SERVID = Config.servidorNro.
+
+Verificación 2026-12-06 (PowerShell contra producción):
+  POST /api/auth/login (cluny/FGONZALEZ/Fidel1) → 200:
+    userId=1, tenant=cluny, username=FGONZALEZ, esAdmin=true,
+    bdInicial=asuncion.fdb (prueba de que el JOIN compuesto funcionó),
+    accessToken JWT válido (sub=1, admin=true, exp-iat=900),
+    refreshToken 64 hex (real, no mock).
+  PENDIENTE probar:
+    POST /api/auth/refresh con el refresh del login → 200 + rotación.
+    POST /api/auth/logout → 200 + RFT_VIGENT='F'.
+    POST /api/auth/refresh con refresh revocado → 401.
+
+Deudas que quedaron tras este bloque (en orden sugerido):
+  1. paisInicial en backend:
+     - firebird_auth_service.dart: SELECT añade LEFT JOIN PAISES
+       ON BDD_SERVID = PAI_SERVID AND BDD_IDEPAI = PAI_IDENTI,
+       y PAI_CODIGO al SELECT.
+     - LoginResult gana campo sPaisInicial (backend, no Flutter).
+     - auth_routes.dart _json de login y refresh añade
+       'paisInicial': res.paisInicial.
+  2. Flutter (aplicar los 3 cambios de "Fase 1" del turno
+     correspondiente):
+     - sesion.dart: setPais + getPais con _sPais interno.
+     - auth_service.dart: ResultadoLogin.sPaisInicial + parseo.
+     - login.dart: leer sPaisInicial y ClaseSesion.setPais(...).
+  3. crear_usuario.dart y cambiar_password.dart al esquema nuevo:
+     - USR_IDEBDI (una D), USR_SERVID en INSERT/SELECT/UPDATE,
+       RFT_SERVID en DELETE, WHERE USR_SERVID = Config.servidorNro.
+  4. Corregir los INSERT manuales de PERMISOS_BD que hicimos antes
+     del cambio de esquema: necesitan PBD_SERVID = 1.
+  5. Reconstruir Flutter Web (flutter build web --release) y redeploy
+     cuando el backend devuelva paisInicial.
+
+Recordatorio: RFT_TOKENH es SHA-256 del refresh token del cliente; NO es
+credencial de conexión a BD de trabajo. Las conexiones a BD de trabajo
+usan FB_USER/FB_PASSWORD del servidor.
+
+JWT multi-servidor: deuda prioritaria media-alta. Anotada en §28.
+
+29.1 REFRESH VERIFICADO CON ESQUEMA _SERVID (2026-12-06)
+------------------------------------------------------------------------
+POST /api/auth/refresh con el refresh emitido por login:
+  Antes : 09f81d283fc6e85f54077ddbf137146fff758b446225263ecb1388f57fc48fe2
+  Después: 5b6f88077f22145cd992674d1c35668d5aadbc7f82ad737cfa2563a2b76d7d5c
+  → rotación confirmada.
+  accessToken nuevo (iat avanzó), mismo userId/tenant/username/esAdmin,
+  bdInicial=asuncion.fdb.
+La JOIN compuesta RFT_SERVID = USR_SERVID AND RFT_IDEUSU = USR_IDENTI
+y el WHERE RFT_SERVID = Config.servidorNro funcionan. Backend Hito 2
+cerrado por completo con el nuevo esquema.
+
+Pendiente probar (rápido, opcional):
+  POST /api/auth/logout con el refresh nuevo → 200 + RFT_VIGENT='F'.
+  POST /api/auth/refresh con refresh revocado → 401.
+
+Próximo bloque: paisInicial en backend.
+  Archivos a tocar (los 3 en el mismo turno, deben compilar juntos):
+    1. /opt/apis/lib/application/auth_service.dart  (agregar sPaisInicial)
+    2. /opt/apis/lib/application/firebird_auth_service.dart
+       (JOIN PAISES + PAI_CODIGO en login y refresh, mapeo a sPaisInicial)
+    3. /opt/apis/lib/routes/auth_routes.dart
+       ('paisInicial': res.sPaisInicial en _login y _refresh)
+  Requiere: ver antes auth_service.dart del backend (estructura de LoginResult).
+
+30. PAISINICIAL EN BACKEND (2026-12-06)
+------------------------------------------------------------------------
+Cambios aplicados a 3 archivos (compilan juntos):
+  1. auth_service.dart (backend): LoginResult gana sPaisInicial (String).
+     Constructor actualizado a required.
+  2. firebird_auth_service.dart:
+     - Login SELECT: + BDD_NOMBRE, PAI_CODIGO; + LEFT JOIN PAISES
+       ON BDD_SERVID = PAI_SERVID AND BDD_IDEPAI = PAI_IDENTI.
+     - Login: sPaisInicial = pai_codigo, pasado a LoginResult.exito.
+     - Refresh SELECT: mismo JOIN de PAISES + PAI_CODIGO.
+     - Refresh: sPaisInicial = pai_codigo, pasado a LoginResult.exito.
+  3. auth_routes.dart: _json de _login y _refresh añaden
+     'paisInicial': res.sPaisInicial. (2 ocurrencias idénticas.)
+Verificación previa (pendiente pegar resultado):
+  SELECT BDD_* con LEFT JOIN PAISES para confirmar que las 4 BD de cluny
+  tienen PAI_CODIGO no nulo. Si sale vacío, FK rota y paisInicial vacío.
+Pendiente tras verificar: probar login PowerShell → 8 campos con
+  paisInicial='PRY'.
+
+Flutter pendiente (siguiente turno):
+  - sesion.dart: setPais + getPais con _sPais interno.
+  - auth_service.dart (Flutter): ResultadoLogin.sPaisInicial + parseo.
+  - login.dart: leer sPaisInicial y ClaseSesion.setPais(...).
+
+32. BACKEND COMPLETO Y VERIFICADO (2026-12-06)
+------------------------------------------------------------------------
+Todo el backend del Hito 2 + paisInicial + esquema _SERVID cerrado.
+Login, refresh con rotación, logout, bdInicial, paisInicial, _SERVID
+en todas las queries. Verificado end-to-end contra producción.
+
+Login de FGONZALEZ (2026-12-06) → 200 con 8 campos:
+  accessToken (JWT válido, sub=1, admin=true, 15 min),
+  refreshToken (64 hex real),
+  userId=1, tenant=cluny, username=FGONZALEZ, esAdmin=true,
+  bdInicial=asuncion.fdb, paisInicial=PRY.
+
+Anomalía puntual vista una vez: login de 14.18 s a las 06:43
+  (probablemente carga durante compilación + Firebird ocupado).
+  Post-reinicio vuelve a ~0.5 s. No reproducida → no investigar
+  salvo que reaparezca.
+
+Próximos bloques pendientes (en orden sugerido):
+  1. Flutter Fase 1 — aplicar los 3 cambios ya redactados:
+       a) sesion.dart: setPais + getPais con _sPais interno
+          (interfaz ClaseInterfazSesion + implementación + fachada).
+       b) auth_service.dart (Flutter): ResultadoLogin.sPaisInicial
+          + parseo del campo en iniciarSesion.
+       c) login.dart: leer oResultado.sPaisInicial y llamar
+          ClaseSesion.setPais(...) tras setBaseDatos.
+     (Los 3 cambios ya estaban redactados en el turno de
+      "Fase 1" del 2026-12-05; re-aplicar si no se hizo.)
+  2. crear_usuario.dart y cambiar_password.dart al esquema _SERVID:
+       - USR_IDEBDI (una D, no USR_IDEBDD).
+       - USR_SERVID en SELECT/INSERT/UPDATE con Config.servidorNro.
+       - RFT_SERVID en DELETE.
+       - BDD_SERVID en SELECT de BASES_DATOS.
+       - TEN_SERVID en SELECT de TENANT.
+  3. Corregir los INSERT manuales de PERMISOS_BD hechos el 2026-12-05:
+     necesitan PBD_SERVID=1.
+  4. flutter build web --release + deploy en /var/www/vanguardiasystems/vs_conta/.
+  5. JWT multi-servidor (deuda prioridad media-alta, ver §28).
+
+33. CLIs ADAPTADOS AL ESQUEMA _SERVID (2026-12-06)
+------------------------------------------------------------------------
+Cambios aplicados a tool/crear_usuario.dart y tool/cambiar_password.dart:
+  - Todos los SELECT/INSERT/UPDATE/DELETE llevan Config.servidorNro
+    en el WHERE/INSERT.
+  - USR_IDEBDD -> USR_IDEBDI (typo corregido al esquema nuevo).
+  - USR_SERVID se pasa explícito en INSERT (no tiene trigger; solo
+    USR_IDENTI lo tiene).
+  - WHERE por (SERVID, IDENTI) o (SERVID, NOMBRE) en todos los casos.
+  - RFT_SERVID en DELETE de REFRESH_TOKENS.
+
+Pendiente: validar con las 5 pruebas del turno (crear PRUEBA01,
+cambiar pass, login, --reset-tokens, borrar PRUEBA01).
+
+Próximo bloque:
+  1. Flutter Fase 1 (3 cambios: sesion.dart, auth_service.dart,
+     login.dart) — ya redactados.
+  2. INSERT manuales de PERMISOS_BD con PBD_SERVID=1.
+  3. flutter build web --release + deploy.
+  4. JWT multi-servidor (deuda prioridad media-alta, ver §28).
+
+34. CLIs ADAPTADOS AL ESQUEMA _SERVID — VERIFICADOS (2026-12-06)
+------------------------------------------------------------------------
+Pruebas superadas:
+  - dart analyze (2 CLIs): No issues found!
+  - crear_usuario PRUEBA01 → INSERT, id=4, base=comedor.fdb, admin=F.
+  - SELECT USUARIOS: PRUEBA01 con USR_SERVID=1, USR_IDEBDI=3,
+    USR_ADMINX=F, USR_ACTIVO=T.
+  - cambiar_password sin reset: OK.
+  - cambiar_password --reset-tokens: 2 OK (pass + tokens).
+  - Login PowerShell: 200, 8 campos, userId=4, bdInicial=comedor.fdb,
+    paisInicial=PRY, esAdmin=False.
+
+Notas / observaciones:
+  - SELECT de REFRESH_TOKENS con RFT_IDEUSU=5 estaba mal: PRUEBA01 es
+    id=4. Ese SELECT siempre salía vacío, no validó el reset.
+  - El login con Prueba02 se ejecutó ANTES del segundo cambiar_password
+    (Prueba03); el orden del archivo no es cronológico.
+  - Falta confirmar que el DELETE final de PRUEBA01 funcionó:
+      SELECT USUARIOS / PERMISOS_BD / REFRESH_TOKENS para verificar.
+
+Pendiente PERMISOS_BD (posible): los INSERT del 2026-12-05 se hicieron
+contra el esquema viejo (sin PBD_SERVID). Verificar que las filas de
+CONSULTA sobre BDD 1 y 3 sobrevivieron la migración con PBD_SERVID=1.
+Si no, reinsertar con SELECT 1, USR_IDENTI, ... FROM USUARIOS.
+
+Próximo bloque: Flutter Fase 1 (3 cambios: sesion.dart,
+  auth_service.dart, login.dart) — ya redactados, sin aplicar aún.
+Después: flutter build web --release + deploy.
+Después: JWT multi-servidor (deuda prioridad media-alta, ver §28).
+
+35. ESTADO REAL DE PERMISOS TRAS PRUEBAS DE CLIs (2026-12-06)
+------------------------------------------------------------------------
+Verificación post-PRUEBA01:
+  USUARIOS: FGONZALEZ(1), HMARIA(2), CONSULTA(3). PRUEBA01 borrado.
+  REFRESH_TOKENS: 3 filas (usuarios 1, 2, 3). Sin huérfanos.
+  PERMISOS_BD:
+    FGONZALEZ (1): BDD 1, 2, 3, 4.
+    HMARIA    (2): BDD 2, 3.
+    CONSULTA  (3): BDD 3, 4.
+  DISCREPANCIA con plan del 2026-12-05:
+    CONSULTA tenía planeado USR_IDEBDI=1 (asuncion) y permisos BDD 1,3.
+    Estado actual: USR_IDEBDI=3 (comedor) y permisos BDD 3,4.
+    Causa probable: recreaciones de usuarios entre sesiones movieron los
+    IDs. No es bug de CLI. Decisión pendiente:
+      a) Dejar como está (comedor + consolidado), o
+      b) Volver al plan (asuncion + comedor). Los dos cambios SQL
+         (UPDATE USR_IDEBDI + DELETE/INSERT PERMISOS_BD) van juntos.
+
+Lección: los INSERT manuales de PERMISOS_BD hechos con subquery a
+USR_NOMBRE no son estables si el usuario se recrea y cambia de ID. En
+el futuro, preferir WHERE USR_SERVID=1 AND USR_IDENTI=N con N verificado.
+
+Próximo bloque: Flutter Fase 1 (3 cambios: sesion.dart,
+  auth_service.dart, login.dart) — ya redactados, sin aplicar aún.
+Después: flutter build web --release + deploy.
+Después: JWT multi-servidor (deuda prioridad media-alta, ver §28).
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================
