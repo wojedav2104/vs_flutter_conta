@@ -9,14 +9,11 @@ import 'ventana_mensaje.dart';
 
 /// Formulario ABM genérico para tablas de múltiples registros.
 ///
-/// Cabecera con los botones ABM, formulario a la derecha (con pestañas si
-/// los campos tienen grupo) y grilla de registros a la izquierda.
-/// La estructura compartida vive en abm_comun.dart.
+/// Cabecera con los botones ABM, formulario a la derecha (con pestañas si los campos tienen grupo) y grilla de registros a la izquierda. La estructura compartida vive en 
+/// abm_comun.dart.
 ///
-/// Los valores de los registros y del formulario son internos (códigos):
-/// la traducción se hace al mostrar. Con listValores se guardan los códigos
-/// de listOpciones; con sValorDefecto se inicializan los campos al agregar;
-/// con bCompletarCeros el valor se completa a la izquierda al grabar.
+/// Los valores de los registros y del formulario son internos (códigos): la traducción se hace al mostrar. Con listValores se guardan los códigos de listOpciones; con sValorDefecto 
+/// se inicializan los campos al agregar; con bCompletarCeros el valor se completa a la izquierda al grabar.
 class ClaseFormularioAbm extends StatefulWidget {
 
   const ClaseFormularioAbm({
@@ -25,7 +22,9 @@ class ClaseFormularioAbm extends StatefulWidget {
     this.bTablaUnSoloRegistro = false,
     this.funcActualizarCampos,
     this.funcAlPerderFoco,
+    this.funcBorrar,
     this.funcEtiquetaGrupo,
+    this.funcGrabar,
     this.funcValidarRegistro,
     required this.listCampos,
     required this.listRegistros,
@@ -39,22 +38,24 @@ class ClaseFormularioAbm extends StatefulWidget {
   /// true si la tabla admite un solo registro (ej: la tabla Empresa).
   final bool bTablaUnSoloRegistro;
 
-  /// Auto-cálculos: recibe los valores internos y devuelve los campos a
-  /// actualizar (o null si no hay cambios).
+  /// Auto-cálculos: recibe los valores internos y devuelve los campos a actualizar (o null si no hay cambios).
   final Map<String, String>? Function(Map<String, String> mapValores)? funcActualizarCampos;
 
-  /// Transformación del valor al salir del campo (devuelve el valor nuevo
-  /// o null si no cambia). Recibe la clave del campo, el valor actual y los
-  /// valores internos del formulario. Ej: completar el RUC al salir del
-  /// campo de la identificación.
+  /// Transformación del valor al salir del campo (devuelve el valor nuevo o null si no cambia). Recibe la clave del campo, el valor actual y los valores internos del formulario. 
+  /// Ejemplo: completar el RUC al salir del campo de la identificación.
   final String? Function(String sClave, String sValor, Map<String, String> mapValores)? funcAlPerderFoco;
 
-  /// Etiqueta personalizada de cada pestaña de grupo (opcional). Recibe la
-  /// clave del grupo; si no se provee, se usa el texto traducido de la clave.
+  /// Etiqueta personalizada de cada pestaña de grupo (opcional). Recibe la clave del grupo; si no se provee, se usa el texto traducido de la clave.
   final String Function(String sClaveGrupo)? funcEtiquetaGrupo;
 
   /// Validación cruzada del registro completo (o null si es válido).
   final String? Function(Map<String, dynamic> oRegistro)? funcValidarRegistro;
+
+  /// Callback de grabación al backend. Recibe el registro (map de strings). Devuelve null si OK, string si falló. Si es null, el form graba solo en listRegistros (modo sin persistencia).
+  final Future<String?> Function(Map<String, dynamic> oRegistro)? funcGrabar;
+
+  /// Callback de borrado al backend. Recibe el registro a borrar. Devuelve null si OK, string si falló. Si es null, borra solo de listRegistros.
+  final Future<String?> Function(Map<String, dynamic> oRegistro)? funcBorrar;
 
   /// Especificación de los campos del formulario.
   final List<ClaseCampoAbm> listCampos;
@@ -74,20 +75,17 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   bool   bModoEdicion = false;
   int    iRegistro    = -1;
 
-  /// Registro que se estaba viendo antes de hacer clic en Agregar (-1 si
-  /// ninguno): al cancelar se vuelve a él y se muestra de nuevo.
+  /// Registro que se estaba viendo antes de hacer clic en Agregar (-1 si ninguno): al cancelar se vuelve a él y se muestra de nuevo.
   int    iRegistroAnterior = -1;
 
   /// true después de Agregar/Modificar → mover foco al primer campo.
   bool   bPedirFoco   = false;                          // ← CAMBIO item 10
 
-  /// Llave del formulario de campos: para colocar el foco en el primer
-  /// campo con error al fallar el grabado (item 14).
+  /// Llave del formulario de campos: para colocar el foco en el primer campo con error al fallar el grabado (item 14).
   final GlobalKey<ClaseEstadoFormularioCampos> _oLlaveFormulario =
       GlobalKey<ClaseEstadoFormularioCampos>();           // ← CAMBIO item 14
 
-  /// Nodo de foco de la grilla lateral: al cancelar la edición, el foco
-  /// vuelve a la grilla.
+  /// Nodo de foco de la grilla lateral: al cancelar la edición, el foco vuelve a la grilla.
   final FocusNode _oFocoGrilla = FocusNode();
 
   Map<String, String> mapValores = <String, String>{};
@@ -95,11 +93,24 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   @override
   void initState() {
     super.initState();
-    // ← CAMBIO item 23: al ingresar, seleccionar la primera fila de la
-    //   grilla si hay registros, para que el formulario muestre sus datos.
+    // ← CAMBIO item 23: al ingresar, seleccionar la primera fila de la grilla si hay registros, para que el formulario muestre sus datos.
     if (widget.listRegistros.isNotEmpty) {
       iRegistro  = 0;
       mapValores = _desdeRegistro(widget.listRegistros[0]);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ClaseFormularioAbm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!bModoEdicion && !identical(widget.listRegistros, oldWidget.listRegistros)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          if (widget.listRegistros.isEmpty) { iRegistro = -1; mapValores = <String, String>{}; }
+          else { iRegistro = 0; mapValores = _desdeRegistro(widget.listRegistros[0]); }
+        });
+      });
     }
   }
 
@@ -116,8 +127,10 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   void agregar() {
     setState(() {
       mapValores = <String, String>{
-        for (final ClaseCampoAbm oCampo in widget.listCampos)
+        for (final ClaseCampoAbm oCampo in widget.listCampos) ...<String, String>{
           oCampo.sClave: oCampo.sValorDefecto ?? '',
+          if (oCampo.sClaveEtiqueta != null) oCampo.sClaveEtiqueta!: '',
+        },
       };
       iRegistroAnterior = iRegistro;                    // para Cancelar
       iRegistro    = -1;
@@ -137,7 +150,9 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   }
 
   Future<void> borrar() async {
+
     if (iRegistro < 0) return;
+
     final EnumRespuestaConfirmacion oRespuesta = await funcMostrarConfirmacion(
       context,
       getIdioma(),
@@ -147,6 +162,13 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
     );
 
     if (oRespuesta != EnumRespuestaConfirmacion.si || !mounted) return;
+
+    if (widget.funcBorrar != null) {
+      final String? sErrorBackend = await widget.funcBorrar!(widget.listRegistros[iRegistro]);
+      if (sErrorBackend != null) { await _mostrarError(sErrorBackend); return; }
+      if (!mounted) return;
+    }
+
     setState(() {
       widget.listRegistros.removeAt(iRegistro);
       mapValores   = <String, String>{};
@@ -154,7 +176,9 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       iRegistroAnterior = -1;
       bModoEdicion = false;
     });
+
     await _mostrarInformacion(ClaseIdiomas.getTexto('mensajeBorrado', getIdioma()));
+
   }
 
   void cancelar() {
@@ -207,23 +231,22 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       return;
     }
 
-    // 3) Grabación.
-    setState(() {
-      if (iRegistro < 0) {
-        widget.listRegistros.add(Map<String, dynamic>.from(mapValores));
-        iRegistro = widget.listRegistros.length - 1;
-      } else {
-        widget.listRegistros[iRegistro] = Map<String, dynamic>.from(mapValores);
-      }
-      iRegistroAnterior = -1;
-      bModoEdicion      = false;
-    });
-    // Regla UI/UX: la ventana de "grabación exitosa" se cierra sola a los 3
-    // segundos si el usuario no la cierra antes.
-    await _mostrarInformacion(
-      ClaseIdiomas.getTexto('grabacionExitosa', sIdioma),
-      iSegundosAutoCierre : 3,
-    );
+    // 3) Grabación contra el backend (si funcGrabar está definido). Si falla, error y NO tocar el estado local.
+    if (widget.funcGrabar != null) {
+      final String? sErrorBackend = await widget.funcGrabar!(Map<String, dynamic>.from(mapValores));
+      if (sErrorBackend != null) { await _mostrarError(sErrorBackend); return; }
+      if (!mounted) return;
+      setState(() { iRegistroAnterior = -1; bModoEdicion = false; iRegistro = -1; mapValores = <String, String>{}; });
+    } else {
+      // Sin backend: agregar localmente (modo prueba).
+      setState(() {
+        if (iRegistro < 0) { widget.listRegistros.add(Map<String, dynamic>.from(mapValores)); iRegistro = widget.listRegistros.length - 1; }
+        else { widget.listRegistros[iRegistro] = Map<String, dynamic>.from(mapValores); }
+        iRegistroAnterior = -1; bModoEdicion = false;
+      });
+    }
+    // Regla UI/UX: la ventana de "grabación exitosa" se cierra sola a los 3 segundos si el usuario no la cierra antes.
+    await _mostrarInformacion(ClaseIdiomas.getTexto('grabacionExitosa', sIdioma), iSegundosAutoCierre : 3);
 
   }
 
@@ -255,8 +278,10 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
 
   Map<String, String> _desdeRegistro(Map<String, dynamic> oRegistro) {
     return <String, String>{
-      for (final ClaseCampoAbm oCampo in widget.listCampos)
+      for (final ClaseCampoAbm oCampo in widget.listCampos) ...<String, String>{
         oCampo.sClave: (oRegistro[oCampo.sClave] ?? '').toString(),
+        if (oCampo.sClaveEtiqueta != null) oCampo.sClaveEtiqueta!: (oRegistro[oCampo.sClaveEtiqueta] ?? '').toString(),
+      },
     };
   }
 
@@ -354,16 +379,17 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       listCampos      : widget.listCampos,
       listRegistros   : widget.listRegistros,
       oFocoGrilla     : _oFocoGrilla,
-      oFormulario     : ClaseFormularioCampos(
-        key                : _oLlaveFormulario,            // ← CAMBIO item 14
-        bAutoFocus         : bPedirFoco,                   // ← CAMBIO item 10
-        funcAlCambiarCampo : _alCambiarCampo,
-        funcAlPerderFoco   : widget.funcAlPerderFoco,
-        funcEsHabilitado   : _getHabilitado,
-        funcEtiquetaGrupo  : widget.funcEtiquetaGrupo,     // ← CAMBIO etiqueta de grupo
-        listCampos         : widget.listCampos,
-        mapValores         : mapValores,
-        sIdioma            : getIdioma(),
+      oFormulario     : ClaseFormularioCampos (
+        key                         : _oLlaveFormulario,            // ← CAMBIO item 14
+        bAutoFocus                  : bPedirFoco,                   // ← CAMBIO item 10
+        funcAlCambiarCampo          : _alCambiarCampo,
+        funcAlCambiarCampoConClave  : _alCambiarCampo,
+        funcAlPerderFoco            : widget.funcAlPerderFoco,
+        funcEsHabilitado            : _getHabilitado,
+        funcEtiquetaGrupo           : widget.funcEtiquetaGrupo,     // ← CAMBIO etiqueta de grupo
+        listCampos                  : widget.listCampos,
+        mapValores                  : mapValores,
+        sIdioma                     : getIdioma(),
       ),
       setHabilitados : _getBotonesHabilitados(),
       sIdioma        : getIdioma(),

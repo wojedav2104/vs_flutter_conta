@@ -902,6 +902,332 @@ Pendiente post-aplicación:
   - Deploy en /var/www/vanguardiasystems/vs_conta/.
   - Prueba funcional: los 3 usuarios entran y ven su BD/país.
 
+37. DECISIONES CRUD DE DOMINIO (2026-12-06)
+------------------------------------------------------------------------
+Decisión 1: NO separar backend. Todo vive en /opt/apis bajo /api/conta/...
+  Motivo: una sola app hoy. /opt/apis_conta implicaría segundo proyecto,
+  segundo systemd unit, segundo puerto, segunda location Nginx, deploy
+  duplicado, sincronizar JWT_SECRET. Sobre-ingeniería. Cuando llegue
+  Facturación, la separación es mecánica.
+
+Decisión 2: Header X-BaseDatos: <nombre>.fdb en cada request.
+  El JWT identifica al usuario; el header identifica la BD.
+  Backend: middleware resolverBaseDatos tras autenticarJwt:
+    - Lee X-BaseDatos, valida regex ^[a-zA-Z0-9_\-]+\.fdb$.
+    - Consulta PERMISOS_BD en seguridad.fdb (WHERE PBD_SERVID=JWT.servidor,
+      PBD_IDEUSU=JWT.userId, PBD_IDEBDD=BDD_IDENTI de esa BD).
+    - Sin fila o PBD_CONECT='F' → 403.
+    - PBD_NIVELX=1 → GET+POST+PUT+DELETE. NIVELX=2 → solo GET.
+    - Inyecta req.context['bdPath'] y req.context['bdNivel'].
+  Frontend: interceptor Dio añade X-BaseDatos desde ClaseSesion.getBaseDatos().
+  Seguridad: el backend valida SIEMPRE contra PERMISOS_BD; el frontend puede
+  mentir y recibe 403. Caché de permisos: no por ahora (1 consulta por request
+  es aceptable; cachear cuando haya carga).
+
+Decisión 3: Tablas y orden.
+  - EMPRESA: CRUD completo. Primera.
+  - CONFIGURACION: CRUD completo. Segunda. (Estructura pendiente: no está
+    en conta_master.sql que recibí; pedir CREATE TABLE.)
+  - PAISES, MONEDAS, DEPARTAMENTOS, DISTRITOS, LOCALIDADES, BARRIOS:
+    SOLO LECTURA. GET para poblar combos en otros formularios. Sin alta,
+    sin edición, sin borrado.
+
+Constraint: todos los SELECT devuelven _SERVID y _IDENTI (PK compuesta).
+  El cliente necesita ambos para UPDATE/DELETE.
+
+Plan de rebanada vertical (próximo turno):
+  1. Backend: /api/conta/empresa (listar, detalle, crear, editar, borrar)
+     con X-BaseDatos + permisos + _SERVID=Config.servidorNro en INSERT.
+  2. Flutter: ContaService (Dio + JWT + X-BaseDatos).
+  3. Flutter: conectar empresa.dart al ContaService.
+  4. Prueba: FGONZALEZ crea/edita/borra en asuncion; CONSULTA (nivel 1 en
+     comedor) hace lo mismo en comedor; HMARIA (sin permiso en consolidado)
+     recibe 403 si intenta.
+
+Próximo input necesario:
+  - CREATE TABLE de CONFIGURACION.
+  - Primeras 80 líneas de lib/opciones/tablas/empresa.dart.
+  - Firma de lib/generales/widgets/abm_comun.dart (si existe).
+  - ¿Existe lib/generales/servicios/conta_service.dart?
+
+38. ESTILO DE LÍNEA (2026-12-06)
+------------------------------------------------------------------------
+- Backend (/opt/apis): hasta 237 caracteres por línea cuando no haya problema de legibilidad.
+- Flutter (vs_conta): hasta 176 caracteres por línea con el mismo criterio.
+- Archivo .txt de contexto: hasta 145 caracteres por línea con el mismo criterio.
+- Comentarios cortos de varias líneas: preferir una sola línea si cabe.
+- Multilínea solo cuando la legibilidad lo justifique (anidamiento, bloques largos, alineación de parámetros).
+- Reemplaza la regla anterior de "176 caracteres cuando sea posible" para el backend; para Flutter se mantiene 176.
+
+39. MIDDLEWARE + ENDPOINTS DE CATÁLOGO (2026-12-06)
+------------------------------------------------------------------------
+- resolver_base_datos.dart: valida X-BaseDatos contra PERMISOS_BD.
+  Solo actúa en api/conta/*. Inyecta bdPath, bdNivel, bdNombre.
+- server.dart: import, mount de contaRoutes, resolverBaseDatos en el
+  pipeline (después de autenticarJwt), CORS agrega X-BaseDatos y
+  quita X-Empresa, _tenantMiddleware lee claims del JWT.
+- conta_routes.dart: 6 GET (paises, departamentos, distritos,
+  localidades, monedas, empresa). Todos con X-BaseDatos y permisos.
+  EMPRESA convierte 'T'/'F'→'SI'/'NO', 1..3→'GEN'/'SIM'/'NPG',
+  1..4→'GEN'/'SIM'/'RES'/'NPG'.
+- Pendiente T2: POST/PUT/DELETE empresa + ContaService Flutter.
+- Pendiente T3: widget búsqueda asistida (ENTER en campo vacío → lista
+  de opciones, guarda el ID) + wiring empresa.dart.
+
+40. ENDPOINTS DE CATÁLOGO — VERIFICADOS (2026-12-06)
+------------------------------------------------------------------------
+Pruebas PowerShell contra la instancia anterior del servicio:
+  - GET /api/conta/empresa (asuncion.fdb)        → 200, [] (vacío)
+  - GET /api/conta/paises con HMARIA en
+    consolidado.fdb (sin permiso)                → 403 ✅
+  - GET /api/conta/paises sin X-BaseDatos        → 400 ✅
+  - GET /api/conta/paises (FGONZALEZ, asuncion)  → 401 "Token inválido
+    o expirado" — ANÓMALO: mismo token usado en
+    las otras tres pruebas (que sí funcionaron).
+    Causa probable: login silenciosamente fallido
+    + $login.accessToken nulo en test 2, repoblado
+    luego por otro login no visible.
+Pendiente: re-ejecutar el bloque de diagnóstico limpio (con
+Write-Host en cada paso) contra la instancia ACTUAL (después
+del reinicio de las 19:50:19) y confirmar:
+  - /paises → 5 filas (ARG, PRY, PER, URY, FRA)
+  - /departamentos → 18 filas
+  - /localidades → 2 filas (Asunción, Pozo Colorado)
+  - /empresa → [] (sin datos hasta T2)
+
+42. BUG DE CODIFICACIÓN RESUELTO (2026-12-06)
+------------------------------------------------------------------------
+Síntoma: GET /api/conta/paises devolvía 401 "Token inválido o
+expirado" mientras departamentos/localidades/monedas/empresa
+devolvían 200. Solo paises fallaba.
+Causa 1 (real): firebird_service.dart decodifica stdout/stderr
+con utf8.decoder. PAISES.PAI_NOMBRE es ISO8859_1 y "Perú" llega
+como byte 0xFA (no válido en UTF-8) → FormatException.
+Causa 2 (enmascarante): auth_middleware.dart tiene
+try { verifyAccessToken + inner(req) } on FormatException. La
+FormatException del handler se convierte en 401 "Token inválido".
+Fixes:
+  1. firebird_service.dart: utf8.decoder → latin1.decoder en
+     stdout y stderr. Latin-1 mapea 1:1 bytes 0-255, nunca falla.
+  2. auth_middleware.dart: el try/catch envuelve SOLO
+     verifyAccessToken; inner(req) va FUERA. Una FormatException
+     de un handler ya NO se convierte en 401.
+  3. conta_routes.dart: revertir catch (oError) genérico a
+     on FirebirdException (los dos sitios).
+Pendiente futuro (no urgente): stdin sigue enviando UTF-8.
+Si se insertan caracteres fuera de Latin-1, revisar ambos lados.
+
+43. BUG DE CODIFICACIÓN Y 401 FANTASMA — CERRADOS (2026-12-06)
+------------------------------------------------------------------------
+Fix 1 (firebird_service.dart): utf8.decoder → latin1.decoder en
+  stdout y stderr. PAISES.PAI_NOMBRE es ISO8859_1, "Perú" llegaba
+  como byte 0xFA (no válido en UTF-8) y rompía la decodificación.
+Fix 2 (auth_middleware.dart): el try/catch envuelve SOLO
+  verifyAccessToken. inner(req) va FUERA. Una FormatException de
+  un handler ya no se convierte en 401 "Token inválido".
+Fix 3 (conta_routes.dart): catch genérico revertido a
+  on FirebirdException en _listarCatalogo y _listarEmpresa.
+Verificado 2026-12-06 20:32: GET /api/conta/paises devuelve los 5
+  países con acentos correctos (Perú).
+Pendiente: catálogos DEPARTAMENTOS, DISTRITOS, LOCALIDADES, MONEDAS,
+  BARRIOS devuelven [] — causa aún no diagnosticada.
+  Hipótesis A: los datos existen en la BD pero con _IDEPAI = 0
+  (del .sql de prueba), y el JOIN con PAISES no encuentra match.
+  Hipótesis B: los datos nunca se insertaron en asuncion.fdb.
+  Pendiente ejecutar: SELECT COUNT(*) por tabla en asuncion.fdb
+  (PAISES, DEPARTAMENTOS, DISTRITOS, LOCALIDADES, MONEDAS, BARRIOS,
+  EMPRESA) y decidir el fix (UPDATE masivo vs INSERT del .sql).
+
+46. MONEDAS — MODELO PAÍS EMISOR (2026-12-06)
+------------------------------------------------------------------------
+El .sql corregido cambia MONEDAS.MON_IDEPAI al país emisor: ARS→99 (Argentina), EUR→214 (Francia), PEN→109 (Perú), PYG→108 (Paraguay), UYU→112 (Uruguay).
+DEPARTAMENTOS, DISTRITOS y LOCALIDADES siguen todas a 108 (Paraguay). El UPDATE para asuncion.fdb (datos viejos con _IDEPAI=0) debe usar
+"cada moneda a su país emisor según MON_CODIGO", no "todas a 108".
+El UPDATE "todas a 108" que di en §45 queda OBSOLETO.
+Deuda conocida: BARRIOS sigue sin INSERT en el .sql (0 filas en plantilla y en asuncion.fdb). No bloquea EMPRESA. Reprogramar cuando se necesite en la UI.
+Pendiente tras UPDATE:
+  - Confirmar con SELECT MON_CODIGO/MON_IDEPAI/MON_NOMBRE que las 5 monedas tienen el _IDEPAI correcto.
+  - Probar los 4 endpoints /api/conta/{departamentos,distritos, localidades,monedas} → OK con filas.
+  - Replicar el UPDATE en pozocolorado, comedor, consolidado cuando se vayan a usar.
+
+47. DECISIONES 2026-12-06 (continuación)
+------------------------------------------------------------------------
+Formato de contexto: 145 caracteres por línea, siempre que se pueda. BARRIOS es YAGNI para Contabilidad. Vive en conta_master.fdb por compatibilidad con otra app. Se deja vacía (0 filas en plantilla y en tenants). No se puebla con los INSERT originales. Cuando otra app la
+necesite, se puebla en ESA BD.
+
+48. EMPRESA CRUD BACKEND (2026-12-06)
+------------------------------------------------------------------------
+conta_routes.dart gana 2 endpoints: POST /api/conta/empresa (upsert via SP_CONTA_GRABAR_EMPRESA)
+y DELETE /api/conta/empresa (borra la fila única del servidor actual). Ambos devuelven 200 con body `null` en éxito,
+y 4xx/5xx con {"error":"..."} en fallo (modelo FoxPro: null=OK).
+POST mapea los códigos internos del form a SQL: 'SI'/'NO'→'T'/'F'; IVA 'GEN'/'SIM'/'NPG'→1/2/3;
+IRE 'GEN'/'SIM'/'RES'/'NPG'→1/2/3/4. Helper _toInt acepta int/num/string.
+DELETE es idempotente (0 filas afectadas si no había).
+Requisitos del body POST: nombre y ruc obligatorios, pais>0, localidad>0, ejercicio entre 2020 y año actual.
+Deuda pendiente: widget de búsqueda asistida (ENTER sobre campo vacío → lista de opciones, guarda el ID,
+muestra 'CODIGO - NOMBRE'). Necesita tocar campo_formulario.dart. Después, ContaService Flutter y
+wiring en empresa.dart. Próximo turno T3.
+
+49. PS 5.1 Y JSON NO-ASCII (2026-12-06)
+------------------------------------------------------------------------
+POST /api/conta/empresa falla con {"error":"JSON inválido"} cuando el body tiene caracteres no-ASCII
+("España"). Causa: PowerShell 5.1 con Invoke-WebRequest -Body "string" envía el body en Latin-1; el servidor
+decodifica UTF-8, encuentra byte 0xF1 (ñ), FormatException → mi catch traduce como "JSON inválido".
+Fix en el test: enviar el body como byte[] UTF-8:
+  $empBytes = [System.Text.Encoding]::UTF8.GetBytes($emp)
+  Invoke-WebRequest ... -Body $empBytes
+En Flutter/Dio el problema NO existe: Dio envía JSON en UTF-8 nativo.
+Regla: cuando el body tenga acentos o ñ, usar $empBytes. Sin acentos, -Body "string" funciona.
+Backend NO necesita cambios. El bug es del test, no del código Dart.
+
+50. T2 BACKEND (EMPRESA CRUD) — CERRADO (2026-12-06)
+------------------------------------------------------------------------
+conta_routes.dart: GET, POST y DELETE de /api/conta/empresa funcionan end-to-end.
+Ciclo verificado: GET [] → POST 200 null → GET 1 fila completa → DELETE 200 null → GET [].
+Códigos del form ↔ SQL: 'SI'/'NO'→'T'/'F'; IVA 'GEN'/'SIM'/'NPG'→1/2/3;
+IRE 'GEN'/'SIM'/'RES'/'NPG'→1/2/3/4. FK resueltas en el GET
+(paisEtiqueta, localidadEtiqueta). BI_EMPRESA_EMP_IDENTI fuerza identificador=1.
+Anomalía menor: input "021500400" (9 chars) salió "21500400" (8 chars).
+Hipótesis A: PS 5.1 serializó "021500400" como número (int) en el JSON → Dart
+lo recibió como int → escape() lo convirtió a 21500400 → Firebird grabó 21500400.
+Hipótesis B: backend trunca (poco probable, D_TELEFONO es VARCHAR(10)).
+Verificación: SELECT EMP_TELEFO, CHAR_LENGTH(EMP_TELEFO) FROM EMPRESA.
+Si LEN=8 → es A (PS); si LEN=9 → es B (backend). Flutter/Dio no tiene este problema.
+Pendiente próximo turno: T3 (widget búsqueda asistida + ContaService Flutter +
+wiring de empresa.dart). Test B (acentos, $empBytes UTF-8) opcional.
+
+51. BUG CERO INICIAL — RESUELTO (2026-12-06)
+------------------------------------------------------------------------
+Síntoma: EMP_TELEFO entra a Firebird como "021500400" (9 chars, LEN=9 verificado
+con SELECT) pero GET /api/conta/empresa lo devolvía como "21500400" (8 chars, sin
+el 0 inicial). Causa: firebird_service.dart _parseValue llama num.tryParse a todo
+string; "021500400" → int 21500400. El bug es latente en TODO campo string que
+parezca número: teléfonos, códigos "01"/"0001", RUCs con 0 inicial.
+Fix: en _parseValue, si el string empieza con "0" y length > 1, devolver string
+tal cual (es código, no número). Solo los números sin padding se convierten
+(IDs, importes, años). Edge cases teóricos: montos con 0 inicial, no ocurren en
+Firebird (los devuelve sin padding).
+Verificación post-fix: GET /api/conta/empresa devuelve telefono:"021500400",
+direccion:"Av. España 1234" (con ñ, gracias a $empBytes UTF-8 en el test).
+
+52. MOJIBAKE "España" → "EspaÃ±a" — RESUELTO (2026-12-06)
+------------------------------------------------------------------------
+Síntoma: POST con "Av. España 1234" guardaba "Av. EspaÃ±a 1234" en Firebird.
+Causa: firebird_service.dart escribía al stdin de ISQL con process.stdin.write()
+que usa SystemEncoding (UTF-8 en Linux). "España" viajaba como 0xC3 0xB1 (2 bytes)
+y Firebird, al interpretarlos como Latin-1 en columna ISO8859_1, guardaba "Ã±".
+El fix de lectura (latin1.decoder) ya estaba aplicado pero solo resolvía la mitad.
+FIX: process.stdin.write(script) → process.stdin.add(latin1.encode(script)).
+Espejo exacto del latin1.decoder de stdout. Límite: caracteres fuera de Latin-1
+(emoji, chino, €) fallan al codificar; para español no aplica.
+Ciclo completo coherente con CHARACTER SET ISO8859_1. Flutter/Dio sigue en UTF-8
+por HTTP; el backend traduce en los extremos (stdin/stdout de ISQL).
+Pendiente: borrar el registro actual corrupto y recrearlo tras el deploy, luego
+verificar direccion:"Av. España 1234" y telefono:"021500400".
+
+53. T3 FLUTTER — PRIMERA PIEZA (2026-12-06)
+------------------------------------------------------------------------
+ContaService en lib/generales/servicios/conta_service.dart: listarPaises, listarDepartamentos,
+listarDistritos, listarLocalidades, listarMonedas, listarEmpresas, grabarEmpresa, borrarEmpresa.
+Usa el Dio compartido de AuthService (nuevo getter AuthService.oDio) para heredar el interceptor de
+refresh: si el access token expira, AuthService lo renueva y reintenta sin que ContaService lo sepa.
+X-BaseDatos se toma de ClaseSesion.getBaseDatos() en cada request (lowercase + '.fdb'); si el usuario
+cambia de BD, el siguiente request va a la nueva BD.
+Convención: archivos .fdb del VPS en minúsculas. ClaseSesion guarda el nombre en MAYÚSCULAS sin extensión.
+Modelo FoxPro: grabarEmpresa/borrarEmpresa devuelven null si OK, string si falló.
+ClaseCampoAbm gana 3 propiedades para búsqueda asistida:
+  sClaveEtiqueta: String? (dónde guardar la etiqueta visible; el ID va en sClave)
+  sTituloBuscar: String? (título del diálogo; default sEtiqueta)
+  funcBuscarAsistida: Future<List<Map<String,String>>?> Function()? (id, etiqueta)
+Pendiente T3 (próximo turno):
+  - ClaseCampoFormulario._construirAsistido (TextField readOnly + Enter → diálogo)
+  - DialogoBuscarAsistido (widget con búsqueda incremental y lista)
+  - formulario_abm.dart: _desdeRegistro copia también sClaveEtiqueta; grabar() llama a funcGrabar (callback nuevo) si está definido, y 
+    borrar() llama a funcBorrar
+  - empresa.dart: wiring completo (listRegistros desde listarEmpresas, pais/localidad con búsqueda asistida, grabar/borrar contra el backend)
+
+54. T3 FLUTTER — CERRADO (2026-12-06)
+------------------------------------------------------------------------
+campo_formulario.dart: nueva función _construirAsistido (TextFormField readOnly + ENTER/onTap → _buscarAsistida → diálogo → guarda id en sClave 
+y etiqueta en sClaveEtiqueta vía funcAlCambiarConClave). Botón X borra ambos. Nuevo diálogo en dialogo_buscar_asistido.dart. formulario_abm.dart: nuevo funcGrabar (Future<String?> Function(Map)) y funcBorrar. Si no son null, grabar()/borrar() llaman al backend primero y solo actualizan el estado local si OK. didUpdateWidget recarga el primer registro cuando el padre reemplaza listRegistros (recarga async desde el service).
+empresa.dart: _cargarEmpresa en initState (listarEmpresas). _grabarEmpresa mapea mapValores (strings) a JSON del backend (int para pais / localidad / ejercicio, resto strings). _borrarEmpresa. _buscarPaises y _buscarLocalidades devuelven [{id, etiqueta}]. Los campos pais y localidad pasaron de tipo lista a tipo texto con funcBuscarAsistida. Se eliminó el campo departamento (la etiqueta LOC_CNLOCA ya lo trae). Se eliminó crearRegistrosPrueba.
+Pendiente próximo turno: probar end-to-end (login → Empresa → agregar con país / localidad asistidos → grabar → modificar → borrar). Actualizar el .txt con los nuevos bugs/decisiones que surjan.
+
+55. BUGS DE ASISTIDOS Y TELÉFONO — RESUELTOS (2026-12-07)
+------------------------------------------------------------------------
+Bug 1/2 (asistidos no actualizan valor ni X limpia): abm_comun.dart no pasaba funcAlCambiarConClave a ClaseCampoFormulario. Caía al else de _abrirBusquedaAsistida y _construirBotonBorrarAsistido, que solo tocan sClave (ID) y dejan sClaveEtiqueta intacto.
+Fix: nuevo parámetro funcAlCambiarCampoConClave en ClaseFormularioCampos. Se pasa a ClaseCampoFormulario. En formulario_abm.dart se reutiliza _alCambiarCampo (misma firma).
+Bug 3 (teléfono con guion rebota con SQLSTATE 22001): D_TELEFONO es VARCHAR(10) pero el campo del form permitía 15. Cualquier formato con espacios o paréntesis excede 10 y Firebird trunca. Fix: ALTER TABLE EMPRESA ALTER COLUMN EMP_TELEFO TYPE VARCHAR(15) en las 4 BD y en
+conta_master.fdb. empresa.dart: conta_routes.dart: valida sTelefono.length > 15 → 400 antes de tocar Firebird. Guiones, espacios y paréntesis se aceptan como string (siempre lo fueron; el problema era el largo).
+Deuda futura: cambiar D_TELEFONO en la plantilla a VARCHAR(15) (afecta a futuros campos de CLIENTES, PROVEEDORES). El ALTER de la columna específica es el fix inmediato.
+
+56. ASISTIDOS — 4 BUGS RESUELTOS (2026-12-07)
+------------------------------------------------------------------------
+Bug 1/2/3 (elegir no actualiza campo, X no limpia, campo lleno abre diálogo): causa común =
+fix 1a/1b/1c del turno anterior no aplicado. Sin funcAlCambiarCampoConClave en ClaseFormularioCampos,
+el asistido caía al else que solo actualiza sClave (ID) y deja sClaveEtiqueta (visible) intacto.
+Fix A (repetido): nuevo parámetro funcAlCambiarCampoConClave en ClaseFormularioCampos, pasado a
+ClaseCampoFormulario, reutilizando _alCambiarCampo (misma firma) desde formulario_abm.dart.
+Fix B (problema 2): en _construirAsistido, onTap/onFieldSubmitted solo se activan si sEtiqueta.isEmpty.
+La X aparece según sEtiqueta.isNotEmpty (antes widget.sValor.isNotEmpty).
+Bug 4 (flechas no mueven selección): el TextField consume ArrowUp/ArrowDown (mueve cursor). Fix: usar
+oFocoBusqueda.onKeyEvent (se dispara antes que el TextField). Devuelve handled para que el TextField
+no procese la tecla. ArrowUp/Down mueven iIndice, Enter pop con la opción elegida, scroll automático.
+Tab/Shift+Tab siguen funcionando (el TextField los deja pasar).
+D_TELEFONO es VARCHAR(15) por decisión del usuario. Suficiente para formatos tipo "021-123456".
+
+57. BUG SÍ/NO EN DROPDOWNS — RESUELTO (2026-12-07)
+------------------------------------------------------------------------
+Síntoma: "Emite Factura Electrónica" e "¿Paga I.R.P.?" muestran "Sí"/"No" al
+seleccionar pero se quedan en blanco al cargar un registro existente (o tras
+grabar y recargar).
+Causa: ClaseSiNo.listValores = ['S','N'], pero _siNo en conta_routes.dart devolvía
+'SI'/'NO'. El dropdown hace initialValue = listValores.contains(widget.sValor) ?
+widget.sValor : null. 'SI' no está en ['S','N'] → null → en blanco.
+Fix: _siNo devuelve 'S'/'N'. _siNoToTF ya aceptaba ambos formatos al grabar, así
+que el fix solo afecta la lectura. No toca DB, ni vistas, ni Flutter.
+iva/ire no se ven afectados: sus listValores (['GEN','SIM','NPG'] y
+['GEN','SIM','RES','NPG']) ya coincidían con lo que devuelve el backend.
+Regla futura: cualquier dropdown que use ClaseSiNo debe recibir 'S'/'N' del
+backend, no 'SI'/'NO'. Aplica a futuros campos booleanos en otras tablas.
+
+58. FIX _siNo NO APLICADO — DIAGNÓSTICO (2026-12-07)
+------------------------------------------------------------------------
+Tras el deploy del fix _siNo ('S'/'N'), GET /api/conta/empresa sigue devolviendo
+"emiteFacturaElectronica":"NO" (2 chars) e "irp":"NO" (2 chars). Debería ser "N"
+(1 char). Causa probable: el BUSCA/REEMPLAZA en conta_routes.dart no se aplicó, o
+el binario desplegado es viejo. Diagnóstico: grep -n "_siNo" conta_routes.dart.
+Si dice 'SI'/'NO' → reaplicar. Si dice 'S'/'N' → el binario no se actualizó;
+comparar md5sum api_server vs compilado nuevo.
+Nota de datos: VANGUARDIA SYSTEMS S.R.L. tiene pais=109 (Perú) y localidad=5661
+(POZO COLORADO, Paraguay). Válido a nivel de datos, inconsistente a nivel
+geográfico. El backend no valida esa coherencia hoy. Decisión pendiente:
+agregar check LOC_IDEPAI=EMP_IDEPAI en el POST (400 si no coincide) o dejarlo
+flexible. No urgente.
+
+59. FIX _siNo — VERIFICADO EL PROBLEMA (2026-12-07)
+------------------------------------------------------------------------
+grep confirmó: línea 196 de conta_routes.dart seguía con (v == 'T') ? 'SI' : 'NO'.
+El fix del turno anterior no se aplicó al archivo. Fix: (v == 'T') ? 'S' : 'N'.
+Verificación post-fix: grep -n "_siNo(dynamic" conta_routes.dart → 'S' : 'N'.
+Prueba: GET /api/conta/empresa → emiteFacturaElectronica:"N", irp:"N" (1 char).
+En la app: dropdowns de EMPRESA muestran "No"/"Sí" estables y persisten tras
+grabar y recargar.
+Lección: verificar con grep después de cada BUSCA/REEMPLAZA evita deploy fallido.
+Aplicar el hábito a todos los cambios (backend y Flutter).
+
+60. CIERRE DE SESIÓN 2026-12-07 05:18
+------------------------------------------------------------------------
+EMPRESA CRUD cerrado end-to-end. Siguiente prioridad al retomar: tabla CONFIGURACIÓN
+(CRUD completo, segunda tabla después de EMPRESA). Después: exponer catálogos en la UI
+(combos de países/localidades ya funcionan en EMPRESA; otros forms los necesitarán).
+Deudas anotadas: JWT multi-servidor (media-alta); validar coherencia país/localidad en
+POST de EMPRESA (opcional, no urgente); D_TELEFONO hoy VARCHAR(15), suficiente.
+Recordatorios: verificar con grep tras cada BUSCA/REEMPLAZA; formato 145 en contexto,
+237 en backend Dart, 176 en Flutter; PS 5.1 envía body Latin-1 si no se usa $empBytes UTF-8.
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================
+
+

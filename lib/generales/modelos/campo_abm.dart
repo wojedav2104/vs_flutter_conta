@@ -40,7 +40,10 @@ class ClaseCampoAbm {
     this.sHint,
     this.sMascara,
     this.sValorDefecto,
+    this.sClaveEtiqueta,
+    this.sTituloBuscar,
     this.funcActualizarEstado,
+    this.funcBuscarAsistida,
     this.funcMascara,
     this.funcValidarCampo,
   });
@@ -77,37 +80,39 @@ class ClaseCampoAbm {
   String?           sHint;
   String?           sMascara;
 
-  /// Valor con el que se inicializa el campo al agregar un registro
-  /// (ej: 'S' para los campos que se crean con "Sí").
+  /// Clave adicional donde se guarda la etiqueta visible del campo asistido (ej: 'paisEtiqueta' para 'PRY - Paraguay'). El ID del registro elegido va en sClave. Si es null, el campo 
+  /// no es asistido.
+  String?           sClaveEtiqueta;
+
+  /// Título del diálogo de búsqueda asistida. Default: sEtiqueta.
+  String?           sTituloBuscar;
+
+  /// Valor con el que se inicializa el campo al agregar un registro (ej: 'S' para los campos que se crean con "Sí").
   String?           sValorDefecto;
 
   // ── Funciones de comportamiento ──────────────────────────────────────────
 
-  /// Habilitación dinámica: devuelve true si el campo debe estar habilitado,
-  /// según los valores actuales de todos los campos del formulario.
+  /// Habilitación dinámica: devuelve true si el campo debe estar habilitado, según los valores actuales de todos los campos del formulario.
   final bool Function(Map<String, String> mapValores)? funcActualizarEstado;
 
-  /// Máscara de entrada dinámica, según los valores actuales del formulario
-  /// (ej: el número de documento según el tipo de documento elegido).
-  /// Si devuelve null, se usa sMascara.
+  /// Máscara de entrada dinámica, según los valores actuales del formulario (ej: el número de documento según el tipo de documento elegido). Si devuelve null, se usa sMascara.
   final String? Function(Map<String, String> mapValores)? funcMascara;
 
   /// Validación específica del campo. Recibe el valor y el idioma actual.
   final String? Function(String sValor, String sIdioma)? funcValidarCampo;
 
+  /// Búsqueda asistida (ENTER sobre campo vacío → lista). Devuelve [{id, etiqueta}, ...] o null si no hay opciones. Al elegir, el widget guarda el id en sClave y la etiqueta en 
+  /// sClaveEtiqueta. Si es null, el campo se comporta como texto normal.
+  final Future<List<Map<String, String>>?> Function()? funcBuscarAsistida;
+
   // ── Anchos ────────────────────────────────────────────────────────────────
 
-  /// Ancho real de un carácter del texto de los campos, en píxeles ya
-  /// escalados. Lo fija medirAnchoCaracter() al empezar cada dibujado: se mide
-  /// con TextPainter y el MISMO estilo con el que se dibuja el texto, así que
-  /// contempla la fuente real, las escalas y el entorno. Si vale 0 (antes de
-  /// la primera medición) los anchos usan la estimación de ClaseGenLayout.
+  /// Ancho real de un carácter del texto de los campos, en píxeles ya escalados. Lo fija medirAnchoCaracter() al empezar cada dibujado: se mide con TextPainter y el MISMO estilo con 
+  /// el que se dibuja el texto, así que contempla la fuente real, las escalas y el entorno. Si vale 0 (antes de la primera medición) los anchos usan la estimación de ClaseGenLayout.
   static double dAnchoCaracterReal = 0;
 
-  /// Mide dAnchoCaracterReal con el estilo del campo (textoCampo) y la escala
-  /// de texto del entorno (MediaQuery). La llama ClaseFormularioCampos.build
-  /// antes de calcular los anchos de los campos (regla UI/UX: el valor del
-  /// campo nunca se corta, en ningún entorno).
+  /// Mide dAnchoCaracterReal con el estilo del campo (textoCampo) y la escala de texto del entorno (MediaQuery). La llama ClaseFormularioCampos.build antes de calcular los anchos de
+  ///  los campos (regla UI/UX: el valor del campo nunca se corta, en ningún entorno).
   static void medirAnchoCaracter(BuildContext oContexto) {
     const int    iMuestra = 10;
     final TextPainter oMedidor = TextPainter(
@@ -125,17 +130,13 @@ class ClaseCampoAbm {
     return dBase * ClaseGenEstilosTexto.dFactorTexto * ClaseGenLayout.dEscala;
   }
 
-  /// Ancho del campo dentro de un formulario (incluye los iconos laterales).
-  /// sMascaraEfectiva es la máscara que realmente se muestra (la dinámica de
-  /// funcMascara manda sobre sMascara); si es null se usa la del campo.
-  /// Es la única fuente del ancho de los campos: lo usan los formularios y la
-  /// grilla editable de detalles.
+  /// Ancho del campo dentro de un formulario (incluye los iconos laterales). sMascaraEfectiva es la máscara que realmente se muestra (la dinámica de funcMascara manda sobre sMascara);
+  /// si es null se usa la del campo. Es la única fuente del ancho de los campos: lo usan los formularios y la grilla editable de detalles.
   double getAnchoCampo({String? sMascaraEfectiva}) {
     final int iCaracteres =
         (sMascaraEfectiva ?? sMascara)?.length ?? iAnchoCaracteres;
-    // El ancho por carácter sale de la medición real (dAnchoCaracterReal, ya
-    // escalada): solo si aún no se midió se usa la estimación de
-    // ClaseGenLayout.dAnchoCaracter escalada con texto grande y ventana.
+    // El ancho por carácter sale de la medición real (dAnchoCaracterReal, ya escalada): solo si aún no se midió se usa la estimación de ClaseGenLayout.dAnchoCaracter escalada con 
+    // texto grande y ventana.
     final double dAnchoTexto = iCaracteres *
         ((dAnchoCaracterReal > 0)
             ? dAnchoCaracterReal
@@ -149,8 +150,8 @@ class ClaseCampoAbm {
         return dAnchoTexto + ClaseGenLayout.dAnchoExtraLista;
       case EnumTipoCampoAbm.fecha:
       case EnumTipoCampoAbm.hora:
-        // Fila: texto + padding + borde, botón del calendario/reloj (dAnchoBotonCalendario) y botón "X" (dAnchoBotonBorrarCampo), separados por 4 px. Antes
-        // se reservaban 48 px para ambos botones y el campo sobraba unos 2 caracteres (ancho mínimo, spec 00_03_01 regla 6).
+        // Fila: texto + padding + borde, botón del calendario/reloj (dAnchoBotonCalendario) y botón "X" (dAnchoBotonBorrarCampo), separados por 4 px. Antes se reservaban 48 px para 
+        // ambos botones y el campo sobraba unos 2 caracteres (ancho mínimo, spec 00_03_01 regla 6).
         return dAnchoTexto
                + ClaseGenEspacios.dEspacio24 + ClaseGenLayout.dAnchoBordeCampo
                + ClaseGenLayout.dAnchoBotonCalendario
@@ -158,15 +159,15 @@ class ClaseCampoAbm {
                + ClaseGenEspacios.dEspacio04;
       case EnumTipoCampoAbm.logico:
       case EnumTipoCampoAbm.numero:
-        // Los números conservan el margen de seguridad de 24 px: el área de texto real del control queda unos píxeles más corta que esta cuenta (el hueco de
-        // la "X" y el padding que dibuja el decorador de Material), y en web el valor formateado (ej: "2.026") se dibuja más ancho de lo que mide TextPainter.
+        // Los números conservan el margen de seguridad de 24 px: el área de texto real del control queda unos píxeles más corta que esta cuenta (el hueco de la "X" y el padding que 
+        // dibuja el decorador de Material), y en web el valor formateado (ej: "2.026") se dibuja más ancho de lo que mide TextPainter.
         return dAnchoTexto + ClaseGenLayout.dMargenTextoCampo
                + ClaseGenEspacios.dEspacio12 + ClaseGenEspacios.dEspacio01
                + ClaseGenLayout.dAnchoSuffixBorrar
                + ClaseGenLayout.dAnchoBordeCampo;
       case EnumTipoCampoAbm.texto:
-        // Regla UI/UX (ancho mínimo, spec 00_03_01 regla 6): el campo de texto ocupa exactamente sus caracteres más el hueco de la "X" (18 + 3 px por lado),
-        // los paddings (12 px izquierda, 1 px derecha) y el borde, más solo 8 px de margen por el desfase de dibujo en web (antes 24 px: sobraban ~2 caracteres).
+        // Regla UI/UX (ancho mínimo, spec 00_03_01 regla 6): el campo de texto ocupa exactamente sus caracteres más el hueco de la "X" (18 + 3 px por lado), los paddings 
+        // (12 px izquierda, 1 px derecha) y el borde, más solo 8 px de margen por el desfase de dibujo en web (antes 24 px: sobraban ~2 caracteres).
         return dAnchoTexto + ClaseGenEspacios.dEspacio08
                + ClaseGenEspacios.dEspacio12 + ClaseGenEspacios.dEspacio01
                + ClaseGenLayout.dAnchoSuffixBorrar
@@ -174,9 +175,8 @@ class ClaseCampoAbm {
     }
   }
 
-  /// Ancho de la columna de este campo dentro de la grilla editable de
-  /// detalles (sin iconos: el borrado es por fila completa). La columna es de
-  /// ancho fijo, por eso usa la máscara estática del campo.
+  /// Ancho de la columna de este campo dentro de la grilla editable de detalles (sin iconos: el borrado es por fila completa). La columna es de ancho fijo, por eso usa la máscara 
+  /// estática del campo.
   double getAnchoColumna() {
     final int iCaracteres = sMascara?.length
         ?? (iAnchoVisible > 0 ? iAnchoVisible : iAnchoCaracteres);
@@ -190,9 +190,8 @@ class ClaseCampoAbm {
 
   // ── Alineación ───────────────────────────────────────────────────────────
 
-  /// Alineación de la columna de este campo en la grilla lateral de registros.
-  /// Si no se indicó oAlineacion se usa la alineación por tipo de dato:
-  /// números a la derecha y el resto a la izquierda (regla 00_03_01).
+  /// Alineación de la columna de este campo en la grilla lateral de registros. Si no se indicó oAlineacion se usa la alineación por tipo de dato: números a la derecha y el resto a la 
+  /// izquierda (regla 00_03_01).
   EnumAlineacion getAlineacion() {
     return oAlineacion
         ?? ((oTipo == EnumTipoCampoAbm.numero)
@@ -201,4 +200,3 @@ class ClaseCampoAbm {
   }
 
 }
-

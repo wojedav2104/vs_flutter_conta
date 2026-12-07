@@ -1,0 +1,82 @@
+import 'package:dio/dio.dart';
+
+import '../modelos/sesion.dart';
+import 'auth_service.dart';
+
+
+/// Servicio de Contabilidad contra el backend VS_CONTA. Toda la comunicación HTTP con /api/conta/* vive aquí; la UI no conoce Dio ni URLs.
+/// Usa el Dio compartido de AuthService para reutilizar el interceptor de refresh: si el access token expira, AuthService lo renueva y reintenta sin que ContaService lo sepa.
+/// El header X-BaseDatos se toma de ClaseSesion.getBaseDatos() en cada request: si el usuario cambia de BD, el siguiente request va a la nueva BD.
+/// Convención: los archivos .fdb en el VPS están en minúsculas (asuncion.fdb, pozocolorado.fdb). ClaseSesion guarda el nombre en MAYÚSCULAS sin extensión; aquí se normaliza a 
+/// minúsculas + .fdb.
+class ContaService {
+
+  ContaService({required this.oAuth});
+
+  final AuthService oAuth;
+
+  Dio get _oDio => oAuth.oDio;
+
+  // ── Catálogos de solo lectura ────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarPaises()        => _listar('/conta/paises');
+  Future<List<Map<String, dynamic>>> listarDepartamentos() => _listar('/conta/departamentos');
+  Future<List<Map<String, dynamic>>> listarDistritos()     => _listar('/conta/distritos');
+  Future<List<Map<String, dynamic>>> listarLocalidades()   => _listar('/conta/localidades');
+  Future<List<Map<String, dynamic>>> listarMonedas()       => _listar('/conta/monedas');
+
+  Future<List<Map<String, dynamic>>> _listar(String sPath) async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>(sPath, options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException {
+      return <Map<String, dynamic>>[];
+    }
+  }
+
+  // ── Empresa (registro único por servidor) ────────────────────
+
+  Future<List<Map<String, dynamic>>> listarEmpresas() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/empresa', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException {
+      return <Map<String, dynamic>>[];
+    }
+  }
+
+  /// Devuelve null si OK, string con mensaje si falló (modelo FoxPro: null=OK).
+  Future<String?> grabarEmpresa(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/empresa', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) {
+      return _mensajeError(oError);
+    }
+  }
+
+  Future<String?> borrarEmpresa() async {
+    try {
+      await _oDio.delete<void>('/conta/empresa', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) {
+      return _mensajeError(oError);
+    }
+  }
+
+  // ── Helpers ──────────────────────────────────────────────────
+
+  Future<Options> _opcionesConAuth() async {
+    final String? sToken = await oAuth.leerAccessToken();
+    return Options(headers: <String, dynamic>{
+      'Authorization' : 'Bearer ${sToken ?? ''}',
+      'X-BaseDatos'   : '${ClaseSesion.getBaseDatos().toLowerCase()}.fdb',
+    });
+  }
+
+  String _mensajeError(DioException oError) {
+    final Map<String, dynamic>? oDatos = oError.response?.data as Map<String, dynamic>?;
+    return (oDatos?['error'] as String?) ?? 'Error de comunicación con el servidor';
+  }
+
+}

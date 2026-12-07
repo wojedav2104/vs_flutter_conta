@@ -1,0 +1,159 @@
+Buenas tardes. Recibí formulario_abm.dart. El nuevo modelo que planteas es más limpio que lo que yo había propuesto y cambia el plan sustancialmente. Antes de tirar código, confirmo lo que entendí y te dejo la primera pieza concreta (las vistas SQL).
+
+Lo que cambia con tu modelo
+Antes (mi propuesta A)	Ahora (tu modelo)
+El cliente envía strings ('PRY', 'Luque', 'GEN')	El cliente envía IDs (PAI_IDENTI, LOC_IDENTI, 1/2/3)
+El backend traduce strings → IDs con SELECT extra	El backend solo valida y graba
+El usuario escribe el país	El usuario elige de una lista (ENTER sobre campo vacío)
+Mapeo complejo backend	Mapeo 1:1 simple
+Mucho mejor. También confirmo los otros dos puntos:
+
+Contrato del service (estilo FoxPro): Future<String?> → null si OK, string con mensaje si falla. Se aplica a grabar, modificar, borrar y también a los listar (devolverán null + lista por parámetro, o un objeto resultado; lo definimos al implementar).
+
+"Siempre de una vista, nunca de una tabla": hoy conta_master.fdb no tiene vistas. Hay que crearlas. Te dejo el SQL de las 5 que necesitamos para EMPRESA y catálogos.
+
+Nota crítica: DEPARTAMENTOS no tiene FK a PAISES
+Revisando conta_master.sql:
+
+text
+DEPARTAMENTOS: DEP_SERVID, DEP_IDENTI, DEP_CODIGO, DEP_NOMBRE   ← sin DEP_IDEPAI
+LOCALIDADES:   LOC_IDEDEP, LOC_IDEDIS                            ← sin LOC_IDEPAI
+PAISES → DEPARTAMENTOS → DISTRITOS → LOCALIDADES → BARRIOS es una jerarquía única (hoy solo Paraguay). Si mañana hay una empresa en Perú, los departamentos peruanos no existen en la tabla, y no hay forma de filtrarlos por país sin agregar DEP_IDEPAI a DEPARTAMENTOS.
+
+Para EMPRESA hoy no es bloqueante: el usuario elige país y luego localidad de la lista completa de Paraguay. Para cuando haya más países habrá que agregar DEP_IDEPAI (o similar). Lo dejo anotado.
+
+Vistas a crear en conta_master.fdb
+sql
+-- V_CONTA_ABM_PAISES
+CREATE VIEW V_CONTA_ABM_PAISES (
+  PAI_SERVID, PAI_IDENTI, PAI_CODIGO, PAI_NOMBRE)
+AS
+SELECT PAI_SERVID, PAI_IDENTI, PAI_CODIGO, PAI_NOMBRE
+FROM PAISES;
+
+-- V_CONTA_ABM_DEPARTAMENTOS
+CREATE VIEW V_CONTA_ABM_DEPARTAMENTOS (
+  DEP_SERVID, DEP_IDENTI, DEP_CODIGO, DEP_NOMBRE)
+AS
+SELECT DEP_SERVID, DEP_IDENTI, DEP_CODIGO, DEP_NOMBRE
+FROM DEPARTAMENTOS;
+
+-- V_CONTA_ABM_DISTRITOS
+CREATE VIEW V_CONTA_ABM_DISTRITOS (
+  DIS_SERVID, DIS_IDENTI, DIS_IDEDEP, DIS_CODIGO, DIS_NOMBRE, DEP_NOMBRE)
+AS
+SELECT D.DIS_SERVID, D.DIS_IDENTI, D.DIS_IDEDEP, D.DIS_CODIGO, D.DIS_NOMBRE, P.DEP_NOMBRE
+FROM DISTRITOS D
+JOIN DEPARTAMENTOS P ON D.DIS_SERVID = P.DEP_SERVID AND D.DIS_IDEDEP = P.DEP_IDENTI;
+
+-- V_CONTA_ABM_LOCALIDADES
+CREATE VIEW V_CONTA_ABM_LOCALIDADES (
+  LOC_SERVID, LOC_IDENTI, LOC_IDEDEP, LOC_IDEDIS, LOC_CODIGO, LOC_NOMBRE, LOC_TIEBAR,
+  DEP_NOMBRE, DIS_NOMBRE)
+AS
+SELECT L.LOC_SERVID, L.LOC_IDENTI, L.LOC_IDEDEP, L.LOC_IDEDIS, L.LOC_CODIGO, L.LOC_NOMBRE, L.LOC_TIEBAR,
+       P.DEP_NOMBRE, D.DIS_NOMBRE
+FROM LOCALIDADES L
+JOIN DEPARTAMENTOS P ON L.LOC_SERVID = P.DEP_SERVID AND L.LOC_IDEDEP = P.DEP_IDENTI
+JOIN DISTRITOS   D ON L.LOC_SERVID = D.DIS_SERVID AND L.LOC_IDEDIS = D.DIS_IDENTI;
+
+-- V_CONTA_ABM_MONEDAS
+CREATE VIEW V_CONTA_ABM_MONEDAS (
+  MON_SERVID, MON_IDENTI, MON_CODIGO, MON_NOMBRE)
+AS
+SELECT MON_SERVID, MON_IDENTI, MON_CODIGO, MON_NOMBRE
+FROM MONEDAS;
+
+-- V_CONTA_ABM_EMPRESA
+CREATE VIEW V_CONTA_ABM_EMPRESA (
+  EMP_SERVID, EMP_IDENTI, EMP_NOMBRE, EMP_APEPRO, EMP_NOMPRO, EMP_RAMOXX, EMP_DIRECC,
+  EMP_TELEFO, EMP_IDEPAI, EMP_IDELOC, EMP_EMAILX, EMP_NROIDE, EMP_EJECON,
+  EMP_FACELE, EMP_CUAIVA, EMP_CUAIRE, EMP_PAGIRP,
+  PAI_CODIGO, PAI_NOMBRE,
+  LOC_NOMBRE, LOC_IDEDEP, DEP_NOMBRE, LOC_IDEDIS, DIS_NOMBRE)
+AS
+SELECT E.EMP_SERVID, E.EMP_IDENTI, E.EMP_NOMBRE, E.EMP_APEPRO, E.EMP_NOMPRO, E.EMP_RAMOXX, E.EMP_DIRECC,
+       E.EMP_TELEFO, E.EMP_IDEPAI, E.EMP_IDELOC, E.EMP_EMAILX, E.EMP_NROIDE, E.EMP_EJECON,
+       E.EMP_FACELE, E.EMP_CUAIVA, E.EMP_CUAIRE, E.EMP_PAGIRP,
+       P.PAI_CODIGO, P.PAI_NOMBRE,
+       L.LOC_NOMBRE, L.LOC_IDEDEP, D.DEP_NOMBRE, L.LOC_IDEDIS, DI.DIS_NOMBRE
+FROM EMPRESA E
+JOIN PAISES      P ON E.EMP_SERVID = P.PAI_SERVID AND E.EMP_IDEPAI = P.PAI_IDENTI
+JOIN LOCALIDADES L ON E.EMP_SERVID = L.LOC_SERVID AND E.EMP_IDELOC = L.LOC_IDENTI
+JOIN DEPARTAMENTOS D ON L.LOC_SERVID = D.DEP_SERVID AND L.LOC_IDEDEP = D.DEP_IDENTI
+JOIN DISTRITOS   DI ON L.LOC_SERVID = DI.DIS_SERVID AND L.LOC_IDEDIS = DI.DIS_IDENTI;
+Aplicar en conta_master.fdb y en cada *.fdb de trabajo (asuncion.fdb, pozocolorado.fdb, comedor.fdb, consolidado.fdb).
+
+Comando sugerido (uno por uno, con backup previo):
+
+bash
+# Guarda el SQL anterior en /tmp/vistas_conta.sql, después:
+for bd in asuncion pozocolorado comedor consolidado; do
+  echo "=== $bd ==="
+  ( set -a; . /etc/dart-api/env; set +a; export ISC_USER="$FB_USER" ISC_PASSWORD="$FB_PASSWORD"; \
+    "${ISQL_PATH}" -q "127.0.0.1:${TENANTS_ROOT}/cluny/${bd}.fdb" -i /tmp/vistas_conta.sql )
+done
+
+# Y en la plantilla
+( set -a; . /etc/dart-api/env; set +a; export ISC_USER="$FB_USER" ISC_PASSWORD="$FB_PASSWORD"; \
+  "${ISQL_PATH}" -q "127.0.0.1:/var/lib/firebird/vs_conta/modelos/conta_master.fdb" -i /tmp/vistas_conta.sql )
+Verificación:
+
+bash
+( set -a; . /etc/dart-api/env; set +a; export ISC_USER="$FB_USER" ISC_PASSWORD="$FB_PASSWORD"; \
+  "${ISQL_PATH}" -q "127.0.0.1:${TENANTS_ROOT}/cluny/asuncion.fdb" <<'SQL'
+SET LIST ON;
+SELECT RDB$VIEW_NAME FROM RDB$RELATIONS WHERE RDB$SYSTEM_FLAG = 0 AND RDB$VIEW_BLR IS NOT NULL ORDER BY RDB$VIEW_NAME;
+SQL
+)
+Esperado: 6 vistas (las 5 + V_CONTA_ABM_EMPRESA).
+
+Lo que necesito para el siguiente paso
+El widget de "búsqueda asistida" requiere tocar ClaseCampoFormulario (para interceptar ENTER y abrir un diálogo), o agregar un campo nuevo. No tengo campo_formulario.dart. Pégame las primeras 80 líneas (constructor + build inicial) y con eso diseño:
+
+Un widget nuevo ClaseCampoAsistido (o un parámetro funcBuscarAsistida en ClaseCampoFormulario) que:
+
+Si mapValores[sClave] está vacío y el usuario presiona ENTER → llama al callback de búsqueda (ej: () => contaService.listarPaises()).
+
+El callback devuelve List<Map<String, String>> con {id, etiqueta} (etiqueta = 'PRY - Paraguay').
+
+Se abre un diálogo con búsqueda incremental y lista.
+
+Al elegir, el widget guarda el id en un campo oculto y muestra la etiqueta en el control visible. El form envía el id al backend.
+
+Un ContaService en Flutter con:
+
+Future<ResultadoLista> listarPaises() (y listarLocalidades, listarDepartamentos, listarEmpresas).
+
+Future<String?> grabarEmpresa(Map<String, dynamic> datos) → null OK, string error.
+
+Future<String?> modificarEmpresa(...) y borrarEmpresa(...).
+
+Dio con JWT + X-BaseDatos autocompletado desde ClaseSesion.
+
+Backend:
+
+GET /api/conta/paises (lee V_CONTA_ABM_PAISES).
+
+GET /api/conta/localidades, .../departamentos, .../distritos, .../monedas.
+
+GET /api/conta/empresa (lee V_CONTA_ABM_EMPRESA).
+
+POST /api/conta/empresa, PUT, DELETE.
+
+Plan en 3 pasos (por cuota y por riesgo)
+Paso	Qué	Necesita
+A	Aplicar las 6 vistas en conta_master.fdb + las 4 BD de trabajo. Verificar.	Nada más (tú)
+B	Backend de catálogos (GET /api/conta/paises, .../localidades, etc.) + widget Flutter de búsqueda asistida. Probar end-to-end: en un form de prueba, ENTER sobre "País" abre el diálogo y devuelve el ID.	campo_formulario.dart (primeras 80 líneas)
+C	EMPRESA end-to-end (backend + service Flutter + form). Probar los 3 usuarios.	Pasos A y B cerrados
+Preguntas antes de arrancar
+¿Aplicas las 6 vistas? Si sí, verifico con el SELECT y pasamos al paso B.
+
+¿V_CONTA_ABM_EMPRESA en conta_master.fdb o preferís otro nombre? Por consistencia con V_SEGURIDAD_ABM_* propongo V_CONTA_ABM_*.
+
+¿Querés que el ContaService Flutter viva en lib/generales/servicios/conta_service.dart (donde está auth_service.dart) o en otra ruta?
+
+campo_formulario.dart (primeras 80 líneas).
+
+Con A aplicado y campo_formulario.dart a la vista, el próximo turno te doy el widget asistido + ContaService + endpoints de catálogos, en un solo bloque que compile y se pruebe. Después, EMPRESA completo.
+

@@ -6,8 +6,10 @@ import '../../generales/preferencias/preferencias.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
 import '../../generales/varios/listas.dart';
-import '../../generales/varios/paises.dart';
+import '../../generales/servicios/auth_service.dart';
+import '../../generales/servicios/conta_service.dart';
 import '../../generales/widgets/formulario_abm.dart';
+
 
 /// Pantalla de la tabla Empresa (primer ABM con pestañas).
 ///
@@ -41,13 +43,64 @@ class ClaseEmpresa extends StatefulWidget {
 class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
 
   late final List<ClaseCampoAbm>        listCampos;
-  late final List<Map<String, dynamic>> listRegistros;
+  late       List<Map<String, dynamic>> listRegistros;
+
+  final AuthService  _oAuthService  = AuthService();
+  late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
 
   @override
   void initState() {
     super.initState();
     listCampos    = crearCampos();
-    listRegistros = crearRegistrosPrueba();
+    listRegistros = <Map<String, dynamic>>[];
+    _cargarEmpresa();
+  }
+
+  Future<void> _cargarEmpresa() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarEmpresas();
+    if (!mounted) return;
+    setState(() { listRegistros = List<Map<String, dynamic>>.from(lst); });
+  }
+
+  Future<String?> _grabarEmpresa(Map<String, dynamic> mapValores) async {
+    final Map<String, dynamic> oDatos = <String, dynamic>{
+      'nombre'                 : mapValores['nombre']    ?? '',
+      'apellidos'              : mapValores['apellidos'] ?? '',
+      'nombres'                : mapValores['nombres']   ?? '',
+      'ramo'                   : mapValores['ramo']      ?? '',
+      'direccion'              : mapValores['direccion'] ?? '',
+      'telefono'               : mapValores['telefono']  ?? '',
+      'pais'                   : int.tryParse(mapValores['pais']      ?? '') ?? 0,
+      'localidad'              : int.tryParse(mapValores['localidad'] ?? '') ?? 0,
+      'email'                  : mapValores['email'] ?? '',
+      'ruc'                    : mapValores['ruc']   ?? '',
+      'ejercicio'              : int.tryParse(mapValores['ejercicio'] ?? '') ?? 0,
+      'emiteFacturaElectronica': mapValores['emiteFacturaElectronica'] ?? 'NO',
+      'iva'                    : mapValores['iva'] ?? 'NPG',
+      'ire'                    : mapValores['ire'] ?? 'NPG',
+      'irp'                    : mapValores['irp'] ?? 'NO',
+    };
+    final String? sError = await _oContaService.grabarEmpresa(oDatos);
+    if (sError == null) await _cargarEmpresa();
+    return sError;
+  }
+
+  Future<String?> _borrarEmpresa(Map<String, dynamic> _) async {
+    final String? sError = await _oContaService.borrarEmpresa();
+    if (sError == null) await _cargarEmpresa();
+    return sError;
+  }
+
+  Future<List<Map<String, String>>?> _buscarPaises() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarPaises();
+    if (lst.isEmpty) return null;
+    return lst.map((Map<String, dynamic> o) => <String, String>{'id': (o['id'] ?? '').toString(), 'etiqueta': (o['etiqueta'] ?? '').toString()}).toList();
+  }
+
+  Future<List<Map<String, String>>?> _buscarLocalidades() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarLocalidades();
+    if (lst.isEmpty) return null;
+    return lst.map((Map<String, dynamic> o) => <String, String>{'id': (o['id'] ?? '').toString(), 'etiqueta': (o['etiqueta'] ?? '').toString()}).toList();
   }
 
   @override
@@ -56,11 +109,14 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
       bPermitirEncontrar   : false,
       bTablaUnSoloRegistro : true,
       funcAlPerderFoco     : completarRuc,
+      funcBorrar           : _borrarEmpresa,
+      funcGrabar           : _grabarEmpresa,
       listCampos           : listCampos,
       listRegistros        : listRegistros,
       oPreferencias        : widget.oPreferencias,
       sTitulo              : ClaseIdiomas.getTexto('menuEmpresa', getIdioma()),
     );
+
   }
 
   String getIdioma() => widget.oPreferencias.getIdioma();
@@ -95,13 +151,7 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
     ];
     const List<String> listIreValores = <String>['GEN', 'SIM', 'RES', 'NPG'];
 
-    // Países que cargan datos (spec 01_01): Paraguay y Perú. Francia solo
-    // visualiza los datos, nunca carga, por eso no figura en esta lista.
-    // Los nombres salen de ClasePaises (assets/datos/paises.json).
-    const List<String> listPaisesValores = <String>['PRY', 'PER'];
-    final List<String> listPaisesOpciones = listPaisesValores
-        .map((String s) => '$s - ${ClasePaises.getNombre(s, sIdioma)}')
-        .toList();
+    // Los países y localidades se cargan desde la BD por búsqueda asistida (ENTER).
     
     return <ClaseCampoAbm>[
 
@@ -156,33 +206,26 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
         sHint            : ClaseIdiomas.getTexto('empHintTelefono', sIdioma),
       ),
       ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : funcAnchoOpcion(listPaisesOpciones),
-        listOpciones     : listPaisesOpciones,
-        listValores      : listPaisesValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'pais',
-        sEtiqueta        : ClaseIdiomas.getTexto('empPais', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sValorDefecto    : ClaseEmpresa.sPaisDefecto,     // ← CAMBIO limpieza sPaisDefecto
+        bObligatorio      : true,
+        iAnchoCaracteres  : 30,
+        oTipo             : EnumTipoCampoAbm.texto,
+        sClave            : 'pais',
+        sClaveEtiqueta    : 'paisEtiqueta',
+        sEtiqueta         : ClaseIdiomas.getTexto('empPais', sIdioma),
+        sGrupo            : 'empGrupoGenerales',
+        sTituloBuscar     : ClaseIdiomas.getTexto('empPais', sIdioma),
+        funcBuscarAsistida: _buscarPaises,
       ),
       ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 29,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'departamento',
-        sEtiqueta        : ClaseIdiomas.getTexto('empDepartamento', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintDepartamento', sIdioma),
-      ),
-      ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 40,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'localidad',
-        sEtiqueta        : ClaseIdiomas.getTexto('empLocalidad', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintLocalidad', sIdioma),
+        bObligatorio      : true,
+        iAnchoCaracteres  : 40,
+        oTipo             : EnumTipoCampoAbm.texto,
+        sClave            : 'localidad',
+        sClaveEtiqueta    : 'localidadEtiqueta',
+        sEtiqueta         : ClaseIdiomas.getTexto('empLocalidad', sIdioma),
+        sGrupo            : 'empGrupoGenerales',
+        sTituloBuscar     : ClaseIdiomas.getTexto('empLocalidad', sIdioma),
+        funcBuscarAsistida: _buscarLocalidades,
       ),
       ClaseCampoAbm(
         iAnchoCaracteres : 40,
@@ -259,32 +302,6 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
         sGrupo           : 'empGrupoImpuestos',
         sValorDefecto    : ClaseSiNo.no,
       ),
-    ];
-  }
-
-  // ── Datos de prueba (se reemplazarán por Firebird) ──────────────────────
-  // El RUC tiene dígito verificador válido según funcDigitoVerificador.
-
-  List<Map<String, dynamic>> crearRegistrosPrueba() {
-    return <Map<String, dynamic>>[
-      <String, dynamic>{
-        'apellidos'               : '',
-        'departamento'            : 'Central',
-        'direccion'               : 'Av. España 1234',
-        'ejercicio'               : '2026',
-        'email'                   : 'info@empresa.com.py',
-        'emiteFacturaElectronica' : ClaseSiNo.si,
-        'ire'                     : 'SIM',
-        'irp'                     : ClaseSiNo.si,
-        'iva'                     : 'GEN',
-        'localidad'               : 'Luque',
-        'nombre'                  : 'Empresa de Prueba S.A.',
-        'nombres'                 : '',
-        'pais'                    : ClaseEmpresa.sPaisDefecto,       // ← CAMBIO limpieza sPaisDefecto
-        'ramo'                    : 'Servicios contables',
-        'ruc'                     : '80012345-0',
-        'telefono'                : '021 500 400',
-      },
     ];
   }
 

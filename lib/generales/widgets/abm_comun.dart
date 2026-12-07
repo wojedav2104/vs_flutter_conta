@@ -106,14 +106,14 @@ Widget funcConstruirTituloAppBar(BuildContext oContexto, String sIdioma, String 
 }
 
 
-/// Formulario de campos de cabecera: sin grupo, una sola columna; con grupos,
-/// los campos comunes arriba y una pestaña por grupo.
+/// Formulario de campos de cabecera: sin grupo, una sola columna; con grupos, los campos comunes arriba y una pestaña por grupo.
 class ClaseFormularioCampos extends StatefulWidget {
 
   const ClaseFormularioCampos({
     super.key,
     this.bAutoFocus = false,
     required this.funcAlCambiarCampo,
+    this.funcAlCambiarCampoConClave,
     this.funcAlPerderFoco,
     required this.funcEsHabilitado,
     this.funcEtiquetaGrupo,
@@ -127,9 +127,12 @@ class ClaseFormularioCampos extends StatefulWidget {
   final bool                                       bAutoFocus;
   final void Function(String sClave, String sValor) funcAlCambiarCampo;
 
-  /// Transformación del valor al salir del campo (devuelve el valor nuevo
-  /// o null si no cambia). Recibe la clave del campo, el valor actual y los
-  /// valores internos del formulario. Se pasa a cada ClaseCampoFormulario.
+  /// Variante con clave explícita. La usan los campos asistidos para actualizar dos claves a la vez (ID + etiqueta). Si es null, el campo asistido cae al modo simple.
+  final void Function(String sClave, String sValor) ? funcAlCambiarCampoConClave;
+
+
+  /// Transformación del valor al salir del campo (devuelve el valor nuevo o null si no cambia). Recibe la clave del campo, el valor actual y los valores internos del formulario. 
+  /// Se pasa a cada ClaseCampoFormulario.
   final String? Function(String sClave, String sValor, Map<String, String> mapValores)? funcAlPerderFoco;
 
   final bool Function(ClaseCampoAbm oCampo)        funcEsHabilitado;
@@ -443,28 +446,27 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
   Widget _construirCampo(ClaseCampoAbm oCampo,
       {bool bAnchoFlexible = false, bool bAutoFocus = false}) {
     return ClaseCampoFormulario(
-      bAnchoFlexible   : bAnchoFlexible,
-      bAutoFocus       : bAutoFocus,
-      bHabilitado      : widget.funcEsHabilitado(oCampo),
-      funcAlCambiar    : (String sValor) => widget.funcAlCambiarCampo(oCampo.sClave, sValor),
-      funcAlPerderFoco : widget.funcAlPerderFoco,
-      mapValores       : widget.mapValores,
-      oCampo           : oCampo,
-      oFocoExterno     : mapFocos[oCampo],
-      sIdioma          : widget.sIdioma,
-      sValor           : widget.mapValores[oCampo.sClave] ?? '',
+      bAnchoFlexible        : bAnchoFlexible,
+      bAutoFocus            : bAutoFocus,
+      bHabilitado           : widget.funcEsHabilitado(oCampo),
+      funcAlCambiar         : (String sValor) => widget.funcAlCambiarCampo(oCampo.sClave, sValor),
+      funcAlCambiarConClave : widget.funcAlCambiarCampoConClave,
+      funcAlPerderFoco      : widget.funcAlPerderFoco,
+      mapValores            : widget.mapValores,
+      oCampo                : oCampo,
+      oFocoExterno          : mapFocos[oCampo],
+      sIdioma               : widget.sIdioma,
+      sValor                : widget.mapValores[oCampo.sClave] ?? '',
     );
   }
 
 }
 
 
-/// Grilla lateral de registros: filtro, orden por columna, paginación, menú
-/// contextual por celda y contraer/expandir. Lleva su propio estado; solo la
-/// selección (iRegistro) vive en el padre.
+/// Grilla lateral de registros: filtro, orden por columna, paginación, menú contextual por celda y contraer/expandir. Lleva su propio estado; solo la selección (iRegistro) vive en 
+/// el padre.
 ///
-/// El foco del teclado vive en la grilla (item 23): al ingresar recibe el
-/// foco y las flechas arriba/abajo mueven la selección entre las filas.
+/// El foco del teclado vive en la grilla (item 23): al ingresar recibe el foco y las flechas arriba/abajo mueven la selección entre las filas.
 class ClaseGrillaRegistros extends StatefulWidget {
 
   const ClaseGrillaRegistros({

@@ -63,6 +63,10 @@ class AuthService {
   final Dio                  _oDio;
   final FlutterSecureStorage _oAlmacen;
 
+  /// Dio compartido con otros servicios (ej: ContaService). Incluye el interceptor de refresh: si el access token expira, AuthService lo renueva y reintenta sin que el llamante lo 
+  /// sepa.
+  Dio get oDio => _oDio;
+
   /// Future compartido para que N 401 concurrentes disparen un solo /refresh.
   Future<bool>? _fRefrescoEnCurso;
 
