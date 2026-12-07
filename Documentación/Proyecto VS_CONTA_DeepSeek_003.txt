@@ -1226,6 +1226,18 @@ POST de EMPRESA (opcional, no urgente); D_TELEFONO hoy VARCHAR(15), suficiente.
 Recordatorios: verificar con grep tras cada BUSCA/REEMPLAZA; formato 145 en contexto,
 237 en backend Dart, 176 en Flutter; PS 5.1 envía body Latin-1 si no se usa $empBytes UTF-8.
 
+61. CAMPO DEPARTAMENTO EN EMPRESA — DB + BACKEND (2026-12-07)
+------------------------------------------------------------------------
+Se agrega EMP_CNDEPA a V_CONTA_ABM_EMPRESA (viene de V_CONTA_ABM_LOCALIDADES.LOC_CNDEPA).
+DROP VIEW + CREATE VIEW en las 4 BD de cluny y en conta_master.fdb. Backup en /root/respaldos_conta_YYYYMMDD/.
+Backend conta_routes.dart:
+  - _listarEmpresa: SELECT agrega EMP_CNDEPA.
+  - _empresaDesdeFila: mapea emp_cndepa → 'departamento'.
+  - _listarCatalogo: nuevo parámetro listExtras (columnas adicionales al JSON).
+  - _listarLocalidades: pasa listExtras con MapEntry('departamento', 'LOC_CNDEPA').
+El campo es derivado de la localidad (no se envía en POST/PUT). En Flutter será de solo lectura (bSiempreDeshabilitado: true) y se actualizará automáticamente al elegir/cambiar localidad.
+Pendiente: cambios en empresa.dart (campo departamento entre país y localidad, carga de _lstLocalidades, funcActualizarCampos para auto-actualizar al cambiar localidad, limpieza al borrar localidad con la X).
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================

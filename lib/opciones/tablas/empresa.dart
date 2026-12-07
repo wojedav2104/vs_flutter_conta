@@ -29,16 +29,16 @@ class ClaseEmpresa extends StatefulWidget {
   /// defecto del campo).
   static const String sPaisDefecto = 'PRY';
 
-  /// País del registro único de la Empresa.
-  /// Por ahora devuelve sPaisDefecto; cuando haya conexión con la Base de
-  /// Datos devolverá el país grabado en la tabla Empresa.
+  /// País del registro único de la Empresa. Por ahora devuelve sPaisDefecto; cuando haya conexión con la Base de Datos devolverá el país grabado en la tabla Empresa.
   static String getPaisElegido() {
     return sPaisDefecto;                                  // ← CAMBIO limpieza sPaisDefecto
   }
 
   @override
   State<ClaseEmpresa> createState() => ClaseEstadoEmpresa();
+
 }
+
 
 class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
 
@@ -48,12 +48,20 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
   final AuthService  _oAuthService  = AuthService();
   late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
 
+  /// Cache de localidades (id, etiqueta, departamento). Se usa para resolver el departamento al elegir una localidad sin volver a llamar al backend.
+  List<Map<String, dynamic>> _lstLocalidadesCache = <Map<String, dynamic>>[];
+
   @override
   void initState() {
     super.initState();
     listCampos    = crearCampos();
     listRegistros = <Map<String, dynamic>>[];
     _cargarEmpresa();
+    _cargarLocalidades();
+  }
+
+  Future<void> _cargarLocalidades() async {
+    _lstLocalidadesCache = await _oContaService.listarLocalidades();
   }
 
   Future<void> _cargarEmpresa() async {
@@ -98,9 +106,22 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
   }
 
   Future<List<Map<String, String>>?> _buscarLocalidades() async {
-    final List<Map<String, dynamic>> lst = await _oContaService.listarLocalidades();
-    if (lst.isEmpty) return null;
-    return lst.map((Map<String, dynamic> o) => <String, String>{'id': (o['id'] ?? '').toString(), 'etiqueta': (o['etiqueta'] ?? '').toString()}).toList();
+    if (_lstLocalidadesCache.isEmpty) await _cargarLocalidades();
+    if (_lstLocalidadesCache.isEmpty) return null;
+    return _lstLocalidadesCache.map((Map<String, dynamic> o) => <String, String>{'id': (o['id'] ?? '').toString(), 'etiqueta': (o['etiqueta'] ?? '').toString()}).toList();
+  }
+
+  /// Auto-actualiza el campo derivado 'departamento' a partir de 'localidad'. Se llama desde ClaseFormularioAbm después de cada cambio de campo. Si 'localidad' está vacía, limpia 'departamento'. Si no está en el cache, devuelve null y no toca el valor actual.
+  Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
+    final String sLocalidad = mapValores['localidad'] ?? '';
+    if (sLocalidad.isEmpty) return <String, String>{'departamento': ''};
+    final Map<String, dynamic> oLoc = _lstLocalidadesCache.firstWhere(
+      (Map<String, dynamic> o) => (o['id'] ?? '').toString() == sLocalidad,
+      orElse: () => <String, dynamic>{},
+    );
+    final String sDepa = (oLoc['departamento'] ?? '').toString();
+    if (sDepa.isEmpty) return null;
+    return <String, String>{'departamento': sDepa};
   }
 
   @override
@@ -108,6 +129,7 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
     return ClaseFormularioAbm(
       bPermitirEncontrar   : false,
       bTablaUnSoloRegistro : true,
+      funcActualizarCampos : _actualizarCampos,
       funcAlPerderFoco     : completarRuc,
       funcBorrar           : _borrarEmpresa,
       funcGrabar           : _grabarEmpresa,
@@ -215,6 +237,16 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
         sGrupo            : 'empGrupoGenerales',
         sTituloBuscar     : ClaseIdiomas.getTexto('empPais', sIdioma),
         funcBuscarAsistida: _buscarPaises,
+      ),
+      ClaseCampoAbm(
+        bEnGrilla          : false,
+        bSiempreDeshabilitado: true,
+        iAnchoCaracteres   : 22,
+        oTipo              : EnumTipoCampoAbm.texto,
+        sClave             : 'departamento',
+        sEtiqueta          : ClaseIdiomas.getTexto('empDepartamento', sIdioma),
+        sGrupo             : 'empGrupoGenerales',
+        sHint              : 'Se completa al elegir la Localidad',
       ),
       ClaseCampoAbm(
         bObligatorio      : true,
