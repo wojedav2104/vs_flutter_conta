@@ -1238,6 +1238,28 @@ Backend conta_routes.dart:
 El campo es derivado de la localidad (no se envía en POST/PUT). En Flutter será de solo lectura (bSiempreDeshabilitado: true) y se actualizará automáticamente al elegir/cambiar localidad.
 Pendiente: cambios en empresa.dart (campo departamento entre país y localidad, carga de _lstLocalidades, funcActualizarCampos para auto-actualizar al cambiar localidad, limpieza al borrar localidad con la X).
 
+62. CAMPO DEPARTAMENTO EN EMPRESA — FLUTTER (2026-12-07)
+------------------------------------------------------------------------
+empresa.dart gana el campo 'departamento' (entre país y localidad) como derivado de 'localidad'. Es de solo lectura (bSiempreDeshabilitado: true, bEnGrilla: false), 22 chars de ancho, sHint "Se completa al elegir la Localidad". Se agrega _lstLocalidadesCache (id, etiqueta, departamento) cargado en initState.
+_buscarLocalidades usa el cache (lo carga si está vacío).
+_actualizarCampos resuelve el departamento del id de localidad vía cache y lo devuelve como {'departamento': <DEP_CNDEPA>}. Si localidad está vacía → devuelve {'departamento': ''} (limpia al borrar con X). Si no está en cache → devuelve null (no toca el valor, evita parpadeo).
+build() pasa funcActualizarCampos: _actualizarCampos a ClaseFormularioAbm.
+_grabarEmpresa NO envía departamento al backend (ignora la clave, el backend no la espera). En carga inicial, departamento viene del GET (V_CONTA_ABM_EMPRESA ya trae EMP_CNDEPA) y _desdeRegistro lo copia al mapValores.
+Regla nueva del proyecto: siempre citar la ruta completa de cada archivo en las respuestas. El proyecto crece y el usuario no recuerda rutas exactas.
+Dato: VANGUARDIA está en Asunción (no en Pozo Colorado). Corrección vía UI: elegir Asunción y grabar.
+
+63. MIGRACIONES — DISEÑO APROBADO (2026-12-07, diferido)
+------------------------------------------------------------------------
+Diseño aprobado, a implementar cuando terminemos todos los formularios:
+- Dos contadores independientes: seguridad_master.fdb y conta_master.fdb. Cada uno con su tabla SCHEMA_VERSION (VERSION INT, UPDATED_AT TIMESTAMP, MIGRATION_FAILED CHAR(1)).
+- Disparador lazy: al conectar. En login/refresh para seguridad; en resolverBaseDatos para conta. SELECT VERSION contra master antes de la
+  primera query. Caché en memoria (Map<String,int>) por tenant/db: solo el primer request tras un deploy verifica. RESTART limpia el Map.
+- Migración transaccional: BEGIN, SELECT WITH LOCK, aplicar .sql pendientes, UPDATE VERSION, COMMIT. Si falla → ROLLBACK + MIGRATION_FAILED='T' + log. No auto-reintento. El operador corrige y limpia el flag.
+- Si la migración tarda >5s: el request espera (no 503, no retry auto). Frontend muestra "Espera un momento, estoy actualizando tu BD de trabajo". Si falla: "No pude actualizar tu BD, comunícate con Asistencia Técnica".
+- Un solo proceso backend, muchos usuarios concurrentes. Caché en memoria funciona (compartido). WITH LOCK es red de seguridad si mañana se agregan isolates.
+- Costo aceptado hasta entonces: sync manual de schema entre master y las 4 BD de cluny cuando cambia la estructura.
+- Orden acordado: todos los formularios primero, migraciones después.
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================
