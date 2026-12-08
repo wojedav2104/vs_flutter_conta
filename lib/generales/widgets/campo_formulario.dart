@@ -636,7 +636,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       style           : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
       onTap           : bPuedeBuscar ? () => _abrirBusquedaAsistida(oContexto, sClaveEtiqueta) : null,
       onFieldSubmitted: bPuedeBuscar ? (_) => _abrirBusquedaAsistida(oContexto, sClaveEtiqueta) : null,
-      decoration      : _getDecoracion(oContexto, sHint: widget.oCampo.sHint ?? 'Presione ENTER para buscar',
+      decoration      : _getDecoracion(oContexto, sHint: widget.oCampo.sHint ?? ClaseIdiomas.getTexto('campoPresioneEnter', widget.sIdioma),
                           oIconoDerecha: (widget.bHabilitado && sEtiqueta.isNotEmpty) ? _construirBotonBorrarAsistido(sClaveEtiqueta) : null),
     );
   }
@@ -755,7 +755,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
             keyboardType : TextInputType.datetime,
             onChanged    : _alCambiarFecha,
             onSubmitted  : (_) => _alEnterCampo(),   // Enter completa y va al siguiente campo
-            decoration   : _getDecoracion(oContexto, sHint: 'dd/mm/aaaa'),            
+            decoration   : _getDecoracion(oContexto, sHint: ClaseIdiomas.getTexto('hintFormatoFecha', widget.sIdioma)),
           ),
         ),
         const SizedBox(width: ClaseGenEspacios.dEspacio04),
@@ -809,7 +809,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
             keyboardType : TextInputType.datetime,
             onChanged    : _alCambiarHora,
             onSubmitted  : (_) => _alEnterCampo(),   // Enter completa y va al siguiente campo
-            decoration   : _getDecoracion(oContexto, sHint: 'hh:mm'),            
+            decoration   : _getDecoracion(oContexto, sHint: ClaseIdiomas.getTexto('hintFormatoHora', widget.sIdioma)),
           ),
         ),
         const SizedBox(width: ClaseGenEspacios.dEspacio04),
