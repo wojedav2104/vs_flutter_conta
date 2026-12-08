@@ -289,30 +289,32 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   // ── Etiqueta del campo ──────────────────────────────────────────────────
 
-  /// Etiqueta a la derecha, con asterisco rojo si el campo es obligatorio
-  /// (item 4).
+  /// Etiqueta a la derecha, con asterisco rojo si el campo es obligatorio (item 4).
   Widget _construirEtiqueta(BuildContext oContexto) {
-    return Text.rich(
-      TextSpan(
-        style : ClaseGenEstilosTexto.etiquetaCampo(oContexto),
-        children: <InlineSpan>[
-          TextSpan(text: widget.oCampo.sEtiqueta),
-          if (widget.oCampo.bObligatorio)
-            TextSpan(
-              text  : ' *',
-              style : ClaseGenEstilosTexto.etiquetaCampo(oContexto)
-                          .copyWith(color: Theme.of(oContexto).colorScheme.error),
-            ),
-        ],
+    // Regla UI/UX: el texto de la etiqueta se alinea al borde DERECHO de su columna, sin importar cuánto ocupe. El Align garantiza la alineación aunque el texto sea más corto que el ancho reservado (getAnchoEtiqueta): Text.rich con textAlign: right no expande al ancho del padre por sí solo.
+    return Align(
+      alignment : Alignment.topRight,
+      child     : Text.rich(
+        TextSpan(
+          style : ClaseGenEstilosTexto.etiquetaCampo(oContexto),
+          children: <InlineSpan>[
+            TextSpan(text: widget.oCampo.sEtiqueta),
+            if (widget.oCampo.bObligatorio)
+              TextSpan(
+                text  : ' *',
+                style : ClaseGenEstilosTexto.etiquetaCampo(oContexto)
+                            .copyWith(color: Theme.of(oContexto).colorScheme.error),
+              ),
+          ],
+        ),
+        textAlign : TextAlign.right,
       ),
-      textAlign : TextAlign.right,
     );
   }
 
   // ── Botón de borrar el contenido del campo ─────────────────────────────
 
-  /// Muestra el botón de borrar solo si el campo está habilitado y tiene
-  /// contenido (compartido por texto, fecha y hora).
+  /// Muestra el botón de borrar solo si el campo está habilitado y tiene contenido (compartido por texto, fecha y hora).
   bool _getMostrarBorrarCampo() =>
       widget.bHabilitado && widget.sValor.isNotEmpty;
 

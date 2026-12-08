@@ -1354,6 +1354,91 @@ Regla nueva: después de cada refactor i18n o cambio en un .dart de UI,
 build+deploy+Ctrl+Shift+R en Chrome. Si el usuario reporta "sigue igual",
 primero descartar caché antes de buscar bugs en el código.
 
+73. HARDCODEOS EN campo_formulario.dart — RESUELTOS (2026-12-07)
+------------------------------------------------------------------------
+3 strings hardcodeados en lib/generales/widgets/campo_formulario.dart:
+  _construirAsistido: sHint ?? 'Presione ENTER para buscar'
+  _construirFecha:   sHint: 'dd/mm/aaaa'
+  _construirHora:    sHint: 'hh:mm'
+Los dos últimos ya existían como claves en idiomas_general.dart
+(hintFormatoFecha, hintFormatoHora) pero solo se usaban en login.dart.
+El primero no existía: se creó campoPresioneEnter en idiomas_interfaz.dart
+(ES: 'Presione ENTER para buscar', FR: 'Appuyez sur ENTRÉE pour rechercher').
+Fix: los 3 sHint usan ClaseIdiomas.getTexto('clave', widget.sIdioma).
+Regla nueva: cualquier texto visible al usuario en widgets genéricos
+(campo_formulario, formulario_abm, abm_comun, dialogo_buscar_asistido,
+ventana_mensaje) debe venir de ClaseIdiomas.getTexto, sin excepciones.
+Auditoría pendiente (opcional, no urgente): findstr en los widgets
+compartidos para detectar otros hardcodeos que se hayan colado.
+
+74. AUDITORÍA DE HARDCODEOS EN WIDGETS — CERRADA (2026-12-07)
+------------------------------------------------------------------------
+findstr /R sobre los 5 widgets genéricos (campo_formulario, formulario_abm,
+abm_comun, dialogo_buscar_asistido, ventana_mensaje) confirma que todos los
+textos visibles pasan por ClaseIdiomas.getTexto. Los 3 que estaban hardcodeados
+ya están corregidos:
+  campo_formulario.dart:639 → getTexto('campoPresioneEnter', sIdioma)
+  campo_formulario.dart:758 → getTexto('hintFormatoFecha', sIdioma)
+  campo_formulario.dart:812 → getTexto('hintFormatoHora', sIdioma)
+Los strings restantes en el output del findstr son códigos internos (pop menu
+values 'copiarValor'/'buscarValor'/'copiarFila', retorno 'aceptar', ValueKey
+'asistido_*', claves de map '_pk_*', ejemplos en comentarios 'FAC,NCR').
+Ninguno se muestra al usuario.
+Verificación pendiente: findstr de 'campoPresioneEnter' en idiomas_interfaz.dart
+debe devolver 2 líneas (ES y FR). Si falta, agregarla antes del build.
+Próximo turno: CONFIGURACIÓN. Backend (GET/POST/DELETE en conta_routes.dart),
+ContaService (listarConfiguracion/grabarConfiguracion/borrarConfiguracion),
+configuracion.dart (1 registro, mismo patrón que EMPRESA). Campos: sucursal
+(búsqueda asistida con listarSucursales), sucursalEtiqueta derivado,
+carpetaMarangatu (texto 100), horaBackup (hora), cantidadBackups (número 1-100).
+Claves cfgX ya existen en idiomas_configuracion.dart.
+
+75. CONFIGURACIÓN — BACKEND + SERVICE + FORM (2026-12-07)
+------------------------------------------------------------------------
+conta_routes.dart: 3 endpoints nuevos. GET /api/conta/configuracion (listar,
+WHERE CON_SERVID=Config.servidorNro), POST (upsert con SP_CONTA_GRABAR_CONFIGURACION,
+parámetros: servidor, 1, sucursal, carpeta, CAST('HH:MM:00' AS TIME), cantidad),
+DELETE (borra fila del servidor actual). Helper _soloHoraMm trunca
+'22:30:00.0000' → '22:30'. Validaciones POST: sucursal>0, hora obligatoria
+formato HH:MM, cantidad 1..100, carpeta máx 100 chars.
+ContaService: listarConfiguracion, grabarConfiguracion, borrarConfiguracion.
+configuracion.dart: 1 registro (BIU_CONFIGURACION_CON_IDENTI fuerza CON_IDENTI=1),
+mismo patrón que EMPRESA. Campos en 2 grupos: Empresa (sucursal con búsqueda
+asistida con listarSucursales; el id va a CON_IDESUC, la etiqueta a
+sucursalEtiqueta), Backups (carpetaMarangatu texto 100, horaBackup tipo hora,
+cantidadBackups número 1..100 con máscara '999').
+Claves i18n cfgX ya existían en idiomas_configuracion.dart. No se agregaron
+claves nuevas.
+Pendiente verificación: POST/GET/DELETE PowerShell contra producción.
+Después: build web, deploy, Ctrl+Shift+R, probar el ciclo completo en Chrome
+(agregar con sucursal asistida, hora 22:30, cantidad 30; recargar; modificar;
+borrar; FR).
+
+76. CONFIGURACIÓN — AJUSTES UI (2026-12-07)
+------------------------------------------------------------------------
+Punto 1 (Carpeta para Marangatú a la pestaña Empresa): en configuracion.dart,
+cambiar sGrupo: 'cfgGrupoBackups' → 'cfgGrupoEmpresa' en el campo
+carpetaMarangatu. Después: Empresa = Sucursal + Carpeta, Backups = Hora +
+Cantidad.
+Puntos 3 y 4 (etiquetas alineadas a la derecha): en campo_formulario.dart,
+_construirEtiqueta envuelve Text.rich en Align(alignment: Alignment.topRight).
+Text.rich con textAlign: right no expande al ancho del padre; el Align fuerza
+la alineación. Fix genérico: aplica a Empresa, Sucursales, Configuración y
+formularios futuros.
+Punto 2 (botón "Buscar..." para elegir carpeta): LIMITACIÓN de Flutter Web.
+El navegador no permite elegir carpeta del SO ni obtener ruta absoluta (por
+seguridad, no es bug de Flutter). Opciones:
+  A) Sin botón, teclear ruta. Funciona en Web y Windows. Costo ~10 min.
+  B) Botón solo en Windows Desktop (con file_picker + kIsWeb + Platform).
+     Costo 1-2 h. Solo si el usuario usa la app Windows, no la Web.
+  C) Botón con navegación de carpetas del VPS (endpoint nuevo). Costo 3-4 h.
+     Solo tiene sentido si Marangatú corre en el VPS.
+Pregunta clave pendiente: ¿dónde corre Marangatú (VPS / PC del usuario / otro
+servidor)? Sin esa respuesta no se puede elegir la opción.
+Mi recomendación: si Marangatú corre en el VPS, ir con C (la ruta debe ser
+accesible por el backend que hace los backups). Si corre en la PC del usuario,
+ir con A por ahora (Web) y B cuando migre a Windows Desktop.
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================

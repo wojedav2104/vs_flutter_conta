@@ -3,37 +3,75 @@ import 'package:flutter/material.dart';
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
 import '../../generales/preferencias/preferencias.dart';
+import '../../generales/servicios/auth_service.dart';
+import '../../generales/servicios/conta_service.dart';
 import '../../generales/widgets/formulario_abm.dart';
 
 
-/// Pantalla de la tabla Configuración (ABM de un solo registro con pestañas).
+/// Pantalla de la tabla Configuración (registro único, CON_IDENTI forzado a 1 por BIU_CONFIGURACION_CON_IDENTI).
 ///
-/// Reglas propias de esta tabla:
-///   · Debe tener un solo registro: Agregar se deshabilita si ya hay uno.
-///   · El botón Encontrar debe estar siempre deshabilitado.
+/// Reglas propias:
+///   · Un solo registro: Agregar se deshabilita si ya hay uno.
+///   · Encontrar siempre deshabilitado.
+///   · La sucursal se elige por búsqueda asistida (listarSucursales).
 class ClaseConfiguracion extends StatefulWidget {
 
-  const ClaseConfiguracion({
-    super.key,
-    required this.oPreferencias,
-  });
+  const ClaseConfiguracion({super.key, required this.oPreferencias});
 
   final ClasePreferencias oPreferencias;
 
   @override
   State<ClaseConfiguracion> createState() => ClaseEstadoConfiguracion();
+
 }
 
 class ClaseEstadoConfiguracion extends State<ClaseConfiguracion> {
 
   late final List<ClaseCampoAbm>        listCampos;
-  late final List<Map<String, dynamic>> listRegistros;
+  late       List<Map<String, dynamic>> listRegistros;
+
+  final AuthService _oAuthService = AuthService();
+  late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
 
   @override
   void initState() {
     super.initState();
     listCampos    = crearCampos();
-    listRegistros = crearRegistrosPrueba();
+    listRegistros = <Map<String, dynamic>>[];
+    _cargarConfiguracion();
+  }
+
+  Future<void> _cargarConfiguracion() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarConfiguracion();
+    if (!mounted) return;
+    setState(() => listRegistros = List<Map<String, dynamic>>.from(lst));
+  }
+
+  Future<List<Map<String, String>>?> _buscarSucursales() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarSucursales();
+    if (lst.isEmpty) return null;
+    return lst.map((Map<String, dynamic> o) => <String, String>{
+      'id'       : (o['identificador'] ?? '').toString(),
+      'etiqueta' : (o['etiqueta']      ?? '').toString(),
+    }).toList();
+  }
+
+  Future<String?> _grabarConfiguracion(Map<String, dynamic> mapValores) async {
+    final Map<String, dynamic> oDatos = <String, dynamic>{
+      'sucursal'         : int.tryParse(mapValores['sucursal']         ?? '') ?? 0,
+      'carpetaMarangatu' : mapValores['carpetaMarangatu'] ?? '',
+      'horaBackup'       : mapValores['horaBackup']       ?? '',
+      'cantidadBackups'  : int.tryParse(mapValores['cantidadBackups']  ?? '') ?? 0,
+    };
+    final String? sError = await _oContaService.grabarConfiguracion(oDatos);
+    if (sError == null) await _cargarConfiguracion();
+    return sError;
+  }
+
+  Future<String?> _borrarConfiguracion(Map<String, dynamic> _) async {
+    final String? sError = await _oContaService.borrarConfiguracion();
+    if (sError == null) await _cargarConfiguracion();
+    return sError;
   }
 
   @override
@@ -41,44 +79,47 @@ class ClaseEstadoConfiguracion extends State<ClaseConfiguracion> {
     return ClaseFormularioAbm(
       bPermitirEncontrar   : false,
       bTablaUnSoloRegistro : true,
+      funcBorrar           : _borrarConfiguracion,
+      funcGrabar           : _grabarConfiguracion,
       listCampos           : listCampos,
       listRegistros        : listRegistros,
       oPreferencias        : widget.oPreferencias,
-      sTitulo              : ClaseIdiomas.getTexto('menuConfiguracion', widget.oPreferencias.getIdioma()),
+      sTitulo              : ClaseIdiomas.getTexto('menuConfiguracion', getIdioma()),
     );
   }
 
-  // ── Campos de los dos grupos ────────────────────────────────────────────
+  String getIdioma() => widget.oPreferencias.getIdioma();
 
   List<ClaseCampoAbm> crearCampos() {
-
-    final String sIdioma = widget.oPreferencias.getIdioma();
-
+    final String sIdioma = getIdioma();
     return <ClaseCampoAbm>[
-
-      // ── Grupo 1: Empresa ─────────────────────────────────────────────────────────────
+      // ── Grupo 1: Empresa ─────────────────────────────────────────────
       ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 44,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'sucursal',
-        sEtiqueta        : ClaseIdiomas.getTexto('cfgSucursal', sIdioma),
-        sGrupo           : 'cfgGrupoEmpresa',
-        sHint            : ClaseIdiomas.getTexto('cfgHintSucursal', sIdioma),
+        bObligatorio      : true,
+        iAnchoCaracteres  : 47,
+        iAnchoEtiqueta    : 25,
+        oTipo             : EnumTipoCampoAbm.texto,
+        sClave            : 'sucursal',
+        sClaveEtiqueta    : 'sucursalEtiqueta',
+        sEtiqueta         : ClaseIdiomas.getTexto('cfgSucursal', sIdioma),
+        sGrupo            : 'cfgGrupoEmpresa',
+        sTituloBuscar     : ClaseIdiomas.getTexto('cfgSucursal', sIdioma),
+        funcBuscarAsistida: _buscarSucursales,
       ),
       ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 100,
+        iAnchoCaracteres : 90,
+        iAnchoEtiqueta   : 25,
         oTipo            : EnumTipoCampoAbm.texto,
         sClave           : 'carpetaMarangatu',
         sEtiqueta        : ClaseIdiomas.getTexto('cfgCarpetaMarangatu', sIdioma),
         sGrupo           : 'cfgGrupoEmpresa',
         sHint            : ClaseIdiomas.getTexto('cfgHintCarpetaMarangatu', sIdioma),
       ),
-
-      // ── Grupo 2: Backups ─────────────────────────────────────────────────────────────
+      // ── Grupo 2: Backups ─────────────────────────────────────────────
       ClaseCampoAbm(
-        iAnchoCaracteres : 5,
+        bObligatorio     : true,
+        iAnchoCaracteres :  5,
+        iAnchoEtiqueta   : 40,
         oTipo            : EnumTipoCampoAbm.hora,
         sClave           : 'horaBackup',
         sEtiqueta        : ClaseIdiomas.getTexto('cfgCrearBackup', sIdioma),
@@ -86,25 +127,14 @@ class ClaseEstadoConfiguracion extends State<ClaseConfiguracion> {
       ),
       ClaseCampoAbm(
         bObligatorio     : true,
-        iAnchoCaracteres : 3,
+        iAnchoCaracteres :  3,
+        iAnchoEtiqueta   : 40,
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'cantidadBackups',
         sEtiqueta        : ClaseIdiomas.getTexto('cfgCantidadBackups', sIdioma),
         sGrupo           : 'cfgGrupoBackups',
+        sMascara         : '999',
       ),
-    ];
-  }
-
-  // ── Datos de prueba (se reemplazarán por Firebird) ──────────────────────
-
-  List<Map<String, dynamic>> crearRegistrosPrueba() {
-    return <Map<String, dynamic>>[
-      <String, dynamic>{
-        'cantidadBackups'  : '30',
-        'carpetaMarangatu' : 'C:\\Marangatu',
-        'horaBackup'       : '02:00',
-        'sucursal'         : 'Sucursal Central',
-      },
     ];
   }
 

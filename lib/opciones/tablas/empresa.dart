@@ -25,13 +25,12 @@ class ClaseEmpresa extends StatefulWidget {
 
   final ClasePreferencias oPreferencias;
 
-  /// Valor del campo 'pais' en los datos de prueba (es también el valor por
-  /// defecto del campo).
+  /// Valor del campo 'pais' en los datos de prueba (es también el valor por defecto del campo).
   static const String sPaisDefecto = 'PRY';
 
   /// País del registro único de la Empresa. Por ahora devuelve sPaisDefecto; cuando haya conexión con la Base de Datos devolverá el país grabado en la tabla Empresa.
   static String getPaisElegido() {
-    return sPaisDefecto;                                  // ← CAMBIO limpieza sPaisDefecto
+    return sPaisDefecto;
   }
 
   @override
@@ -111,7 +110,8 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
     return _lstLocalidadesCache.map((Map<String, dynamic> o) => <String, String>{'id': (o['id'] ?? '').toString(), 'etiqueta': (o['etiqueta'] ?? '').toString()}).toList();
   }
 
-  /// Auto-actualiza el campo derivado 'departamento' a partir de 'localidad'. Se llama desde ClaseFormularioAbm después de cada cambio de campo. Si 'localidad' está vacía, limpia 'departamento'. Si no está en el cache, devuelve null y no toca el valor actual.
+  /// Auto-actualiza el campo derivado 'departamento' a partir de 'localidad'. Se llama desde ClaseFormularioAbm después de cada cambio de campo. Si 'localidad' está vacía, 
+  /// limpia 'departamento'. Si no está en el cache, devuelve null y no toca el valor actual.
   Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
     final String sLocalidad = mapValores['localidad'] ?? '';
     if (sLocalidad.isEmpty) return <String, String>{'departamento': ''};
@@ -145,10 +145,8 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
 
   // ── Auto-completado al salir del campo ──────────────────────────────────
 
-  /// Completa el guion y el dígito verificador del RUC cuando el usuario
-  /// escribe solo la base ('80012345' → '80012345-0'), al salir del campo.
-  /// Es una ayuda para el usuario: la validación al grabar sigue exigiendo
-  /// el formato completo.
+  /// Completa el guion y el dígito verificador del RUC cuando el usuario escribe solo la base ('80012345' → '80012345-0'), al salir del campo. Es una ayuda para el usuario: 
+  /// la validación al grabar sigue exigiendo el formato completo.
   String? completarRuc(String sClave, String sValor, Map<String, String> mapValores) {
     if (sClave != 'ruc') return null;
     return ClaseCapValidar.funcCompletarRuc(sValor);
@@ -171,6 +169,7 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
     final List<String> listIreOpciones = <String>[
       ClaseIdiomas.getTexto('empIreGeneral', sIdioma), ClaseIdiomas.getTexto('empIreSimple', sIdioma), ClaseIdiomas.getTexto('empIreResimple', sIdioma), ClaseIdiomas.getTexto('empNoPagaIre', sIdioma),
     ];
+
     const List<String> listIreValores = <String>['GEN', 'SIM', 'RES', 'NPG'];
 
     // Los países y localidades se cargan desde la BD por búsqueda asistida (ENTER).
