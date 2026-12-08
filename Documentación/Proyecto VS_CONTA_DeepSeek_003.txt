@@ -1260,6 +1260,100 @@ Diseño aprobado, a implementar cuando terminemos todos los formularios:
 - Costo aceptado hasta entonces: sync manual de schema entre master y las 4 BD de cluny cuando cambia la estructura.
 - Orden acordado: todos los formularios primero, migraciones después.
 
+64. SUCURSALES — BACKEND + SERVICIO + FORM (2026-12-07)
+------------------------------------------------------------------------
+V_CONTA_ABM_SUCURSALES ya expone SUC_CNDEPA (no hace falta tocar DB).
+Backend conta_routes.dart: 3 endpoints nuevos (GET/POST/DELETE multi-registro).
+DELETE con path params: /api/conta/sucursales/<servid>/<identi>. POST mapea
+codigo/nombre/direccion/telefono/localidad + identificador (0 para INSERT, >0
+para UPDATE). SP_CONTA_GRABAR_SUCURSAL hace UPDATE OR INSERT por PK.
+formulario_abm.dart: grabar() inyecta _pk_servidor y _pk_identificador en el
+map enviado a funcGrabar (del registro actual o 1/0 si es nuevo). Formularios
+de 1 registro (EMPRESA) ignoran esas claves. Cambio retrocompatible.
+ContaService Flutter: listarSucursales, grabarSucursal, borrarSucursal(serv,id).
+sucursales.dart: nuevo formulario. Campos: codigo, nombre, localidad (asistida),
+departamento (derivado de localidad, solo lectura), direccion, telefono. Sin tabs.
+Multi-registro. PK compuesta viaja pero no se edita.
+Pendiente en el próximo turno:
+- generador_rutas.dart: agregar ruta de Sucursales.
+- pantalla_principal.dart: agregar opción Sucursales en el drawer ANTES de
+  Configuración (el usuario lo pidió explícitamente).
+- Verificar backend con POST/GET/DELETE. flutter analyze. build web + deploy.
+- i18n: claves menuSucursales, sucCodigo, sucNombre, sucLocalidad,
+  sucDepartamento, sucDireccion, sucTelefono (ES y FR).
+
+68. REFACTOR idiomas_* — UN ARCHIVO POR PANTALLA (2026-12-07)
+------------------------------------------------------------------------
+Eliminados: idiomas_tablas.dart (agrupaba Empresa + Configuración + Sucursales)
+e idiomas_terceros.dart (mezclaba Clientes + Proveedores + Timbrados +
+catálogos transversales de tipos de documento).
+Creados 7 archivos nuevos:
+  idiomas_empresa.dart        (emp*) incluye empCodigo movido de idiomas_general.
+  idiomas_configuracion.dart  (cfg*)
+  idiomas_sucursales.dart     (suc*) + 4 claves nuevas (sucDepartamento,
+                              sucHintCodigo, sucHintDepartamento, sucRegistroInvalido).
+  idiomas_clientes.dart       (cli*, terTerceros)
+  idiomas_proveedores.dart    (pro*, prv*)
+  idiomas_timbrados.dart      (tim*, compartidas por Timbrados Propios y Proveedores)
+  idiomas_catalogos.dart      (doc* tipos de documento de identidad + valorLocal/valorExterior)
+idiomas.dart: imports actualizados; mapTextosEs/Fr reordenados. Sin cambios en
+getTexto ni en la API pública.
+idiomas_general.dart: se quitó empCodigo (movido a idiomas_empresa).
+Regla nueva del proyecto: un archivo idiomas_X.dart por pantalla, salvo claves
+reutilizadas por 2+ pantallas (van a idiomas_catalogos.dart). A futuro: tipos
+de IVA/IRE, tipos de contribuyente, condiciones de pago → idiomas_catalogos.dart.
+Deuda anotada: mensajes de error del backend en español fijo. Opciones futuras:
+(A) backend devuelve códigos + frontend traduce; (B) backend lee Accept-Language.
+
+69. REFACTOR idiomas_* — CERRADO (2026-12-07)
+------------------------------------------------------------------------
+Los 7 archivos nuevos existen con mapEs y mapFr completos. findstr de
+ClaseIdiomasTablas y ClaseIdiomasTerceros devuelve 0 archivos: ningún .dart
+de pantalla importaba las clases viejas directamente; todo pasa por
+ClaseIdiomas.getTexto(). flutter analyze: 10 info preexistentes, 0 errores.
+Regla nueva del proyecto: 1 archivo idiomas_X.dart por pantalla, salvo claves
+compartidas por 2+ pantallas (van a idiomas_catalogos.dart). A futuro:
+tipos de IVA/IRE, tipos de contribuyente, condiciones de pago → idiomas_catalogos.
+Próximo paso: CONFIGURACIÓN. Esquema ya disponible en conta_master.sql:
+  CONFIGURACION (CON_SERVID, CON_IDENTI, CON_IDESUC, CON_CARMAR, CON_HORBAC,
+  CON_CANBAC). BIU_CONFIGURACION_CON_IDENTI fuerza CON_IDENTI=1 (registro único).
+  V_CONTA_ABM_CONFIGURACION expone CON_CODSUC, CON_NOMSUC, CON_CNSUCU (join con
+  V_CONTA_ABM_SUCURSALES). SP_CONTA_GRABAR_CONFIGURACION hace UPDATE OR INSERT.
+Formulario: sucursal (búsqueda asistida con listarSucursales), carpetaMarangatu
+(texto 100), horaBackup (hora), cantidadBackups (número 1-100). Claves i18n
+cfgX ya existen en idiomas_configuracion.dart. Mismo patrón que EMPRESA (1 registro).
+Deuda anotada: mensajes de error del backend en español fijo. Opciones futuras:
+(A) backend devuelve códigos + frontend traduce; (B) backend lee Accept-Language.
+
+71. SUCURSALES — VERIFICAR BUILD VS CÓDIGO (2026-12-07)
+------------------------------------------------------------------------
+El findstr confirma que en sucursales.dart los hints usan sucHintX y no quedan
+emp* en el archivo. Pero el findstr no verifica sEtiqueta. El bug reportado
+("Nombre de la Empresa") apunta a un sEtiqueta con empNombre. Verificar con
+findstr /I "sEtiqueta" lib\opciones\tablas\sucursales.dart. Si todos los
+sEtiqueta usan suc*, el código está bien y solo falta flutter build web +
+deploy + Ctrl+Shift+R. Si algún sEtiqueta usa emp*, dar el fix puntual. Verificar
+también idiomas_sucursales.dart con findstr /C:"'sucNombre'" etc. para confirmar
+que las claves tienen el contenido correcto. Regla nueva: los findstr de
+verificación deben cubrir sClave, sEtiqueta y sHint; y las claves en el archivo
+de idiomas.
+
+72. SUCURSALES — CÓDIGO OK, ERA BUILD VIEJO (2026-12-07)
+------------------------------------------------------------------------
+El código fuente ya estaba correcto (3 findstr lo confirman): sEtiqueta
+con sucX (6/6), sHint con sucHintX (5/5), idiomas_sucursales con las 8
+claves (4 ES + 4 FR). El bug reportado ("Nombre de la Empresa", hints en
+español) era del build web desplegado, anterior al refactor i18n.
+Los caracteres raros en la salida del findstr de PowerShell 5.1
+('C├│digo', 'compl├¿te') son solo cómo Windows muestra UTF-8 como Latin-1:
+el archivo está bien, Chrome lo decodifica bien.
+Acción: flutter build web --release + deploy + Ctrl+Shift+R (hard refresh,
+crítico para saltar caché del main.dart.js). Sin hard refresh, Chrome sirve
+el JS viejo y no se ven los cambios.
+Regla nueva: después de cada refactor i18n o cambio en un .dart de UI,
+build+deploy+Ctrl+Shift+R en Chrome. Si el usuario reporta "sigue igual",
+primero descartar caché antes de buscar bugs en el código.
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================

@@ -3,19 +3,20 @@ import 'package:flutter/material.dart';
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
 import '../../generales/preferencias/preferencias.dart';
+import '../../generales/servicios/auth_service.dart';
+import '../../generales/servicios/conta_service.dart';
 import '../../generales/widgets/formulario_abm.dart';
 
 
-/// Pantalla de la tabla Sucursales (ABM de múltiples registros).
+/// Pantalla de la tabla Sucursales (multi-registro).
 ///
-/// Una Empresa puede tener varias sucursales, por lo tanto se muestra la
-/// grilla lateral izquierda y el botón Encontrar está habilitado.
+/// Reglas propias:
+///   · El campo 'departamento' es derivado de 'localidad' y es de solo lectura.
+///   · La PK compuesta (servidor, identificador) viaja en el registro; formulario_abm la inyecta
+///     como '_pk_servidor' y '_pk_identificador' al llamar a funcGrabar.
 class ClaseSucursales extends StatefulWidget {
 
-  const ClaseSucursales({
-    super.key,
-    required this.oPreferencias,
-  });
+  const ClaseSucursales({super.key, required this.oPreferencias});
 
   final ClasePreferencias oPreferencias;
 
@@ -26,46 +27,131 @@ class ClaseSucursales extends StatefulWidget {
 class ClaseEstadoSucursales extends State<ClaseSucursales> {
 
   late final List<ClaseCampoAbm>        listCampos;
-  late final List<Map<String, dynamic>> listRegistros;
+  late       List<Map<String, dynamic>> listRegistros;
+
+  final AuthService _oAuthService = AuthService();
+  late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
+
+  List<Map<String, dynamic>> _lstLocalidadesCache = <Map<String, dynamic>>[];
 
   @override
   void initState() {
     super.initState();
     listCampos    = crearCampos();
-    listRegistros = crearRegistrosPrueba();
+    listRegistros = <Map<String, dynamic>>[];
+    _cargarSucursales();
+    _cargarLocalidades();
+  }
+
+  Future<void> _cargarSucursales() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarSucursales();
+    if (!mounted) return;
+    setState(() => listRegistros = List<Map<String, dynamic>>.from(lst));
+  }
+
+  Future<void> _cargarLocalidades() async {
+    _lstLocalidadesCache = await _oContaService.listarLocalidades();
+  }
+
+  Future<String?> _grabarSucursal(Map<String, dynamic> mapValores) async {
+    final Map<String, dynamic> oDatos = <String, dynamic>{
+      'identificador' : (mapValores['_pk_identificador'] as int?) ?? 0,
+      'codigo'        : mapValores['codigo']    ?? '',
+      'nombre'        : mapValores['nombre']    ?? '',
+      'direccion'     : mapValores['direccion'] ?? '',
+      'telefono'      : mapValores['telefono']  ?? '',
+      'localidad'     : int.tryParse(mapValores['localidad'] ?? '') ?? 0,
+    };
+    final String? sError = await _oContaService.grabarSucursal(oDatos);
+    if (sError == null) await _cargarSucursales();
+    return sError;
+  }
+
+  Future<String?> _borrarSucursal(Map<String, dynamic> oRegistro) async {
+    final int iServidor      = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
+    final int iIdentificador = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
+    if (iServidor <= 0 || iIdentificador <= 0) return 'Registro inválido para borrar';
+    final String? sError = await _oContaService.borrarSucursal(iServidor, iIdentificador);
+    if (sError == null) await _cargarSucursales();
+    return sError;
+  }
+
+  Future<List<Map<String, String>>?> _buscarLocalidades() async {
+    _lstLocalidadesCache = await _oContaService.listarLocalidades();
+    if (_lstLocalidadesCache.isEmpty) return null;
+    return _lstLocalidadesCache.map((Map<String, dynamic> o) => <String, String>{
+      'id'       : (o['id']       ?? '').toString(),
+      'etiqueta' : (o['etiqueta'] ?? '').toString(),
+    }).toList();
+  }
+
+  /// Auto-actualiza 'departamento' a partir de 'localidad'. Devuelve null si no hay nada que cambiar.
+  Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
+    final String sLocalidad = mapValores['localidad'] ?? '';
+    if (sLocalidad.isEmpty) return <String, String>{'departamento': ''};
+    final Map<String, dynamic> oLoc = _lstLocalidadesCache.firstWhere(
+      (Map<String, dynamic> o) => (o['id'] ?? '').toString() == sLocalidad,
+      orElse: () => <String, dynamic>{},
+    );
+    final String sDepa = (oLoc['departamento'] ?? '').toString();
+    if (sDepa.isEmpty) return null;
+    return <String, String>{'departamento': sDepa};
   }
 
   @override
   Widget build(BuildContext oContexto) {
     return ClaseFormularioAbm(
-      listCampos    : listCampos,
-      listRegistros : listRegistros,
-      oPreferencias : widget.oPreferencias,
-      sTitulo       : ClaseIdiomas.getTexto('menuSucursales', widget.oPreferencias.getIdioma()),
+      funcActualizarCampos : _actualizarCampos,
+      funcBorrar           : _borrarSucursal,
+      funcGrabar           : _grabarSucursal,
+      listCampos           : listCampos,
+      listRegistros        : listRegistros,
+      oPreferencias        : widget.oPreferencias,
+      sTitulo              : ClaseIdiomas.getTexto('menuSucursales', getIdioma()),
     );
   }
 
-  // ── Campos ──────────────────────────────────────────────────────────────
+  String getIdioma() => widget.oPreferencias.getIdioma();
 
-  List<ClaseCampoAbm> crearCampos() {
-
-    final String sIdioma = widget.oPreferencias.getIdioma();
-
+    List<ClaseCampoAbm> crearCampos() {
+    final String sIdioma = getIdioma();
     return <ClaseCampoAbm>[
       ClaseCampoAbm(
+        bMayusculas      : true,
         bObligatorio     : true,
         iAnchoCaracteres : 4,
         oTipo            : EnumTipoCampoAbm.texto,
         sClave           : 'codigo',
         sEtiqueta        : ClaseIdiomas.getTexto('sucCodigo', sIdioma),
+        sHint            : ClaseIdiomas.getTexto('sucHintCodigo', sIdioma),
       ),
       ClaseCampoAbm(
+        bMayusculas      : true,
         bObligatorio     : true,
         iAnchoCaracteres : 40,
         oTipo            : EnumTipoCampoAbm.texto,
         sClave           : 'nombre',
         sEtiqueta        : ClaseIdiomas.getTexto('sucNombre', sIdioma),
         sHint            : ClaseIdiomas.getTexto('sucHintNombre', sIdioma),
+      ),
+      ClaseCampoAbm(
+        bEnGrilla            : true,
+        bSiempreDeshabilitado: true,
+        iAnchoCaracteres     : 22,
+        oTipo                : EnumTipoCampoAbm.texto,
+        sClave               : 'departamento',
+        sEtiqueta            : ClaseIdiomas.getTexto('sucDepartamento', sIdioma),
+        sHint                : ClaseIdiomas.getTexto('sucHintDepartamento', sIdioma),
+      ),
+      ClaseCampoAbm(
+        bObligatorio      : true,
+        iAnchoCaracteres  : 40,
+        oTipo             : EnumTipoCampoAbm.texto,
+        sClave            : 'localidad',
+        sClaveEtiqueta    : 'localidadEtiqueta',
+        sEtiqueta         : ClaseIdiomas.getTexto('sucLocalidad', sIdioma),
+        sTituloBuscar     : ClaseIdiomas.getTexto('sucLocalidad', sIdioma),
+        funcBuscarAsistida: _buscarLocalidades,
       ),
       ClaseCampoAbm(
         iAnchoCaracteres : 60,
@@ -81,44 +167,8 @@ class ClaseEstadoSucursales extends State<ClaseSucursales> {
         sEtiqueta        : ClaseIdiomas.getTexto('sucTelefono', sIdioma),
         sHint            : ClaseIdiomas.getTexto('sucHintTelefono', sIdioma),
       ),
-      ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 40,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'localidad',
-        sEtiqueta        : ClaseIdiomas.getTexto('sucLocalidad', sIdioma),
-        sHint            : ClaseIdiomas.getTexto('sucHintLocalidad', sIdioma),
-      ),
     ];
   }
-
-  // ── Datos de prueba (se reemplazarán por Firebird) ──────────────────────
-
-  List<Map<String, dynamic>> crearRegistrosPrueba() {
-    return <Map<String, dynamic>>[
-      <String, dynamic>{
-        'codigo'    : '0001',
-        'nombre'    : 'Sucursal Central',
-        'direccion' : 'Av. España 1234',
-        'telefono'  : '021 500 400',
-        'localidad' : 'Asunción',
-      },
-      <String, dynamic>{
-        'codigo'    : '0002',
-        'nombre'    : 'Sucursal Luque',
-        'direccion' : 'Mariscal López 567',
-        'telefono'  : '021 600 500',
-        'localidad' : 'Luque',
-      },
-      <String, dynamic>{
-        'codigo'    : '0003',
-        'nombre'    : 'Sucursal Encarnación',
-        'direccion' : 'Ruta 1 Km 8',
-        'telefono'  : '071 200 300',
-        'localidad' : 'Encarnación',
-      },
-    ];
-  }
-
+  
 }
 

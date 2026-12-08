@@ -59,8 +59,8 @@ class ClaseMenuLateral extends StatelessWidget {
 
   static final List<ClaseOpcionMenu> _listTablas = <ClaseOpcionMenu>[
     ClaseOpcionMenu(oIcono: Icons.business,                     sClave: 'menuEmpresa',              sRuta: ClaseRutas.rutaEmpresa),
-    ClaseOpcionMenu(oIcono: Icons.settings_outlined,            sClave: 'menuConfiguracion',        sRuta: ClaseRutas.rutaConfiguracion),
     ClaseOpcionMenu(oIcono: Icons.store_outlined,               sClave: 'menuSucursales',           sRuta: ClaseRutas.rutaSucursales),
+    ClaseOpcionMenu(oIcono: Icons.settings_outlined,            sClave: 'menuConfiguracion',        sRuta: ClaseRutas.rutaConfiguracion),
     ClaseOpcionMenu(oIcono: Icons.assignment_ind_outlined,      sClave: 'menuCuentasAsignadas',     sRuta: ClaseRutas.rutaCuentasAsignadas),
     ClaseOpcionMenu(oIcono: Icons.person_outline,               sClave: 'menuClientes',             sRuta: ClaseRutas.rutaClientes),
     ClaseOpcionMenu(oIcono: Icons.local_shipping_outlined,      sClave: 'menuProveedores',          sRuta: ClaseRutas.rutaProveedores),

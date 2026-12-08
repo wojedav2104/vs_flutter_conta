@@ -64,6 +64,35 @@ class ContaService {
     }
   }
 
+  // ── Sucursales (multi-registro, PK compuesta) ────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarSucursales() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/sucursales', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException {
+      return <Map<String, dynamic>>[];
+    }
+  }
+
+  Future<String?> grabarSucursal(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/sucursales', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) {
+      return _mensajeError(oError);
+    }
+  }
+
+  Future<String?> borrarSucursal(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/sucursales/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) {
+      return _mensajeError(oError);
+    }
+  }
+
   // ── Helpers ──────────────────────────────────────────────────
 
   Future<Options> _opcionesConAuth() async {

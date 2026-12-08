@@ -231,9 +231,20 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       return;
     }
 
-    // 3) Grabación contra el backend (si funcGrabar está definido). Si falla, error y NO tocar el estado local.
+    // 3) Grabación contra el backend (si funcGrabar está definido). Si falla, error y NO tocar el estado local. 
+    //Inyecta la PK compuesta (_pk_servidor, _pk_identificador) del registro actual si existe en listRegistros. Formularios multi-registro (SUCURSALES) la necesitan; 
+    //el resto la ignora.
     if (widget.funcGrabar != null) {
-      final String? sErrorBackend = await widget.funcGrabar!(Map<String, dynamic>.from(mapValores));
+      final Map<String, dynamic> mapGrabar = Map<String, dynamic>.from(mapValores);
+      if (iRegistro >= 0) {
+        final Map<String, dynamic> oActual = widget.listRegistros[iRegistro];
+        if (oActual.containsKey('servidor'))      mapGrabar['_pk_servidor']      = oActual['servidor'];
+        if (oActual.containsKey('identificador')) mapGrabar['_pk_identificador'] = oActual['identificador'];
+      } else {
+        mapGrabar['_pk_servidor']      = 1;
+        mapGrabar['_pk_identificador'] = 0;
+      }
+      final String? sErrorBackend = await widget.funcGrabar!(mapGrabar);
       if (sErrorBackend != null) { await _mostrarError(sErrorBackend); return; }
       if (!mounted) return;
       setState(() { iRegistroAnterior = -1; bModoEdicion = false; iRegistro = -1; mapValores = <String, String>{}; });

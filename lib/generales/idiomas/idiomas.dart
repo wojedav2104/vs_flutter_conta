@@ -1,11 +1,16 @@
 import 'idiomas_asientos.dart';
+import 'idiomas_catalogos.dart';
+import 'idiomas_clientes.dart';
 import 'idiomas_compras.dart';
+import 'idiomas_configuracion.dart';
 import 'idiomas_cuentas.dart';
+import 'idiomas_empresa.dart';
 import 'idiomas_general.dart';
 import 'idiomas_interfaz.dart';
+import 'idiomas_proveedores.dart';
 import 'idiomas_retenciones.dart';
-import 'idiomas_tablas.dart';
-import 'idiomas_terceros.dart';
+import 'idiomas_sucursales.dart';
+import 'idiomas_timbrados.dart';
 import 'idiomas_validaciones.dart';
 import 'idiomas_ventas.dart';
 
@@ -19,26 +24,36 @@ abstract final class ClaseIdiomas {
     ...ClaseIdiomasGeneral.mapEs,
     ...ClaseIdiomasInterfaz.mapEs,
     ...ClaseIdiomasValidaciones.mapEs,
+    ...ClaseIdiomasCatalogos.mapEs,
     ...ClaseIdiomasAsientos.mapEs,
-    ...ClaseIdiomasTablas.mapEs,
-    ...ClaseIdiomasTerceros.mapEs,
+    ...ClaseIdiomasEmpresa.mapEs,
+    ...ClaseIdiomasConfiguracion.mapEs,
+    ...ClaseIdiomasSucursales.mapEs,
+    ...ClaseIdiomasClientes.mapEs,
+    ...ClaseIdiomasProveedores.mapEs,
+    ...ClaseIdiomasTimbrados.mapEs,
     ...ClaseIdiomasCuentas.mapEs,
     ...ClaseIdiomasCompras.mapEs,
     ...ClaseIdiomasRetenciones.mapEs,
-    ...ClaseIdiomasVentas.mapEs,    
+    ...ClaseIdiomasVentas.mapEs,
   };
 
   static final Map<String, String> mapTextosFr = <String, String>{
     ...ClaseIdiomasGeneral.mapFr,
     ...ClaseIdiomasInterfaz.mapFr,
     ...ClaseIdiomasValidaciones.mapFr,
+    ...ClaseIdiomasCatalogos.mapFr,
     ...ClaseIdiomasAsientos.mapFr,
-    ...ClaseIdiomasTablas.mapFr,
-    ...ClaseIdiomasTerceros.mapFr,
+    ...ClaseIdiomasEmpresa.mapFr,
+    ...ClaseIdiomasConfiguracion.mapFr,
+    ...ClaseIdiomasSucursales.mapFr,
+    ...ClaseIdiomasClientes.mapFr,
+    ...ClaseIdiomasProveedores.mapFr,
+    ...ClaseIdiomasTimbrados.mapFr,
     ...ClaseIdiomasCuentas.mapFr,
     ...ClaseIdiomasCompras.mapFr,
     ...ClaseIdiomasRetenciones.mapFr,
-    ...ClaseIdiomasVentas.mapFr,    
+    ...ClaseIdiomasVentas.mapFr,
   };
 
   /// Devuelve el texto traducido de una clave. Si la clave no existe, devuelve la propia clave (facilita detectar textos faltantes durante el desarrollo).

@@ -759,8 +759,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
           ),
         ),
         const SizedBox(width: ClaseGenEspacios.dEspacio04),
-        // ExcludeFocus: el picker queda fuera del orden de Tab/Enter (el foco
-        // pasa al siguiente campo); el clic y el táctil siguen funcionando.
+        // ExcludeFocus: el picker queda fuera del orden de Tab/Enter (el foco pasa al siguiente campo); el clic y el táctil siguen funcionando.
         ExcludeFocus(
           excluding : true,
           child     : IconButton(
