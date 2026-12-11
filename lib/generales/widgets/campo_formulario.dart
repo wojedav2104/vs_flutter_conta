@@ -220,16 +220,15 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   // ── Decoración común de los controles ───────────────────────────────────
 
-  /// Borde, padding interior generoso (objetivos táctiles cómodos para
-  /// usuarios noveles) e hint. Un solo punto de cambio para todos los
-  /// controles del campo.
+  /// Borde, padding interior generoso (objetivos táctiles cómodos para usuarios noveles) e hint. Un solo punto de cambio para todos los controles del campo.
   InputDecoration _getDecoracion(
     BuildContext oContexto, {
     String? sHint,
     Widget? oIconoDerecha,
+    bool bReservarSufijo = false,
   }) {
-    // Regla UI/UX: el relleno del control cambia según esté habilitado o
-    // deshabilitado (distinto en ambos casos al fondo del formulario).
+
+    // Regla UI/UX: el relleno del control cambia según esté habilitado o deshabilitado (distinto en ambos casos al fondo del formulario).
     return InputDecoration(
       isDense        : true,
       hintText       : sHint,
@@ -238,16 +237,10 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       // a 1920 se vería más grande que el texto y se cortaría por abajo.
       hintStyle      : ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
           color: ClaseGenTemas.colorTextoHintCampo(oContexto)),
-      suffixIcon           : oIconoDerecha,
-      // El hueco del suffixIcon viene de 48 px por defecto y dejaba mucho espacio en blanco a la derecha de la "X": se angosta al ancho del hueco y el campo termina 4 px después 
-      // de la X. El alto mínimo se mantiene en 48 (el de por defecto) para no cambiar el alto de los campos.
-      // Regla UI/UX (X del campo): el hueco de la "X" es de 24 px EXACTOS
-      // (icono 18 + 3 px por lado) por 48 de alto. Caja ajustada (tight):
-      // si se dejara libre, el IconButton impone su mínimo de 48 px de ancho,
-      // la "X" se come 24 px del texto y el último dígito queda invisible.
-      suffixIconConstraints : const BoxConstraints.tightFor(
-        width  : ClaseGenLayout.dAnchoSuffixBorrar,
-        height : 48,
+      suffixIcon           : oIconoDerecha ?? (bReservarSufijo ? const SizedBox(width: ClaseGenLayout.dAnchoSuffixBorrar) : null),
+      suffixIconConstraints : const BoxConstraints(
+        minWidth : ClaseGenLayout.dAnchoSuffixBorrar,
+        maxWidth : ClaseGenLayout.dAnchoSuffixBorrar,
       ),
       filled               : true,
       // Regla UI/UX: el resultado de una suma (campo Total) lleva un relleno
@@ -291,7 +284,8 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   /// Etiqueta a la derecha, con asterisco rojo si el campo es obligatorio (item 4).
   Widget _construirEtiqueta(BuildContext oContexto) {
-    // Regla UI/UX: el texto de la etiqueta se alinea al borde DERECHO de su columna, sin importar cuánto ocupe. El Align garantiza la alineación aunque el texto sea más corto que el ancho reservado (getAnchoEtiqueta): Text.rich con textAlign: right no expande al ancho del padre por sí solo.
+    // Regla UI/UX: el texto de la etiqueta se alinea al borde DERECHO de su columna, sin importar cuánto ocupe. El Align garantiza la alineación aunque el texto sea más corto
+    // que el ancho reservado (getAnchoEtiqueta): Text.rich con textAlign: right no expande al ancho del padre por sí solo.
     return Align(
       alignment : Alignment.topRight,
       child     : Text.rich(
@@ -302,8 +296,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
             if (widget.oCampo.bObligatorio)
               TextSpan(
                 text  : ' *',
-                style : ClaseGenEstilosTexto.etiquetaCampo(oContexto)
-                            .copyWith(color: Theme.of(oContexto).colorScheme.error),
+                style : ClaseGenEstilosTexto.etiquetaCampo(oContexto).copyWith(color: Theme.of(oContexto).colorScheme.error),
               ),
           ],
         ),
@@ -318,25 +311,27 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
   bool _getMostrarBorrarCampo() =>
       widget.bHabilitado && widget.sValor.isNotEmpty;
 
-  Widget _construirBotonBorrarCampo({bool bCompacto = false}) {    
-    // ExcludeFocus: la "X" queda fuera del orden de Tab/Enter (el foco pasa
-    // directamente al siguiente campo); el clic y el táctil siguen igual.
+  Widget _construirBotonBorrarCampo({bool bCompacto = false}) {
+    // X como GestureDetector + Icon chico (16px): el IconButton arrastra un mínimo de 48x48 que forzaba la altura del campo. Tap area 24x24 deja tocar cómodo en desktop sin 
+    // empujar la altura.
     return ExcludeFocus(
       excluding : true,
-      child     : IconButton(
-        tooltip   : ClaseIdiomas.getTexto('borrarCampo', widget.sIdioma),
-        icon      : const Icon(Icons.close, size: 18),
-        // Sin área táctil forzada de 48 px: la fila queda del alto del campo
-        // y la separación con el campo de arriba se ve igual en todos.
-        style     : IconButton.styleFrom(
-          minimumSize   : Size.zero,
-          padding       : bCompacto ? EdgeInsets.zero : null,
-          tapTargetSize : MaterialTapTargetSize.shrinkWrap,
+      child     : Tooltip(
+        message: ClaseIdiomas.getTexto('borrarCampo', widget.sIdioma),
+        child: GestureDetector(
+          onTap: () {
+            oControl.text = '';
+            widget.funcAlCambiar('');
+          },
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: bCompacto ? 4 : 6,
+              vertical: bCompacto ? 2 : 4,
+            ),
+            child: const Icon(Icons.close, size: 16),
+          ),
         ),
-        onPressed : () {
-          oControl.text = '';
-          widget.funcAlCambiar('');
-        },
       ),
     );
   }
@@ -463,21 +458,25 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     return false;
   }
 
-  /// Enter completa el campo (fecha u hora) y pasa el foco al siguiente
-  /// campo de entrada. Los iconos (picker y "X") están excluidos del orden
-  /// de foco, así que el foco nunca cae en ellos (regla UI/UX).
-  /// Si la fecha u hora no es válida, la ventana de error devuelve el foco
-  /// a este campo y no se avanza al siguiente.
+  /// Enter completa el campo (fecha u hora) y pasa el foco al siguiente campo de entrada. Los iconos (picker y "X") están excluidos del orden de foco, así que el foco nunca 
+  /// cae en ellos (regla UI/UX). Si la fecha u hora no es válida, la ventana de error devuelve el foco a este campo y no se avanza al siguiente.
+
   Future<void> _alEnterCampo() async {
     if (widget.oCampo.oTipo == EnumTipoCampoAbm.fecha) _completarFecha();
     if (widget.oCampo.oTipo == EnumTipoCampoAbm.hora)  _completarHora();
-    if (await _validarFechaHora() && mounted) oFoco.nextFocus();
+    if (!await _validarFechaHora() || !mounted) return;
+    // El TextField hace blur automático al presionar ENTER: el foco queda en el
+    // primer focusable del scope (el botón back del AppBar). Hay que re-enfocar
+    // este campo y esperar un frame antes de avanzar al siguiente.
+    oFoco.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) oFoco.nextFocus();
+    });
   }
 
   // ── Fecha y hora inteligentes ────────────────────────────────────────────
-  /// Completa la fecha según los dígitos que alcanzó a teclear el usuario.
-  /// Se ejecuta al salir del campo o con Enter (para poder seguir tecleando
-  /// sin que el campo se complete a mitad de camino):
+  /// Completa la fecha según los dígitos que alcanzó a teclear el usuario. Se ejecuta al salir del campo o con [ENTER] (para poder seguir tecleando sin que el campo se 
+  ///  complete a mitad de camino):
   ///   16     → 16/mm/aaaa con el mes y el año actuales
   ///   127    → 12/07/aaaa: día de 2, mes de 1 dígito (07), año actual
   ///   1611   → 16/11/aaaa con el año actual
@@ -638,8 +637,10 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       style           : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
       onTap           : bPuedeBuscar ? () => _abrirBusquedaAsistida(oContexto, sClaveEtiqueta) : null,
       onFieldSubmitted: bPuedeBuscar ? (_) => _abrirBusquedaAsistida(oContexto, sClaveEtiqueta) : null,
-      decoration      : _getDecoracion(oContexto, sHint: widget.oCampo.sHint ?? ClaseIdiomas.getTexto('campoPresioneEnter', widget.sIdioma),
-                          oIconoDerecha: (widget.bHabilitado && sEtiqueta.isNotEmpty) ? _construirBotonBorrarAsistido(sClaveEtiqueta) : null),
+      decoration      : _getDecoracion(oContexto,
+                          sHint          : widget.oCampo.sHint ?? ClaseIdiomas.getTexto('campoPresioneEnter', widget.sIdioma),
+                          oIconoDerecha  : (widget.bHabilitado && sEtiqueta.isNotEmpty) ? _construirBotonBorrarAsistido(sClaveEtiqueta) : null,
+                          bReservarSufijo: widget.bHabilitado),
     );
   }
 
@@ -658,21 +659,34 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     } else {
       widget.funcAlCambiar(oElegido['id'] ?? '');
     }
+    // Foco al siguiente campo tras elegir (pedido del usuario).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) oFoco.nextFocus();
+    });
   }
 
   Widget _construirBotonBorrarAsistido(String sClaveEtiqueta) {
-    return ExcludeFocus(excluding: true, child: IconButton(
-      tooltip: ClaseIdiomas.getTexto('borrarCampo', widget.sIdioma), icon: const Icon(Icons.close, size: 18),
-      style: IconButton.styleFrom(minimumSize: Size.zero, padding: EdgeInsets.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-      onPressed: () {
-        if (widget.funcAlCambiarConClave != null) {
-          widget.funcAlCambiarConClave!(widget.oCampo.sClave, '');
-          widget.funcAlCambiarConClave!(sClaveEtiqueta, '');
-        } else {
-          widget.funcAlCambiar('');
-        }
-      },
-    ));
+    return ExcludeFocus(
+      excluding : true,
+      child     : Tooltip(
+        message: ClaseIdiomas.getTexto('borrarCampo', widget.sIdioma),
+        child: GestureDetector(
+          onTap: () {
+            if (widget.funcAlCambiarConClave != null) {
+              widget.funcAlCambiarConClave!(widget.oCampo.sClave, '');
+              widget.funcAlCambiarConClave!(sClaveEtiqueta, '');
+            } else {
+              widget.funcAlCambiar('');
+            }
+          },
+          behavior: HitTestBehavior.opaque,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Icon(Icons.close, size: 16),
+          ),
+        ),
+      ),
+    );
   }
 
   // ── Texto y número ──────────────────────────────────────────────────────
@@ -714,11 +728,13 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       onSubmitted     : (_) => _alEnterCampo(),              // Enter → siguiente campo
       decoration      : _getDecoracion(
         oContexto,
-        sHint         : widget.oCampo.sHint,
-        oIconoDerecha : _getMostrarBorrarCampo() ? _construirBotonBorrarCampo(bCompacto: true) : null,
+        sHint          : widget.oCampo.sHint,
+        oIconoDerecha  : _getMostrarBorrarCampo() ? _construirBotonBorrarCampo(bCompacto: true) : null,
+        bReservarSufijo: widget.bHabilitado,
       ),
     );
   }
+
   List<TextInputFormatter>? _getFormateadores(bool bNumero) {
     if (!bNumero) {
       return widget.oCampo.iAnchoCaracteres > 0
@@ -883,7 +899,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       key          : ValueKey<String>('${widget.oCampo.sClave}_${widget.sValor}'),
       initialValue : listValores.contains(widget.sValor) ? widget.sValor : null,
       isExpanded   : true,
-      // ← CAMBIO item 7: tipografía monoespaciada también en las listas.
+      focusNode    : oFoco,
       style        : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
       decoration   : _getDecoracion(oContexto),      
       items: <DropdownMenuItem<String>>[
@@ -896,10 +912,21 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       ],
       onChanged: widget.bHabilitado
           ? (String? sNuevo) {
-              if (sNuevo != null) widget.funcAlCambiar(sNuevo);
+              if (sNuevo == null) return;
+              widget.funcAlCambiar(sNuevo);
+              // Al elegir del dropdown, el foco vuelve a este campo. Esperar un
+              // frame (para que el dropdown termine de cerrarse) y avanzar.
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                oFoco.requestFocus();
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) oFoco.nextFocus();
+                });
+              });
             }
           : null,
     );
+
   }
 
   // ── Casillas (checkboxes múltiples) ──────────────────────────────────────

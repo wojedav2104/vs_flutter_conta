@@ -122,6 +122,38 @@ class ContaService {
     }
   }
 
+  // ── Tipos de documento de identidad (solo lectura) ─────────────────────
+
+  Future<List<Map<String, dynamic>>> listarTiposDocId() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/tipos-doc-id', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  // ── Clientes ───────────────────────────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarClientes() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/clientes', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarCliente(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/clientes', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarCliente(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/clientes/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
   // ── Helpers ──────────────────────────────────────────────────
 
   Future<Options> _opcionesConAuth() async {

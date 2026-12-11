@@ -6,7 +6,9 @@ abstract final class ClaseIdiomasCatalogos {
     // ── Tipos de documento de identidad (Cliente, Proveedor, Empresa unipersonal) ──
     'docCedulaExtranjera' : 'Cédula Extranjera',
     'docCedulaIdentidad'  : 'Cédula de Identidad',
+    'docCarnetResidencia' : 'Carnet de residencia',
     'docDiplomatico'      : 'Diplomático',
+    'docOtro'             : 'Otro',
     'docPasaporte'        : 'Pasaporte',
     'docRuc'              : 'R.U.C.',
     'docSinNombre'        : 'Sin Nombre',
@@ -19,7 +21,9 @@ abstract final class ClaseIdiomasCatalogos {
     // ── Types de pièce d'identité (Client, Fournisseur, Entreprise individuelle) ──
     'docCedulaExtranjera' : 'Carte d\'identité étrangère',
     'docCedulaIdentidad'  : 'Carte d\'identité',
+    'docCarnetResidencia' : 'Carte de séjour',
     'docDiplomatico'      : 'Diplomatique',
+    'docOtro'             : 'Autre',
     'docPasaporte'        : 'Passeport',
     'docRuc'              : 'R.U.C.',
     'docSinNombre'        : 'Sans nom',

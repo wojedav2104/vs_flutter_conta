@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
-import '../../generales/modelos/documentos.dart';
 import '../../generales/preferencias/preferencias.dart';
+import '../../generales/servicios/auth_service.dart';
+import '../../generales/servicios/conta_service.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
 import '../../generales/varios/listas.dart';
@@ -11,13 +12,15 @@ import '../../generales/widgets/formulario_abm.dart';
 
 /// Pantalla de la tabla Clientes (ABM de múltiples registros).
 ///
-/// Se muestra la grilla lateral izquierda y el botón Encontrar está habilitado.
+/// Reglas propias:
+///   · El borrado del backend intenta DELETE físico; si Firebird lo rechaza por FK
+///     (el cliente tiene movimientos), el backend hace baja lógica (CLI_ESTADO='I').
+///   · Localidad se elige por búsqueda asistida (ENTER).
+///   · Tipo de documento se elige por combobox (lista fija de 8-10 valores del backend).
+///   · Departamento es derivado de Localidad (solo lectura).
 class ClaseClientes extends StatefulWidget {
 
-  const ClaseClientes({
-    super.key,
-    required this.oPreferencias,
-  });
+  const ClaseClientes({super.key, required this.oPreferencias});
 
   final ClasePreferencias oPreferencias;
 
@@ -27,25 +30,145 @@ class ClaseClientes extends StatefulWidget {
 
 class ClaseEstadoClientes extends State<ClaseClientes> {
 
-  late final List<ClaseCampoAbm>        listCampos;
-  late final List<Map<String, dynamic>> listRegistros;
+  List<ClaseCampoAbm>        listCampos    = <ClaseCampoAbm>[];
+  List<Map<String, dynamic>> listRegistros = <Map<String, dynamic>>[];
+
+  final AuthService _oAuthService = AuthService();
+  late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
+
+  List<Map<String, dynamic>> _lstLocalidadesCache = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _lstTiposDocIdCache  = <Map<String, dynamic>>[];
+
+  bool bCargado = false;
 
   @override
   void initState() {
     super.initState();
-    listCampos    = crearCampos();
-    listRegistros = crearRegistrosPrueba();
+    _initializeAsync();
+  }
+
+  /// Carga catálogos antes de construir el formulario: el combo de tipo de
+  /// documento necesita las opciones al momento de crear los campos.
+  Future<void> _initializeAsync() async {
+    await Future.wait(<Future<void>>[_cargarTiposDocId(), _cargarLocalidades()]);
+    if (!mounted) return;
+    setState(() {
+      listCampos = crearCampos();
+      bCargado   = true;
+    });
+    await _cargarClientes();
+  }
+
+  Future<void> _cargarTiposDocId() async {
+    _lstTiposDocIdCache = await _oContaService.listarTiposDocId();
+  }
+
+  Future<void> _cargarLocalidades() async {
+    _lstLocalidadesCache = await _oContaService.listarLocalidades();
+  }
+
+  Future<void> _cargarClientes() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarClientes();
+    if (!mounted) return;
+    setState(() => listRegistros = lst.map(_clienteDesdeApi).toList());
+  }
+
+  /// Transforma el JSON del backend al shape que espera el formulario.
+  /// tipoIdentificacion guarda el ID (TDI_IDENTI); el combo muestra el
+  /// nombre de la BD (TDI_NOMBRE) emparejado por listValores/listOpciones.
+  Map<String, dynamic> _clienteDesdeApi(Map<String, dynamic> o) => <String, dynamic>{
+    ...o,
+    'identificacion'     : o['numeroDocumento'],
+    'tipoIdentificacion' : o['tipoDocumento'],
+  };
+
+  /// Devuelve el código DNIT (TDI_CODIGO: '8'=RUC, '1'=Cédula paraguaya, etc.)
+  /// a partir del ID (TDI_IDENTI). '' si el ID no está en el cache.
+  String _codigoTipoDocDesdeId(String sId) {
+    final Map<String, dynamic> o = _lstTiposDocIdCache.firstWhere(
+      (Map<String, dynamic> x) => (x['id'] ?? '').toString() == sId,
+      orElse: () => <String, dynamic>{},
+    );
+    return (o['codigo'] ?? '').toString().trim();
+  }
+
+  /// ID del RUC (TDI_CODIGO='8') en el cache actual; '' si no se encontró.
+  String _idRucPorDefecto() {
+    final Map<String, dynamic> o = _lstTiposDocIdCache.firstWhere(
+      (Map<String, dynamic> x) => (x['codigo'] ?? '').toString().trim() == '8',
+      orElse: () => <String, dynamic>{},
+    );
+    return (o['id'] ?? '').toString();
+  }
+
+  Future<List<Map<String, String>>?> _buscarLocalidades() async {
+    _lstLocalidadesCache = await _oContaService.listarLocalidades();
+    if (_lstLocalidadesCache.isEmpty) return null;
+    return _lstLocalidadesCache.map((Map<String, dynamic> o) => <String, String>{
+      'id'       : (o['id']       ?? '').toString(),
+      'etiqueta' : (o['etiqueta'] ?? '').toString(),
+    }).toList();
+  }
+
+  Future<String?> _grabarCliente(Map<String, dynamic> mapValores) async {
+    final Map<String, dynamic> oDatos = <String, dynamic>{
+      'identificador'   : (mapValores['_pk_identificador'] as int?) ?? 0,
+      'codigo'          : mapValores['codigo']             ?? '',
+      'nombre'          : mapValores['nombre']             ?? '',
+      'direccion'       : mapValores['direccion']          ?? '',
+      'telefono'        : mapValores['telefono']           ?? '',
+      'celular'         : mapValores['celular']            ?? '',
+      'localidad'       : int.tryParse(mapValores['localidad']          ?? '') ?? 0,
+      'email'           : mapValores['email']              ?? '',
+      'tipoDocumento'   : int.tryParse(mapValores['tipoIdentificacion'] ?? '') ?? 0,
+      'numeroDocumento' : mapValores['identificacion']     ?? '',
+      'tipoCliente'     : mapValores['tipoCliente']        ?? 'L',
+      'esDiplomatico'   : mapValores['esDiplomatico']      ?? 'N',
+    };
+    final String? sError = await _oContaService.grabarCliente(oDatos);
+    if (sError == null) await _cargarClientes();
+    return sError;
+  }
+
+  Future<String?> _borrarCliente(Map<String, dynamic> oRegistro) async {
+    final int iServidor = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
+    final int iIdenti   = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
+    if (iServidor <= 0 || iIdenti <= 0) return ClaseIdiomas.getTexto('cliRegistroInvalido', getIdioma());
+    final String? sError = await _oContaService.borrarCliente(iServidor, iIdenti);
+    if (sError == null) await _cargarClientes();
+    return sError;
+  }
+
+  Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
+    final String sLocalidad = mapValores['localidad'] ?? '';
+    if (sLocalidad.isEmpty) return <String, String>{'departamento': ''};
+    final Map<String, dynamic> oLoc = _lstLocalidadesCache.firstWhere(
+      (Map<String, dynamic> o) => (o['id'] ?? '').toString() == sLocalidad,
+      orElse: () => <String, dynamic>{},
+    );
+    final String sDepa = (oLoc['departamento'] ?? '').toString();
+    if (sDepa.isEmpty) return null;
+    return <String, String>{'departamento': sDepa};
   }
 
   @override
   Widget build(BuildContext oContexto) {
+    if (!bCargado) {
+      return Scaffold(
+        appBar : AppBar(title: Text(ClaseIdiomas.getTexto('menuClientes', getIdioma()))),
+        body   : const Center(child: CircularProgressIndicator()),
+      );
+    }
     return ClaseFormularioAbm(
-      funcAlPerderFoco   : completarIdentificacion,
-      funcValidarRegistro : validarRegistro,
-      listCampos          : listCampos,
-      listRegistros       : listRegistros,
-      oPreferencias       : widget.oPreferencias,
-      sTitulo             : ClaseIdiomas.getTexto('menuClientes', getIdioma()),
+      funcActualizarCampos : _actualizarCampos,
+      funcAlPerderFoco     : completarIdentificacion,
+      funcBorrar           : _borrarCliente,
+      funcGrabar           : _grabarCliente,
+      funcValidarRegistro  : validarRegistro,
+      listCampos           : listCampos,
+      listRegistros        : listRegistros,
+      oPreferencias        : widget.oPreferencias,
+      sTitulo              : ClaseIdiomas.getTexto('menuClientes', getIdioma()),
     );
   }
 
@@ -53,27 +176,20 @@ class ClaseEstadoClientes extends State<ClaseClientes> {
 
   // ── Validación cruzada ──────────────────────────────────────────────────
 
-  /// El formato de la identificación depende del Tipo de identificación.
   String? validarRegistro(Map<String, dynamic> oRegistro) {
     final String sIdioma = getIdioma();
     return ClaseCapValidar.validarIdentificacion(
-      (oRegistro['identificacion']      ?? '').toString(),
-      (oRegistro['tipoIdentificacion']  ?? '').toString(),
+      (oRegistro['identificacion']     ?? '').toString(),
+      _codigoTipoDocDesdeId((oRegistro['tipoIdentificacion'] ?? '').toString()),
       ClaseIdiomas.getTexto('cliIdentificacion', sIdioma),
       sIdioma,
     );
   }
 
-  // ── Auto-completado al salir del campo ──────────────────────────────────
-
-  /// Completa el guion y el dígito verificador del RUC cuando el usuario
-  /// escribe solo la base ('8003214' → '8003214-5'), al salir del campo de
-  /// la identificación. Con otros campos o tipos de identificación no toca
-  /// nada. Es una ayuda para el usuario: la validación al grabar sigue
-  /// exigiendo el formato completo.
   String? completarIdentificacion(String sClave, String sValor, Map<String, String> mapValores) {
     if (sClave != 'identificacion') return null;
-    if (mapValores['tipoIdentificacion'] != ClaseTipoIdentificacion.ruc) return null;
+    // Solo completa el RUC (TDI_CODIGO='8'); otros tipos se dejan como están.
+    if (_codigoTipoDocDesdeId(mapValores['tipoIdentificacion'] ?? '') != '8') return null;
     return ClaseCapValidar.funcCompletarRuc(sValor);
   }
 
@@ -83,17 +199,25 @@ class ClaseEstadoClientes extends State<ClaseClientes> {
 
     final String sIdioma = getIdioma();
 
+    // Opciones y valores del combo de tipo de documento, en el orden que vienen del backend.
+    final List<String> listTiposDocOpciones = _lstTiposDocIdCache
+        .map((Map<String, dynamic> o) => (o['nombre'] ?? '').toString())
+        .toList();
+    final List<String> listTiposDocValores = _lstTiposDocIdCache
+        .map((Map<String, dynamic> o) => (o['id'] ?? '').toString())
+        .toList();
+
     return <ClaseCampoAbm>[
+      // Código generado por trigger BI_CLIENTES (2 letras del nombre + secuencial). Read-only: en INSERT el backend envía '' y el trigger lo genera; en UPDATE se mantiene el actual.
       ClaseCampoAbm(
-        bCompletarCeros  : true,
-        bObligatorio     : true,
-        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarSoloEntero(sValor, ClaseIdiomas.getTexto('cliCodigo', sIdioma), sIdioma),
+        bSiempreDeshabilitado: true,
         iAnchoCaracteres : 6,
         oTipo            : EnumTipoCampoAbm.texto,
         sClave           : 'codigo',
         sEtiqueta        : ClaseIdiomas.getTexto('cliCodigo', sIdioma),
       ),
       ClaseCampoAbm(
+        bMayusculas      : true,
         bObligatorio     : true,
         iAnchoCaracteres : 40,
         oTipo            : EnumTipoCampoAbm.texto,
@@ -123,11 +247,23 @@ class ClaseEstadoClientes extends State<ClaseClientes> {
         sHint            : ClaseIdiomas.getTexto('cliHintCelular', sIdioma),
       ),
       ClaseCampoAbm(
-        iAnchoCaracteres : 40,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'localidad',
-        sEtiqueta        : ClaseIdiomas.getTexto('cliLocalidad', sIdioma),
-        sHint            : ClaseIdiomas.getTexto('cliHintLocalidad', sIdioma),
+        bEnGrilla            : false,
+        bSiempreDeshabilitado: true,
+        iAnchoCaracteres     : 22,
+        oTipo                : EnumTipoCampoAbm.texto,
+        sClave               : 'departamento',
+        sEtiqueta            : ClaseIdiomas.getTexto('empDepartamento', sIdioma),
+        sHint                : ClaseIdiomas.getTexto('empHintDepartamento', sIdioma),
+      ),
+      ClaseCampoAbm(
+        bObligatorio      : true,
+        iAnchoCaracteres  : 40,
+        oTipo             : EnumTipoCampoAbm.texto,
+        sClave            : 'localidad',
+        sClaveEtiqueta    : 'localidadEtiqueta',
+        sEtiqueta         : ClaseIdiomas.getTexto('cliLocalidad', sIdioma),
+        sTituloBuscar     : ClaseIdiomas.getTexto('cliLocalidad', sIdioma),
+        funcBuscarAsistida: _buscarLocalidades,
       ),
       ClaseCampoAbm(
         iAnchoCaracteres : 40,
@@ -137,19 +273,19 @@ class ClaseEstadoClientes extends State<ClaseClientes> {
         sHint            : ClaseIdiomas.getTexto('cliHintEmail', sIdioma),
       ),
       ClaseCampoAbm(
-        iAnchoCaracteres : funcAnchoOpcion(
-            ClaseTipoIdentificacion.getListOpciones(sIdioma)),
-        listOpciones     : ClaseTipoIdentificacion.getListOpciones(sIdioma),
-        listValores      : ClaseTipoIdentificacion.listValores,
+        bObligatorio     : true,
+        iAnchoCaracteres : funcAnchoOpcion(listTiposDocOpciones),
+        listOpciones     : listTiposDocOpciones,
+        listValores      : listTiposDocValores,
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'tipoIdentificacion',
         sEtiqueta        : ClaseIdiomas.getTexto('cliTipoIdentificacion', sIdioma),
-        sValorDefecto    : ClaseTipoIdentificacion.ruc,
+        sValorDefecto    : _idRucPorDefecto(),
       ),
       ClaseCampoAbm(
-        bMayusculas     : true,
+        bMayusculas      : true,
         bObligatorio     : true,
-        iAnchoCaracteres : 15,
+        iAnchoCaracteres : 10,
         oTipo            : EnumTipoCampoAbm.texto,
         sClave           : 'identificacion',
         sEtiqueta        : ClaseIdiomas.getTexto('cliIdentificacion', sIdioma),
@@ -173,53 +309,6 @@ class ClaseEstadoClientes extends State<ClaseClientes> {
         sEtiqueta        : ClaseIdiomas.getTexto('cliEsDiplomatico', sIdioma),
         sValorDefecto    : ClaseSiNo.no,
       ),
-    ];
-  }
-
-  // ── Datos de prueba (se reemplazarán por Firebird) ──────────────────────
-  // Los RUC tienen dígito verificador válido según funcDigitoVerificador.
-
-  List<Map<String, dynamic>> crearRegistrosPrueba() {
-    return <Map<String, dynamic>>[
-      <String, dynamic>{
-        'celular'            : '0981 123 456',
-        'codigo'             : '000001',
-        'direccion'          : 'Av. España 1234',
-        'email'              : 'juan@email.com',
-        'esDiplomatico'      : ClaseSiNo.no,
-        'identificacion'     : '1234567-9',
-        'localidad'          : 'Asunción',
-        'nombre'             : 'Juan Pérez',
-        'telefono'           : '021 500 400',
-        'tipoCliente'        : ClaseLocalExterior.local,
-        'tipoIdentificacion' : ClaseTipoIdentificacion.ruc,
-      },
-      <String, dynamic>{
-        'celular'            : '0982 654 321',
-        'codigo'             : '000002',
-        'direccion'          : 'Mariscal López 567',
-        'email'              : 'maria@email.com',
-        'esDiplomatico'      : ClaseSiNo.no,
-        'identificacion'     : '2345678',
-        'localidad'          : 'Luque',
-        'nombre'             : 'María González',
-        'telefono'           : '021 600 500',
-        'tipoCliente'        : ClaseLocalExterior.local,
-        'tipoIdentificacion' : ClaseTipoIdentificacion.cedula,
-      },
-      <String, dynamic>{
-        'celular'            : '+33 6 12 34 56 78',
-        'codigo'             : '000003',
-        'direccion'          : 'Ruta 1 Km 8',
-        'email'              : 'pierre@email.com',
-        'esDiplomatico'      : ClaseSiNo.si,
-        'identificacion'     : 'AB123456',
-        'localidad'          : 'Encarnación',
-        'nombre'             : 'Pierre Dupont',
-        'telefono'           : '071 200 300',
-        'tipoCliente'        : ClaseLocalExterior.exterior,
-        'tipoIdentificacion' : ClaseTipoIdentificacion.pasaporte,
-      },
     ];
   }
 

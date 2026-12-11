@@ -25,11 +25,9 @@ abstract final class ClaseSiNo {
 
 /// Ámbito del tercero: Local o Exterior (Clientes y Proveedores).
 abstract final class ClaseLocalExterior {
-
-  static const String local    = 'LOC';
-  static const String exterior = 'EXT';
-
-  /// Valores internos que se guardan en la base.
+  
+  static const String local    = 'L';
+  static const String exterior = 'E';
   static const List<String> listValores = <String>[local, exterior];
 
   static List<String> getListOpciones(String sIdioma) {

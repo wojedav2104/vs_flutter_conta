@@ -1439,6 +1439,214 @@ Mi recomendación: si Marangatú corre en el VPS, ir con C (la ruta debe ser
 accesible por el backend que hace los backups). Si corre en la PC del usuario,
 ir con A por ahora (Web) y B cuando migre a Windows Desktop.
 
+78. CONFIGURACIÓN BACKEND — VERIFICADO (2026-12-10)
+------------------------------------------------------------------------
+Las 5 pruebas PowerShell pasaron: GET [] → POST null → GET 1 fila con
+sucursalEtiqueta:"ASU - ASUNCIÓN", horaBackup:"22:30", cantidadBackups:30
+→ DELETE null → GET []. Backend CONFIGURACIÓN cerrado end-to-end.
+
+79. CONFIGURACIÓN FLUTTER — PENDIENTE DE APLICAR (2026-12-10)
+------------------------------------------------------------------------
+Entregados sin aplicar todavía:
+  - configuracion.dart: carpetaMarangatu de 'cfgGrupoBackups' a
+    'cfgGrupoEmpresa' (pestaña Empresa = Sucursal + Carpeta;
+    Backups = Hora + Cantidad).
+  - campo_formulario.dart: _construirEtiqueta envuelve Text.rich en
+    Align(alignment: Alignment.topRight). Fix genérico, aplica a
+    todos los formularios.
+Falta: build web + deploy + Ctrl+Shift+R + probar los 4 puntos en
+Chrome (pestaña Empresa, etiquetas alineadas, formulario completo,
+FR).
+
+80. MARANGATÚ — ARQUITECTURA CONFIRMADA (2026-12-10)
+------------------------------------------------------------------------
+Marangatú corre en el VPS. Archivos .txt generados en el VPS,
+clasificados por tenant. El usuario los descarga (no elige carpeta).
+Formato .zip exigido por la DNIT. Esto descarta la Opción B
+(file_picker Windows) y apunta a Escenario 1 (carpeta fija por
+convención, sin botón "Buscar...").
+Pendiente confirmar 3 puntos: (1) ¿carpeta la elige el usuario o el
+operador? (2) ¿una carpeta por tenant o por tipo de documento?
+(3) ¿CON_CARMAR se mantiene en la tabla o se reemplaza por
+convención /var/lib/vs_conta/marangatu/<tenant>/?
+El .zip no es parte de CONFIGURACIÓN: es del módulo de generación de
+Marangatú (futuro).
+
+81. MARANGATÚ — CONVENCIÓN FIJA, SIN CAMPO EN EL FORM (2026-12-10)
+------------------------------------------------------------------------
+Decisión confirmada: una sola carpeta por tenant, ruta fija por convención
+<MARANGATU_ROOT>/<tenant>/. El usuario final NO ve ni edita la carpeta en
+CONFIGURACIÓN; usa la app para agregar/descargar archivos.
+Cambios:
+  - configuracion.dart: se quita el campo 'carpetaMarangatu' de crearCampos()
+    y del _grabarConfiguracion. Pestaña Empresa = solo Sucursal. Pestaña Backups
+    = Hora + Cantidad.
+  - config.dart: nuevo getter marangatuRoot (env MARANGATU_ROOT, default
+    /var/lib/vs_conta/marangatu).
+  - conta_routes.dart _grabarConfiguracion: importa JwtClaims; calcula
+    sCarpeta = '${Config.marangatuRoot}/${oClaims.tenant}/' y la guarda en
+    CON_CARMAR. Ya no valida longitud de carpeta del body (no viene). La ruta
+    calculada se valida contra el largo máximo (100 chars de D_NOMBRE_100).
+  - /etc/dart-api/env: MARANGATU_ROOT (opcional, default ya correcto).
+  - mkdir /var/lib/vs_conta/marangatu (raíz; los subdirs por tenant los crea
+    el módulo de Marangatú cuando se implemente).
+El módulo de Marangatú (futuro) leerá CON_CARMAR o calculará la ruta por
+convención (decisión de implementación futura). El operador del VPS puede
+overridear CON_CARMAR por SQL si hace falta.
+Deuda: la carpeta física por tenant (/var/lib/vs_conta/marangatu/cluny/, etc.)
+no existe todavía; se crea cuando se implemente el módulo de generación.
+Deuda: el .zip para la DNIT es parte del módulo de generación, no de
+CONFIGURACIÓN.
+Pendiente: build web + deploy + Ctrl+Shift+R + probar los 5 puntos en Chrome.
+Pendiente: confirmar si el fix del Align(topRight) en campo_formulario.dart
+(§76 puntos 3 y 4) se aplicó. Si no, las etiquetas siguen alineadas a la
+izquierda dentro de su caja.
+
+82. FK CONFIGURACION → SUCURSALES ROTA (2026-12-10)
+------------------------------------------------------------------------
+POST /api/conta/configuracion falla con:
+  SQLSTATE 23000 violation of FOREIGN KEY constraint "FK_CONFIGURACION"
+  Problematic key value is ("CON_SERVID"=1, "CON_IDESUC"=1)
+Causa: la sucursal SUC_IDENTI=1 no existe en asuncion.fdb (o se borró, o el
+identificador real es otro). El test anterior de CONFIGURACIÓN usó sucursal=1
+y funcionó, así que la sucursal existía. Ahora no.
+Diagnóstico: GET /api/conta/sucursales con X-BaseDatos: asuncion.fdb. Ver el
+identificador real. Reintentar POST con ese identificador.
+Si devuelve []: crear una sucursal primero (POST /api/conta/sucursales con
+codigo/nombre/localidad/identificador=0). El trigger asigna el identificador.
+Verificación del fix del backend: el GET de config debe traer
+carpetaMarangatu:"/var/lib/vs_conta/marangatu/cluny/" (ruta por convención).
+Si trae esa ruta, el fix 81 quedó bien aplicado.
+Backend compilado OK, deploy OK, GET/DELETE de configuracion OK. Solo falta
+el POST con un identificador de sucursal válido.
+
+83. CONFIGURACIÓN BACKEND — CERRADO DEFINITIVO (2026-12-10)
+------------------------------------------------------------------------
+Segundo intento del test PowerShell, con datos de sucursales reinsertados:
+  DELETE → null
+  POST {sucursal:1, horaBackup:"22:30", cantidadBackups:30} → null
+  GET → 1 fila con carpetaMarangatu:"/var/lib/vs_conta/marangatu/cluny/",
+        horaBackup:"22:30", cantidadBackups:30, sucursalEtiqueta:"ASU - ASUNCIÓN"
+La ruta por convención <MARANGATU_ROOT>/<tenant>/ se calcula y guarda sola,
+sin intervención del usuario. Fix 81 aplicado correctamente.
+El primer intento falló por FK_CONFIGURACION: sucursal=1 no existía en
+asuncion.fdb (el usuario había borrado todos los datos en pruebas). Se
+reinsertaron y el POST funcionó.
+Pendiente Flutter (2 puntos):
+  - Aplicar Align(topRight) en campo_formulario.dart::_construirEtiqueta
+    (§76 puntos 3 y 4) si no se hizo.
+  - flutter build web + deploy + Ctrl+Shift+R + probar los 7 puntos en Chrome.
+Después: CONFIGURACIÓN cierra completo. Próximos hitos: JWT multi-servidor,
+migraciones versionadas, módulo de generación de Marangatú con .zip para DNIT.
+
+85. CLIENTES — CORRECCIÓN DE DISEÑO (2026-12-10)
+------------------------------------------------------------------------
+Error mío en §84: propuse tipos_doc.dart para traducir TIPOS_DOC_ID por
+código DNIT. Es sobre-ingeniería e inconsistente con el patrón del proyecto:
+los catálogos son DATOS, no UI. Igual que PAISES (PAI_NOMBRE viene de la
+BD en español, se muestra tal cual), TIPOS_DOC_ID (TDI_NOMBRE) se muestra
+en el idioma de la BD, sin traducir. Se descarta tipos_doc.dart y las
+claves docCarnetResidencia/docOtro en idiomas_catalogos. Se mantiene
+cliRegistroInvalido en idiomas_clientes.
+Segundo error: puse tipoIdentificacion como campo asistido (ENTER). El
+usuario pidió explícitamente COMBOBOX (EnumTipoCampoAbm.lista).
+clientes.dart reescrito:
+  - _initializeAsync: carga TIPOS_DOC_ID y LOCALIDADES antes de construir
+    el form. Spinner (bCargado) mientras tanto. Form se arma con listCampos
+    ya completos.
+  - tipoIdentificacion: listOpciones/listValores desde _lstTiposDocIdCache
+    (nombres = TDI_NOMBRE, valores = TDI_IDENTI como string).
+  - sValorDefecto: _idRucPorDefecto() busca el ID con codigo='8'.
+  - completarIdentificacion: _codigoTipoDocDesdeId(...) == '8' para autocompletar
+    DV solo en RUC.
+  - _clienteDesdeApi: solo mapea numeroDocumento→identificacion y
+    tipoDocumento→tipoIdentificacion. Sin etiqueta intermedia.
+conta_routes.dart y conta_service.dart del turno anterior NO se tocan (ya
+estaban bien). Solo se recompila el backend si se aplicó el fix de
+marangatuRoot en config.dart.
+Pendiente: flutter analyze + build web + deploy + Ctrl+Shift+R + probar
+los 10 puntos en Chrome.
+
+89. TIPOS_DOC_ID — ORDEN POR SERVID/IDENTI (2026-12-10)
+------------------------------------------------------------------------
+Síntoma: el combo Tipo de Identificación se mostraba alfabético (Carnet
+de residencia, Cédula extranjera, Cédula paraguaya, Innominado, Otro,
+Pasaporte, RUC, Tarjeta Diplomática). El usuario quiere el orden original
+del catálogo (TDI_SERVID, TDI_IDENTI): 1=RUC, 2=Cédula paraguaya,
+3=Pasaporte, 4=Cédula extranjera, 5=Carnet de residencia, 6=Innominado,
+7=Tarjeta Diplomática, 8=Otro.
+Causa: _listarCatalogo hace ORDER BY $nombre para todos los catálogos.
+Fix: nuevo parámetro opcional sOrden en _listarCatalogo. Default sigue
+siendo $nombre (países, departamentos, distritos, localidades, monedas
+sin cambios). _listarTiposDocId pasa sOrden:'TDI_SERVID, TDI_IDENTI'.
+Solo backend: conta_service.dart y clientes.dart respetan el orden que
+llega. _idRucPorDefecto() sigue funcionando (busca codigo='8' en el
+catálogo, independientemente del orden).
+Pendiente: deploy backend + build web + Ctrl+Shift+R + verificar en
+Chrome que el combo muestra RUC primero.
+
+96. DEPLOY CON api_server.new (2026-12-10)
+------------------------------------------------------------------------
+El usuario propuso compilar a api_server.new y hacer mv sobre api_server
+en lugar de sobrescribir api_server directamente. Patrón correcto: si
+dart compile falla, el binario viejo queda intacto.
+Tres correcciones al script original:
+  1. BUG: chown dart-api:dart-api api_server (chownea el binario VIEJO).
+     Debe ser chown dart-api:dart-api api_server.new. Si no, el nuevo
+     queda root:root y dart-api no puede ejecutarlo → servicio no arranca.
+  2. Falta set -e (o &&): si dart compile falla, mv falla con "No such
+     file", el binario viejo sigue en su lugar y systemctl restart
+     arranca con código viejo → falso positivo de deploy exitoso.
+  3. systemctl restart después de systemctl stop es redundante. start
+     alcanza.
+Recomendación: compilar PRIMERO, antes de stop. Si falla, el servicio
+sigue corriendo con el binario viejo (cero downtime en el caso de error).
+Solo stop después de compile exitoso.
+journalctl -n 30 (no 10): el log de arranque solo ocupa ~10 líneas.
+Script corregido: dart compile → chown api_server.new → stop → mv →
+start → status → journalctl.
+
+97. systemctl Y journalctl (2026-12-10)
+------------------------------------------------------------------------
+systemctl: interfaz con systemd. En el flujo de deploy:
+  stop/start/restart → ciclo de vida del proceso.
+  status → ¿está corriendo? PID, uptime, últimas líneas, errores.
+  daemon-reload → releer /etc/systemd/system/ (solo al editar el unit).
+  enable → arranque automático al boot (ya hecho).
+  is-active → active/inactive, útil en scripts.
+journalctl: lee el log del servicio (stdout/stderr capturados por
+systemd). Flags útiles: -n N (últimas N líneas), -f (follow, ver en
+vivo), --since "10 min ago", -p err (solo errores), --no-pager (sin
+less, necesario en scripts). Cada request HTTP de la API se loguea con
+timestamp, tenant y status.
+Unit file /etc/systemd/system/dart_api.service: User=dart-api (por eso
+chown dart-api:dart-api api_server.new es crítico), EnvironmentFile=
+/etc/dart-api/env (carga FB_PASSWORD, JWT_SECRET, TENANTS_ROOT, etc.),
+ExecStart=/opt/apis/api_server, Restart=on-failure.
+Si algo falla en el arranque: journalctl -u dart_api.service -n 30
+--no-pager es el primer diagnóstico. Para permisos, systemctl status.
+
+100. OVERRIDE.CONF CON JWT_SECRET DUPLICADO — ELIMINADO (2026-12-11)
+------------------------------------------------------------------------
+Confirmado: /etc/systemd/system/dart_api.service.d/override.conf tenía
+[Service] Environment=JWT_SECRET=fzoIog... (sin \n final). Mismo valor
+que /etc/dart-api/env. Problema: doble fuente de verdad para el secreto
+de firma. Si en el futuro se cambia en /etc/dart-api/env, el override
+sigue con el viejo y todos los JWT se invalidan silenciosamente. Además
+el override suele ser 644 (menos protegido que el env 600).
+Fix: backup del override, rm del archivo, rmdir del directorio si queda
+vacío, daemon-reload, restart. El JWT_SECRET queda con una sola fuente:
+/etc/dart-api/env.
+Verificación: systemctl status ya no muestra "Drop-In: ...override.conf";
+grep JWT_SECRET /etc/dart-api/env sigue OK; login + whoami funcionan con
+los tokens emitidos después del restart. Los tokens emitidos antes siguen
+válidos (mismo secret, no se rota).
+Cierra la deuda de §16 del contexto: "El unit file tenía Environment=
+JWT_SECRET=... duplicado (mala práctica). El usuario quedó en quitarlo
+(comando con sed provisto, pendiente confirmar ejecución)." Ahora está
+resuelto, pero la duplicación estaba en el override, no en el unit file
+principal.
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================

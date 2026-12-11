@@ -58,10 +58,9 @@ class ClaseEstadoConfiguracion extends State<ClaseConfiguracion> {
 
   Future<String?> _grabarConfiguracion(Map<String, dynamic> mapValores) async {
     final Map<String, dynamic> oDatos = <String, dynamic>{
-      'sucursal'         : int.tryParse(mapValores['sucursal']         ?? '') ?? 0,
-      'carpetaMarangatu' : mapValores['carpetaMarangatu'] ?? '',
-      'horaBackup'       : mapValores['horaBackup']       ?? '',
-      'cantidadBackups'  : int.tryParse(mapValores['cantidadBackups']  ?? '') ?? 0,
+      'sucursal'         : int.tryParse(mapValores['sucursal']        ?? '') ?? 0,
+      'horaBackup'       : mapValores['horaBackup']                   ?? '',
+      'cantidadBackups'  : int.tryParse(mapValores['cantidadBackups'] ?? '') ?? 0,
     };
     final String? sError = await _oContaService.grabarConfiguracion(oDatos);
     if (sError == null) await _cargarConfiguracion();
@@ -105,15 +104,6 @@ class ClaseEstadoConfiguracion extends State<ClaseConfiguracion> {
         sGrupo            : 'cfgGrupoEmpresa',
         sTituloBuscar     : ClaseIdiomas.getTexto('cfgSucursal', sIdioma),
         funcBuscarAsistida: _buscarSucursales,
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : 90,
-        iAnchoEtiqueta   : 25,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'carpetaMarangatu',
-        sEtiqueta        : ClaseIdiomas.getTexto('cfgCarpetaMarangatu', sIdioma),
-        sGrupo           : 'cfgGrupoEmpresa',
-        sHint            : ClaseIdiomas.getTexto('cfgHintCarpetaMarangatu', sIdioma),
       ),
       // ── Grupo 2: Backups ─────────────────────────────────────────────
       ClaseCampoAbm(
