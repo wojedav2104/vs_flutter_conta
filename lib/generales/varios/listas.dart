@@ -85,10 +85,12 @@ abstract final class ClaseAfectaA {
 /// Medio de generación del timbrado.
 abstract final class ClaseMedioGeneracion {
 
-  static const String autoImpresores         = 'AUTO';
-  static const String preImpresos            = 'PREI';
-  static const String comprobantesVirtuales  = 'CVIR';
-  static const String documentosElectronicos = 'DELE';
+  // Códigos DNIT del dominio D_MEDIO_GENERACION (CHECK: 1, 3, 6, 7). El backend valida estos valores y los guarda en TIM_MEDGEN (SMALLINT). 
+  //No cambiar a strings alfabéticos: rompe la validación del backend.
+  static const String autoImpresores         = '1';
+  static const String preImpresos            = '3';
+  static const String comprobantesVirtuales  = '6';
+  static const String documentosElectronicos = '7';
 
   /// Valores internos, en el orden en que se muestran.
   static const List<String> listValores = <String>[
@@ -141,4 +143,6 @@ abstract final class ClaseTipoAfectacion {
     return listValores.map((String s) => getEtiqueta(s, sIdioma)).toList();
   }
 
+
 }
+

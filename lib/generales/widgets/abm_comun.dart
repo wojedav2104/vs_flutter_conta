@@ -493,7 +493,9 @@ class ClaseGrillaRegistros extends StatefulWidget {
 
   @override
   State<ClaseGrillaRegistros> createState() => ClaseEstadoGrillaRegistros();
+
 }
+
 
 class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
 
@@ -544,9 +546,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
 
   // ── Navegación con el teclado ────────────────────────────────────────────
 
-  /// Flechas arriba/abajo: mueven la selección a la fila anterior o
-  /// siguiente (item 23). La navegación respeta el filtro y el orden
-  /// actuales de la grilla.
+  /// Flechas arriba/abajo: mueven la selección a la fila anterior o siguiente (item 23). La navegación respeta el filtro y el orden actuales de la grilla.
   KeyEventResult _alPulsarTecla(FocusNode oNodo, KeyEvent oEvento) {
     if (oEvento is! KeyDownEvent) return KeyEventResult.ignored;
     if (oEvento.logicalKey != LogicalKeyboardKey.arrowDown
@@ -613,7 +613,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     ClaseCampoAbm        oCampo,
     Offset               oPosicion,
   ) async {
-    final String sValor = (oRegistro[oCampo.sClave] ?? '').toString();
+    final String sValor = (oRegistro[oCampo.sClaveEtiqueta ?? oCampo.sClave] ?? '').toString();
     final String? sAccion = await showMenu<String>(
       context  : oContexto,
       position : RelativeRect.fromLTRB(oPosicion.dx, oPosicion.dy, oPosicion.dx, oPosicion.dy),
@@ -637,7 +637,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
       final String sTexto = (sAccion == 'copiarValor')
           ? sValor
           : widget.listCampos
-                .map((ClaseCampoAbm o) => (oRegistro[o.sClave] ?? '').toString())
+                .map((ClaseCampoAbm o) => (oRegistro[o.sClaveEtiqueta ?? o.sClave] ?? '').toString())
                 .join('\t');
       await Clipboard.setData(ClipboardData(text: sTexto));
       if (!mounted) return;
@@ -879,7 +879,9 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                                   // Separación entre columnas (regla UI/UX).
                                   padding : _getPaddingCelda(),
                                   child   : Text(
-                                    (oRegistro[oCampo.sClave] ?? '').toString(),
+                                    // Si el campo tiene etiqueta visible (asistido), la grilla muestra esa etiqueta (ej. 'DI0001 - DISTRIBUIDORA') en lugar
+                                    // del ID interno ('1'). Mismo criterio en todos los formularios.
+                                    (oRegistro[oCampo.sClaveEtiqueta ?? oCampo.sClave] ?? '').toString(),
                                     // Alineación de la celda según la columna.
                                     textAlign : _getTextAlignCelda(oCampo),
                                     style    : ClaseGenEstilosTexto.normalChico(oContexto),
@@ -1117,9 +1119,11 @@ class ClaseBotoneraAbm extends StatelessWidget {
 
   Widget _construirBoton(EnumBotonAbm oBoton, BuildContext oContexto) {
     final bool bHabilitado = esHabilitado(oBoton) && _puedeOperar(oBoton);
+    // Mismo ancho para todos los botones (item 2), pero el ancho escala también con dFactorTexto: si el texto crece (texto grande o FR), el botón crece en la misma 
+    // proporción. Sin este factor, el caption se truncará.
     return SizedBox(
-      width  : ClaseGenLayout.dAnchoBotonAbm * ClaseGenLayout.dEscala,  // item 2: mismo ancho
-      height : ClaseGenLayout.dAltoBotonAbm,   // item 2: mismo alto (48 px táctiles, no se escalan)
+      width  : ClaseGenLayout.dAnchoBotonAbm * ClaseGenLayout.dEscala * ClaseGenEstilosTexto.dFactorTexto,
+      height : ClaseGenLayout.dAltoBotonAbm,   // el alto es táctil (48px), no escala
       child  : ElevatedButton(
         onPressed : bHabilitado ? () => funcAccion(oBoton) : null,
         style     : ElevatedButton.styleFrom(

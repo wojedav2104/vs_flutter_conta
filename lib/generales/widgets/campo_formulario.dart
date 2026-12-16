@@ -895,10 +895,12 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
   Widget _construirLista(BuildContext oContexto) {
     final List<String> listOpciones = widget.oCampo.listOpciones ?? <String>[];
     final List<String> listValores  = widget.oCampo.listValores  ?? listOpciones;
-    return DropdownButtonFormField<String>(
-      key          : ValueKey<String>('${widget.oCampo.sClave}_${widget.sValor}'),
+    return DropdownButtonFormField<String> (
+      key          : ValueKey<String> ('${widget.oCampo.sClave}_${widget.sValor}'),
       initialValue : listValores.contains(widget.sValor) ? widget.sValor : null,
       isExpanded   : true,
+      isDense      : true,
+      iconSize     : 20,
       focusNode    : oFoco,
       style        : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
       decoration   : _getDecoracion(oContexto),      

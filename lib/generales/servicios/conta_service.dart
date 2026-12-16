@@ -154,6 +154,75 @@ class ContaService {
     } on DioException catch (oError) { return _mensajeError(oError); }
   }
 
+  // ── Proveedores ────────────────────────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarProveedores() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/proveedores', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarProveedor(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/proveedores', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarProveedor(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/proveedores/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  // ── Timbrados Propios ──────────────────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarTimbradosPropios() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/timbrados-propios', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarTimbradoPropio(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/timbrados-propios', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarTimbradoPropio(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/timbrados-propios/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  // ── Timbrados Proveedores ──────────────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarTimbradosProveedores() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/timbrados-proveedores', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarTimbradoProveedor(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/timbrados-proveedores', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarTimbradoProveedor(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/timbrados-proveedores/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
   // ── Helpers ──────────────────────────────────────────────────
 
   Future<Options> _opcionesConAuth() async {

@@ -1647,6 +1647,307 @@ JWT_SECRET=... duplicado (mala práctica). El usuario quedó en quitarlo
 resuelto, pero la duplicación estaba en el override, no en el unit file
 principal.
 
+101. ANCHO DE BOTONES ABM (2026-12-11)
+------------------------------------------------------------------------
+Síntoma: los captions de los botones de la botonera ABM (Agregar, Borrar,
+Modificar, Grabar, Cancelar, Encontrar, Fin) se truncaban con texto grande
+o idioma francés ("Enregistrer" 11 chars, "Rechercher" 10 chars).
+Causa: el ancho del botón era dAnchoBotonAbm * dEscala, pero el texto del
+caption escala con dFactorTexto (vía botonGrande). El ancho no escalaba con
+el texto, así que el caption crecía pero el botón no.
+Fix:
+  1. layout.dart: dAnchoBotonAbm 150 → 180 (20% más).
+  2. abm_comun.dart::_construirBoton: width = dAnchoBotonAbm * dEscala *
+     dFactorTexto. Ahora el botón escala con el texto, igual que las
+     etiquetas de campo (patrón ya usado en ClaseCampoAbm.getAnchoEtiqueta).
+Resultados: scale 0.71 + normal = 128px (antes 107); scale 1.0 + texto
+grande = 225px (antes 150 apretado); scale 0.71 + texto grande = 160px
+(antes 107 truncado). Cabe en todos los casos de uso reales.
+El alto (dAltoBotonAbm = 48px) no escala: es táctil, se mantiene fijo.
+Red de seguridad opcional (no aplicada por ahora): SingleChildScrollView
+horizontal en ClaseBotoneraAbm.build(). Cubre ventanas muy chicas con texto
+grande, o idiomas con palabras más largas (alemán). Aplicar solo si en la
+práctica aparece truncamiento.
+Pendiente: flutter analyze + build web + deploy + Ctrl+Shift+R + probar
+con ES, FR y texto grande.
+
+102. V_CONTA_ABM_PROVEEDORES ACTUALIZADA (2026-12-11)
+------------------------------------------------------------------------
+El usuario actualizó la vista V_CONTA_ABM_PROVEEDORES con los JOINs que
+faltaban (LOCALIDADES + TIPOS_DOC_ID). Mismo patrón que
+V_CONTA_ABM_CLIENTES.
+Columnas: PRO_SERVID, PRO_IDENTI, PRO_CODIGO, PRO_NOMBRE, PRO_DIRECC,
+PRO_TELEFO, PRO_CELULA, PRO_IDELOC, PRO_CODLOC, PRO_NOMLOC, PRO_CNLOCA,
+PRO_CNDEPA, PRO_EMAILX, PRO_IDETDI, PRO_CODTDI, PRO_NOMTDI, PRO_CNTIDI,
+PRO_NROIDE, PRO_TIPPRO, PRO_SERPUB, PRO_ESTADO. 21 columnas.
+Aplicar con DROP VIEW + CREATE VIEW en asuncion, pozocolorado, comedor,
+consolidado y conta_master.fdb. Backup previo en /root/respaldos_conta_
+YYYYMMDD/<bd>.fdb.bak_antes_prov_view.
+Pendiente para arrancar PROVEEDORES:
+  (1) proveedores.dart actual (con crearRegistrosPrueba).
+  (2) ¿PROVEEDORES tiene trigger BI_PROVEEDORES_PRO_CODIGO que autogenere
+      PRO_CODIGO como BI_CLIENTES? Si no, decidir: campo manual
+      (obligatorio, bCompletarCeros) o agregar trigger.
+  (3) PRO_SERPUB = Sí/No, mismo _siNoToTF que CLI_ESDIPL. Sin decisión
+      pendiente.
+
+105. PERMISOS ROTOS POR cp SIN -a + MIGRADOR EN CURSO (2026-12-11)
+------------------------------------------------------------------------
+Causa del 08006/28000: al copiar las BD desde la PC al VPS con cp/scp
+sin -a, el dueño pasó a root:root y los permisos a 644. Firebird corre
+como firebird y no puede escribir → "no permission for read-write
+access". Fix: chown firebird:firebird *.fdb + chmod 660 *.fdb en
+databases/cluny/ y modelos/, chown -R firebird:firebird en backups/,
+systemctl restart firebird, verificar SELECT COUNT(*) FROM RDB$DATABASE.
+Los 4 .fdb de trabajo tienen el mismo tamaño (2514944) y misma fecha
+(Dec 11 20:07-20:08): fueron sobrescritos con las versiones de la PC.
+Los datos de prueba insertados en el VPS (EMPRESA VANGUARDIA, CLIENTES,
+SUCURSALES ASU, CONFIGURACION, TIPOS_DOC_ID) se perdieron. Si eran solo
+de prueba, se recrean. Si hace falta recuperar algo, el backup
+/root/respaldos_conta_YYYYMMDD/asuncion.fdb.bak_antes_prov_view (turno
+61) tiene los datos viejos pero NO la vista actualizada ni la excepción.
+Verificar integridad con gstat -h de los 5 .fdb (4 trabajo + seguridad):
+si el header responde, ok; si no, la copia está corrupta y hay que
+rehacerla con gbak o cp con servicio detenido.
+El usuario está implementando un migrador en el VPS: al login, comparar
+estructura de seguridad_master.fdb vs seguridad.fdb del tenant y, si
+difieren, ALTER. Mismo para conta_master vs la BD de trabajo. Esto es el
+§9 del contexto original, pero es la ruta del DBCOMPARER (§8), no la de
+migraciones versionadas (§63). Si va por el comparador, mínimo
+indispensable: backup antes de cada ALTER, WITH LOCK sobre tabla de
+versión, transacción por migración con ROLLBACK si falla, MIGRATION_FAILED
+flag sin auto-retry, whitelist (solo ADD/CREATE, nunca DROP ni MODIFY
+destructivo), log de cada ALTER. Revisar cuando tenga diseño/código.
+deploy.sh muestra "Respaldos del migrador: /var/lib/firebird/vs_conta/
+backups (dueño dart-api)" y "Backup en /opt/apis/backups/api_server.
+bak.YYYYMMDD" que no estaban en la versión original: el usuario lo editó
+en la sesión cortada. OK.
+Pendiente: aplicar fix de permisos, restart firebird, restart API,
+verificar datos y vista/excepción, reintentar las 3 pruebas de
+PROVEEDORES.
+
+107. PROVEEDORES BACKEND — CERRADO (2026-12-11)
+------------------------------------------------------------------------
+4 pruebas PowerShell pasaron:
+  1. GET inicial → [].
+  2. POST crear → null.
+  3. GET tras crear → 1 fila completa con:
+     codigo:"DI0001" (trigger PROVEEDORES_BI: DI de DISTRIBUIDORA + 0001),
+     localidadEtiqueta:"0001 - ASUNCION (DISTRITO)" (JOIN LOCALIDADES),
+     departamento:"01 - CAPITAL" (JOIN DEPARTAMENTOS),
+     tipoDocumentoNombre:"RUC" (JOIN TIPOS_DOC_ID),
+     esServicioPublico:"N" (_siNoToTF al grabar, (v=='T')?'S':'N' al leer),
+     estado:"A" (default D_ESTADO_FILA),
+     nombre:"DISTRIBUIDORA DEL SUR S.A." y direccion:"Av. España 1234"
+     (con acentos y ñ, sin mojibake: fix latin1 §52 funcionando).
+  4. Caso borde nombre "X" → HTTP 400. El body apareció vacío en la
+     salida (detalle del $reader.ReadToEnd en PS 5.1), pero el status
+     400 es lo importante y está correcto.
+Detalle menor: el caso borde no mostró el mensaje del error, solo el
+status. Si se quiere confirmar el texto exacto, usar Chrome (F12 →
+Network) o curl en bash. No bloqueante.
+Pendiente: proveedores.dart actual (con crearRegistrosPrueba) para
+reescribirlo con el patrón de CLIENTES.
+
+108. PROVEEDORES — FLUTTER (2026-12-11)
+------------------------------------------------------------------------
+proveedores.dart reescrito con el patrón de clientes.dart:
+  - _initializeAsync: carga TIPOS_DOC_ID y LOCALIDADES antes de crearCampos.
+    Spinner (bCargado) mientras tanto. Form se arma con catálogos completos.
+  - Código read-only (bSiempreDeshabilitado: true, sin bCompletarCeros ni
+    funcValidarCampo). Trigger PROVEEDORES_BI lo genera con 2 letras del
+    nombre + 4 dígitos. En INSERT backend envía ''; en UPDATE envía el
+    actual del GET.
+  - nombre con bMayusculas: true.
+  - localidad pasó de texto libre a asistido (con localidadEtiqueta).
+  - departamento derivado de localidad, antes de localidad (mismo orden que EMPRESA/CLIENTES/SUCURSALES).
+  - tipoIdentificacion pasó de ClaseTipoIdentificacion hardcodeado a combo
+    contra TIPOS_DOC_ID (listOpciones = TDI_NOMBRE, listValores = TDI_IDENTI
+    como string). sValorDefecto = _idRucPorDefecto() (busca codigo='8').
+  - completarIdentificacion: solo RUC (codigo='8' en el catálogo).
+  - validarRegistro: pasa _codigoTipoDocDesdeId (código DNIT '8','1','2'...) a validarIdentificacion.
+  - iAnchoCaracteres de identificacion: 15 → 10 (D_NUMERO_IDENTIFICACION es VARCHAR(10)).
+  - _normalizarTipoProveedor: red de seguridad (E→'E', resto→'L'). ClaseLocalExterior ya está consistente ('L'/'E') pero se deja por defensa.
+  - funcGrabar/funcBorrar contra backend. Borrado con baja lógica vía _borrarFisicoOLogico (PRO_ESTADO).
+  - crearRegistrosPrueba eliminado.
+  - Imports documentos.dart y formatos.dart eliminados. Agregados auth_service y conta_service.
+i18n: nueva clave prvRegistroInvalido en idiomas_proveedores.dart (ES: 'Registro inválido para borrar', FR: 'Registre invalide à supprimer').
+Pendiente: flutter analyze + build web + deploy + Ctrl+Shift+R + probar los 10 puntos en Chrome.
+
+109. PROVEEDORES — CERRADO (2026-12-11)
+------------------------------------------------------------------------
+PROVEEDORES completo end-to-end: backend, ContaService, formulario,
+vista actualizada, trigger PROVEEDORES_BI, excepción
+E_NOMBRE_PROVEEDOR_MUY_CORTO. 10/10 puntos de prueba pasaron en Chrome.
+Estado del proyecto: Auth + i18n + EMPRESA + SUCURSALES + CONFIGURACION
++ CLIENTES + PROVEEDORES cerrados.
+Próximos candidatos:
+  A) TIMBRADOS_PROPIOS + TIMBRADOS_PROVEEDORES (2 forms casi idénticos,
+     6 flags Sí/No TIM_AFE*, TIM_MEDGEN combo 1/3/6/7, TIM_FECFIN
+     nullable para factura electrónica, TIM_ULTDOC. PROV tiene
+     TIM_IDEPRO FK a PROVEEDORES. Compras/Ventas los necesitan.
+     Recomendado.
+  B) CUENTAS (Plan de Cuentas): auto-referencial CUE_IDESUP, cuenta
+     alternativa CUE_ALT*, niveles 1-5, bCompletarCeros en CUE_NUMSUB,
+     validación de cuenta superior. El form más complejo de los
+     pendientes. Puede esperar.
+  C) Migrador / migraciones versionadas: el usuario lo está armando en
+     paralelo. Ofrecí revisión de diseño.
+  D) Marangatú (.zip DNIT): módulo nuevo (generación + descarga), no
+     es un form. Complejidad alta.
+Decisión pendiente: qué atacar ahora, y si es Timbrados, empezar por
+PROPIOS (más simple) o PROVEEDORES (necesita combo de proveedores, que
+ya funciona).
+
+113. TIMBRADOS_PROPIOS — 4 AJUSTES (2026-12-11)
+------------------------------------------------------------------------
+1. Labels rotos: las claves timNumeroTimbrado, timFechaInicio,
+   timFechaFin, timMedioGeneracion, timUltimoDocumento NO existían en
+   idiomas_timbrados.dart. getTexto devuelve la clave cuando falta →
+   los campos mostraban "timFechaInicio", "timFechaFin", etc.
+   Fix: agregar las 5 claves a idiomas_timbrados.dart (ES + FR).
+2. Combo MEDGEN roto: timAutoImpresores, timPreImpresos,
+   timComprobantesVirtuales, timDocumentosElectronicos tampoco existían
+   (aunque §110 decía que sí). Fix: agregar las 4 a idiomas_timbrados.
+3. Máscara del último documento: agregar sMascara '999-999-9999999' +
+   funcValidarCampo con validación de rangos (establecimiento 001-999,
+   punto expedición 001-999, número 0000001-9999999). TIM_ULTDOC es
+   CHAR(15), encaje perfecto con la máscara. Campo opcional (NULL si
+   vacío). Nueva clave timErrorUltimoDocFormato.
+4. Altura del combobox: el DropdownButton usa ícono arrow_drop_down de
+   24px. El texto mide ~20px. max(24,20)+contentPadding hace que el
+   combo sea ~4-6px más alto que un TextField. Fix: iconSize: 20 +
+   isDense: true (explícito) en DropdownButtonFormField.
+   Esto se aplica a TODOS los combos de todos los formularios
+   (ClaseSiNo, ClaseLocalExterior, ClaseMedioGeneracion, etc.).
+Regla: cuando se agrega un nuevo catálogo (ClaseXxx), verificar que
+TODAS sus etiquetas existan en idiomas_*.dart. getTexto devuelve la
+clave si falta, y el usuario ve el nombre de la clave en pantalla.
+Pendiente: flutter analyze + build web + deploy + Ctrl+Shift+R + 7
+puntos en Chrome.
+
+115. CAP/CAN VALIDAR + CLASEMEDIOGENERACION + RANGO (2026-12-12)
+------------------------------------------------------------------------
+Confirmado: can_validar.dart = capa de negocios (validaciones que
+requieren BD). cap_validar.dart = capa de presentación (validaciones
+sin BD). Regla del proyecto: validaciones siempre en uno de esos 2
+archivos, nunca dispersas en formularios.
+Revisión de idiomas_validaciones.dart y cap_validar.dart (los envió el
+usuario): faltan las 3 claves i18n (validNumeroTimbradoOchoDigitos,
+validNumeroTimbradoRango, validUltimoDocumentoFormato) y las 2 funciones
+(validarNumeroTimbrado, validarUltimoDocumento). Se agregaron.
+Rango del Número de Timbrado: 10000001..99999998, coherente con el
+CHECK de D_TIMBRADO (VALUE > '10000000' AND VALUE < '99999999'). El
+usuario confirmó que el CHECK es correcto (ya no existen timbrados
+menores a 10000000). Se alinearon Flutter y backend a ese rango.
+BUG del "Medio de generación inválido": ClaseMedioGeneracion.autoImpresores
+= 'AUTO' (alfabético), pero el backend valida [1, 3, 6, 7] (códigos de
+D_MEDIO_GENERACION). El form envía 'AUTO', el backend hace
+int.tryParse('AUTO') ?? 0 → recibe 0 → "inválido". Fix: los valores de
+listValores deben ser '1', '3', '6', '7'. Pendiente: pegar las líneas
+86-110 de listas.dart para dar el BUSCA/REEMPLAZA exacto de
+ClaseMedioGeneracion. No aplicar a ciegas (puede usarse en compras/
+ventas).
+Nota: el usuario prefiere mover validaciones al cap/can validar en lugar
+de dejarlas inline en los formularios. Las validaciones cruzadas que
+dependen del registro completo (ej. al menos un AFE* en 'S') siguen en
+funcValidarRegistro del formulario porque necesitan el map completo;
+las de campo individual van a cap_validar.
+Pendiente: aplicar los 4 fixes (cap_validar, idiomas_validaciones,
+timbrados_propios, backend), pegar listas.dart 86-110, deploy backend,
+flutter analyze + build + deploy + Ctrl+Shift+R, reintentar grabado.
+
+118. MIGRADOR — BUG DE BLOBs MULTILÍNEA (2026-12-13)
+------------------------------------------------------------------------
+Síntoma: cualquier request a /api/conta/* falla con 500 "Error al
+sincronizar Base de Datos: FirebirdException... Token unknown - line 41,
+column 1 - VIEW_NAME".
+Causa raíz: RDB$VIEW_SOURCE, RDB$PROCEDURE_SOURCE y RDB$TRIGGER_SOURCE
+son BLOBs con saltos de línea internos. _parseListOutput recibe el
+stdout de isql con SET LIST ON y trata cada línea del BLOB como una fila
+nueva: descarta las <32 chars, parsea las >32 como name:value, y
+termina pegando el nombre de la SIGUIENTE vista al final del DDL. El
+DDL resultante tiene VIEW_NAME en la línea 41 → Firebird lo rechaza.
+Fix: nuevo FirebirdService.queryRaw(sql) que corre con SET LIST OFF +
+SET BLOB ALL y devuelve el stdout crudo (contenido literal del BLOB).
+_leerVistas, _leerProcedimientos y _leerTriggers se reescriben:
+  1. Query escalar para obtener solo los NOMBRES (sin BLOB).
+  2. Para cada nombre, queryRaw con el BLOB específico.
+  3. .trimRight() para quitar el newline final de isql.
+El DDL resultante es limpio: CREATE OR ALTER VIEW ... AS SELECT\n ...
+Nota aparte: el migrador corre en cada request (resolverBaseDatos →
+sincronizar). Con cache hit es 1 microsegundo. Con cache miss (falla
+o versión nueva) es caro. Recomendación futura: mover el sync a LOGIN
+solamente, no a resolverBaseDatos. Anotado, no urgente.
+Pendiente: deploy + probar GET /api/conta/timbrados-proveedores (sin
+error) + las 5 pruebas PowerShell de TIMBRADOS_PROVEEDORES del turno
+117 + los 10 puntos en Chrome.
+
+133. TIMBRADOS_PROVEEDORES BACKEND CERRADO (2026-12-13)
+------------------------------------------------------------------------
+5/5 pruebas PowerShell pasaron:
+  GET inicial → [].
+  POST crear → null.
+  GET tras crear → 1 fila completa con proveedorCodigo:"DI0001",
+    proveedorEtiqueta:"DI0001 - DISTRIBUIDORA DEL SUR S.A.",
+    numero:"12345678", fechaInicio:"01/01/2026", fechaFin:"31/12/2026",
+    medioGeneracion:1, afectaFactura:"S", estado:"A".
+  Sin afectaciones → HTTP 400.
+  Sin proveedor → HTTP 400.
+Firebird: tail -6 muestra última entrada en 20:23:29 (crash pre-guard).
+Sin crashes nuevos post-pruebas. El guard del migrador funciona (§127,
+§130).
+Nota de entorno: el usuario desarrolla Flutter en Windows 10 Pro. Los
+comandos de Flutter van en PowerShell con rutas D:\... (no /d/...).
+Anotado para no repetir.
+Pendiente: flutter analyze + build web en PowerShell + deploy al VPS +
+Ctrl+Shift+R + los 10 puntos en Chrome (Proveedor asistido, 11 campos
+sin Último Documento, casos borde, FR "Fournisseur").
+Después de TIMBRADOS_PROVEEDORES: decidir próximo hito (CUENTAS el más
+complejo, o Compras/Ventas/Asientos que ya tienen los timbrados listos).
+
+134. FALTA IMPORT cap_validar EN timbrados_proveedores.dart (2026-12-13)
+------------------------------------------------------------------------
+Error de compilación: timbrados_proveedores.dart:168:49 usa
+ClaseCapValidar.validarNumeroTimbrado pero no importa
+validaciones/cap_validar.dart. Olvido del bloque §117.
+Fix: agregar 'import ../../generales/validaciones/cap_validar.dart';'
+en orden alfabético (entre utilitarios/formatos y varios/listas).
+Después: flutter analyze (esperado 12 info preexistentes, 0 errores),
+flutter build web (debe compilar), deploy, Ctrl+Shift+R, 10 puntos en
+Chrome.
+Los 12 info son todos preexistentes: login.dart:143, login_ant.dart:159,
+cap_validar.dart:601, abm_comun.dart:327, campo_formulario.dart:395,
+campo_formulario.dart:651, campo_formulario.dart:654,
+formulario_cabecera_detalle.dart:2, grilla_detalles.dart:477,
+partir_lectura.dart:57/88/90. Ninguno nuevo.
+Pendiente: aplicar el import, flutter analyze, build, deploy, 10 puntos
+en Chrome. Con eso TIMBRADOS_PROVEEDORES cierra y se decide el próximo
+hito.
+
+135. GRILLA — MOSTRAR ETIQUETA EN CAMPOS ASISTIDOS (2026-12-13)
+------------------------------------------------------------------------
+Síntoma: en Timbrados Proveedores la grilla mostraba el ID del
+proveedor ('1') en lugar de la etiqueta visible ('DI0001 - DISTRIBUIDORA
+DEL SUR S.A.'). Mismo bug latente en Clientes, Empresa, Sucursales,
+Configuración, Proveedores: todos los campos asistidos (con
+sClaveEtiqueta) mostraban el ID en la grilla.
+Causa: ClaseGrillaRegistros lee siempre oRegistro[oCampo.sClave]
+(el ID), nunca sClaveEtiqueta (la etiqueta visible).
+Fix en abm_comun.dart (3 bloques):
+  1. Celda de la grilla: (oRegistro[oCampo.sClaveEtiqueta ??
+     oCampo.sClave] ?? '').toString().
+  2. Menú contextual: mismo patrón.
+  3. Copiar fila: mismo patrón.
+Retrocompatible: campos sin sClaveEtiqueta (texto, número, lista) no
+cambian. Solo afecta a los asistidos.
+El filtro de la grilla sigue funcionando porque filtra por todos los
+valores del registro, incluido sClaveEtiqueta.
+Pendiente: flutter analyze, build web, deploy, Ctrl+Shift+R, probar en
+Chrome los 8 puntos (grilla de Timbrados Proveedores con etiqueta,
+Clientes con etiqueta de localidad, etc.).
+Con eso TIMBRADOS_PROVEEDORES cierra definitivamente.
+
 ========================================================================
 FIN DEL CONTEXTO
 ========================================================================
