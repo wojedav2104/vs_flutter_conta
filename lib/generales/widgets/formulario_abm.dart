@@ -26,6 +26,7 @@ class ClaseFormularioAbm extends StatefulWidget {
     this.funcEtiquetaGrupo,
     this.funcGrabar,
     this.funcValidarRegistro,
+    this.oHeader,
     required this.listCampos,
     required this.listRegistros,
     required this.oPreferencias,
@@ -66,8 +67,12 @@ class ClaseFormularioAbm extends StatefulWidget {
   final ClasePreferencias oPreferencias;
   final String            sTitulo;
 
+  /// Widget opcional que se muestra arriba de todo el formulario (ej: filtros de la pantalla).
+  final Widget?           oHeader;
+
   @override
   State<ClaseFormularioAbm> createState() => ClaseEstadoFormularioAbm();
+
 }
 
 class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {

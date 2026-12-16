@@ -10,7 +10,11 @@ chmod		(change mode. Cambia los permisos de acceso de archivos y directorios. r(
 
 chown		(change owner. Cambia el usuario propietario y, opcionalmente, el grupo asignado a uno o más archivos o directorios)
 		 	Sintaxis: sudo chown [OPCIONES] [USUARIO][:GRUPO] ARCHIVO_O_DIRECTORIO
-		 	Ejemplo: sudo chown elizabeth archivo.txt
+		 	Ejemplo:  sudo chown elizabeth archivo.txt
+
+grep		busca líneas con un texto o patrón específico dentro de archivos o en la salida de otros comandos
+			Sintaxis: grep [opciones] "patrón" [archivo...]
+			Ejemplo:  grep -inrl "error" /opt/apis
 
 ls -a		(ls=list, a=todos. Muestra los dueños y los grupos actuales de todos los archivos, incluyendo los ocultos)
 

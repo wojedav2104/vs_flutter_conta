@@ -1,0 +1,36 @@
+ El volumen de la unidad D es Data
+ El n£mero de serie del volumen es: 4ED3-3215
+
+ Directorio de D:\Flutter_aplicaciones\vs_conta
+
+15/12/2026  21:55    <DIR>          .
+15/12/2026  21:55    <DIR>          ..
+21/11/2026  16:45    <DIR>          .dart_tool
+05/12/2026  11:53             6.401 .flutter-plugins-dependencies
+15/12/2026  00:21    <DIR>          .git
+15/11/2026  12:53               820 .gitignore
+09/11/2026  17:10    <DIR>          .idea
+17/11/2026  20:52               964 .metadata
+22/11/2026  20:22             9.563 AGENTS.md
+09/11/2026  17:10             1.539 analysis_options.yaml
+09/11/2026  17:10    <DIR>          android
+22/11/2026  18:20    <DIR>          assets
+05/12/2026  19:53    <DIR>          build
+10/11/2026  00:07               184 devtools_options.yaml
+06/12/2026  06:09    <DIR>          Documentaci¢n
+15/12/2026  21:55                 0 ESTRUCTURA_ARBOL_CARPETAS.TXT
+15/12/2026  15:18            90.552 estructura_carpetas.txt
+21/11/2026  22:24    <DIR>          lectura
+14/11/2026  18:34    <DIR>          lib
+22/11/2026  16:29                80 opencode.json
+13/12/2026  17:30            19.263 pubspec.lock
+10/11/2026  00:04               901 pubspec.txt
+05/12/2026  11:53             1.506 pubspec.yaml
+09/11/2026  17:10               647 README.md
+09/11/2026  17:10    <DIR>          test
+16/11/2026  00:58    <DIR>          tool
+09/11/2026  17:10               859 vs_conta.iml
+09/11/2026  17:10    <DIR>          web
+09/11/2026  17:10    <DIR>          windows
+              14 archivos        133.279 bytes
+              15 dirs  903.903.133.696 bytes libres

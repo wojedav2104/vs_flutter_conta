@@ -948,9 +948,8 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
 }
 
 
-/// Estructura común de un formulario ABM: título, grilla lateral de registros
-/// y el área de formulario (pasada como widget) a la derecha.
-/// La botonera se ubica al pie del formulario.
+/// Estructura común de un formulario ABM: título, grilla lateral de registros y el área de formulario (pasada como widget) a la derecha. La botonera se ubica al pie del 
+/// formulario.
 class ClaseAndamiajeAbm extends StatelessWidget {
 
   const ClaseAndamiajeAbm({
