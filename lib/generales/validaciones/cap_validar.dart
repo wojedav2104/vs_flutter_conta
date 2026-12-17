@@ -457,16 +457,13 @@ class ClaseCapValidar {
 
   /// true si sValor tiene el formato de cuenta 99.99.99.99.99: el primer grupo tiene 1 o 2 dígitos y los demás exactamente 2 dígitos, separados por puntos, hasta 5 grupos.
   /// Ejemplos válidos: 1, 1.01, 2.03.01, 3.05.02.09, 10.02.05.03.04.
-  static bool esFormatoCuenta(String sValor) =>
-      RegExp(r'^\d{1,2}(\.\d{2}){0,4}$').hasMatch(sValor.trim());
+  static bool esFormatoCuenta(String sValor) => RegExp(r'^(?:\d{2}| ?\d)(?:\.\d{2}){0,4}$').hasMatch(sValor.trim());
 
   /// Cantidad de grupos de la cuenta (1.01.04 → 3).
-  static int contarGruposCuenta(String sNumeroCuenta) =>
-      sNumeroCuenta.trim().isEmpty ? 0 : sNumeroCuenta.trim().split('.').length;
+  static int contarGruposCuenta(String sNumeroCuenta) => sNumeroCuenta.trim().isEmpty ? 0 : sNumeroCuenta.trim().split('.').length;
 
   /// Cantidad de dígitos de la cuenta (ignora los puntos) (1.01.04 → 4).
-  static int contarDigitosCuenta(String sNumeroCuenta) =>
-      sNumeroCuenta.trim().replaceAll('.', '').length;
+  static int contarDigitosCuenta(String sNumeroCuenta) => sNumeroCuenta.trim().replaceAll('.', '').length;
 
   /// Cuenta superior determinística: el grupo anterior.
   /// 1.03.02 → '1.03' ; 10.02 → '10' ; raíz (un solo grupo) → ''.
@@ -485,14 +482,79 @@ class ClaseCapValidar {
     return null;
   }
 
+  /// Normaliza el número de cuenta al formato canónico de la BD (opción 1):
+  ///   "1"    → " 1"    (1 dígito → espacio + dígito)
+  ///   "01"   → " 1"    (2 dígitos con 0 inicial → espacio + 2º dígito)
+  ///   "10"   → "10"    (2 dígitos sin 0 inicial → sin cambio)
+  ///   "1.01" → " 1.01" ; "01.01" → " 1.01" ; "10.01" → "10.01"
+  /// Idempotente. Igual que el trigger BIU_CUENTAS_NORMALIZA en Firebird.
+  static String funcNormalizarNumeroCuenta(String sValor) {
+    final String s = sValor.trim();
+    if (s.isEmpty) return s;
+    final int iPunto = s.indexOf('.');
+    final String sG1    = (iPunto >= 0) ? s.substring(0, iPunto) : s;
+    final String sResto = (iPunto >= 0) ? s.substring(iPunto)    : '';
+    if (sG1.length == 1 && sG1 != ' ') {
+      return ' $sG1$sResto';
+    }
+    if (sG1.length == 2 && sG1.startsWith('0')) {
+      return ' ${sG1.substring(1)}$sResto';
+    }
+    return s;
+  }
+
+  /// Valida que la cuenta tenga un padre válido en la lista actual (validación en memoria: no consulta la BD).
+  ///   · Subcuenta (sNumeroSubcuenta != ''): debe existir en la lista la cuenta padre (mismo numeroCuenta, subcuenta vacía).
+  ///   · Cuenta de nivel > 1: debe existir al menos una cuenta no asentable, con subcuenta vacía, nivel menor y número menor.
+  ///   · Cuenta raíz (nivel 1): siempre OK (no tiene padre).
+  /// sPrefijo: 'pri' (árbol principal) o 'alt' (árbol alternativo).
+  static String? validarCuentaSuperiorEnLista(
+    String sNumeroCuenta,
+    String sNumeroSubcuenta,
+    List<Map<String, dynamic>> listCuentas,
+    String sPrefijo,
+    String sIdioma,
+  ) {
+
+    final String sCuenta = sNumeroCuenta.trim();
+    final String sSub    = sNumeroSubcuenta.trim();
+    final int    iGrupos = contarGruposCuenta(sCuenta);
+
+    if (iGrupos == 0) return null;
+
+    if (sSub.isNotEmpty) {
+      final bool bPadre = listCuentas.any((Map<String, dynamic> o) {
+        final String n = (o['${sPrefijo}NumeroCuenta']    ?? '').toString().trim();
+        final String s = (o['${sPrefijo}NumeroSubcuenta'] ?? '').toString().trim();
+        return n == sCuenta && s.isEmpty;
+      });
+      if (!bPadre) return ClaseIdiomas.getTexto('planErrSubcuentaPadreNoExiste', sIdioma);
+      return null;
+    }
+
+    if (iGrupos == 1) return null;
+
+    final bool bPadre = listCuentas.any((Map<String, dynamic> o) {
+      final String n = (o['${sPrefijo}NumeroCuenta']    ?? '').toString().trim();
+      final String s = (o['${sPrefijo}NumeroSubcuenta'] ?? '').toString().trim();
+      final String a = (o['${sPrefijo}Asentable']       ?? '').toString().trim();
+      final int   iN = int.tryParse((o['${sPrefijo}Nivel'] ?? '').toString()) ?? 0;
+      return s.isEmpty && a == 'N' && iN < iGrupos && n.compareTo(sCuenta) < 0;
+    });
+
+    if (!bPadre) return ClaseIdiomas.getTexto('planErrCuentaSuperiorNoExiste', sIdioma);
+
+    return null;
+
+  }
+
   /// El nivel de la cuenta debe estar entre 1 y 5.
   static String? validarNivelCuenta(String sValor, String sEtiqueta, String sIdioma) {
     final String? sError = validarSoloEntero(sValor, sEtiqueta, sIdioma);
     if (sError != null) return sError;
     final int iNivel = int.tryParse(sValor.trim()) ?? 0;
     if (iNivel < 1 || iNivel > 5) {
-      return ClaseIdiomas.getTexto('validNivelCuenta', sIdioma)
-          .replaceAll('{0}', sEtiqueta);
+      return ClaseIdiomas.getTexto('validNivelCuenta', sIdioma).replaceAll('{0}', sEtiqueta);
     }
     return null;
   }

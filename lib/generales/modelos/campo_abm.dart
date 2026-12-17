@@ -45,6 +45,7 @@ class ClaseCampoAbm {
     this.funcActualizarEstado,
     this.funcBuscarAsistida,
     this.funcMascara,
+    this.funcValidarAlPerderFoco,
     this.funcValidarCampo,
   });
 
@@ -100,6 +101,9 @@ class ClaseCampoAbm {
 
   /// Validación específica del campo. Recibe el valor y el idioma actual.
   final String? Function(String sValor, String sIdioma)? funcValidarCampo;
+
+  /// Validación al perder el foco (opcional). Si devuelve un mensaje, se muestra y el foco vuelve al campo. Se usa para validaciones que conviene avisar apenas el usuario sale del campo (ej: formato de número de cuenta).
+  final String? Function(String sValor, String sIdioma)? funcValidarAlPerderFoco;
 
   /// Búsqueda asistida (ENTER sobre campo vacío → lista). Devuelve [{id, etiqueta}, ...] o null si no hay opciones. Al elegir, el widget guarda el id en sClave y la etiqueta en 
   /// sClaveEtiqueta. Si es null, el campo se comporta como texto normal.

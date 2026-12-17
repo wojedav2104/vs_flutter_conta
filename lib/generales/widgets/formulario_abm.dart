@@ -7,6 +7,7 @@ import '../utilitarios/formatos.dart';
 import 'abm_comun.dart';
 import 'ventana_mensaje.dart';
 
+
 /// Formulario ABM genérico para tablas de múltiples registros.
 ///
 /// Cabecera con los botones ABM, formulario a la derecha (con pestañas si los campos tienen grupo) y grilla de registros a la izquierda. La estructura compartida vive en 
@@ -17,6 +18,7 @@ import 'ventana_mensaje.dart';
 class ClaseFormularioAbm extends StatefulWidget {
 
   const ClaseFormularioAbm({
+
     super.key,
     this.bPermitirEncontrar   = true,
     this.bTablaUnSoloRegistro = false,
@@ -25,8 +27,8 @@ class ClaseFormularioAbm extends StatefulWidget {
     this.funcBorrar,
     this.funcEtiquetaGrupo,
     this.funcGrabar,
+    this.funcSiguienteFoco,
     this.funcValidarRegistro,
-    this.oHeader,
     required this.listCampos,
     required this.listRegistros,
     required this.oPreferencias,
@@ -52,6 +54,10 @@ class ClaseFormularioAbm extends StatefulWidget {
   /// Validación cruzada del registro completo (o null si es válido).
   final String? Function(Map<String, dynamic> oRegistro)? funcValidarRegistro;
 
+  /// Al perder el foco de un campo, devuelve la clave del campo al que hay que mover el foco (o null si no hay que moverlo).
+  /// Recibe la clave del campo que perdió el foco y los valores actuales del formulario.
+  final String? Function(String sClave, Map<String, String> mapValores)? funcSiguienteFoco;
+
   /// Callback de grabación al backend. Recibe el registro (map de strings). Devuelve null si OK, string si falló. Si es null, el form graba solo en listRegistros (modo sin persistencia).
   final Future<String?> Function(Map<String, dynamic> oRegistro)? funcGrabar;
 
@@ -67,13 +73,11 @@ class ClaseFormularioAbm extends StatefulWidget {
   final ClasePreferencias oPreferencias;
   final String            sTitulo;
 
-  /// Widget opcional que se muestra arriba de todo el formulario (ej: filtros de la pantalla).
-  final Widget?           oHeader;
-
   @override
   State<ClaseFormularioAbm> createState() => ClaseEstadoFormularioAbm();
 
 }
+
 
 class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
 
@@ -137,10 +141,19 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
           if (oCampo.sClaveEtiqueta != null) oCampo.sClaveEtiqueta!: '',
         },
       };
+      // Aplicar auto-cálculos iniciales (resolver etiquetas derivadas de sValorDefecto, ej: sucursal).
+      final Map<String, String>? mapActualizaciones = widget.funcActualizarCampos?.call(mapValores);
+      if (mapActualizaciones != null) mapValores.addAll(mapActualizaciones);
       iRegistroAnterior = iRegistro;                    // para Cancelar
       iRegistro    = -1;
       bModoEdicion = true;
       bPedirFoco   = true;                              // ← CAMBIO item 10
+    });
+    // Foco explícito en el primer campo habilitado (ej: ejercicio en cuentas.dart). Es más confiable que la auto-focus por bAutoFocus cuando el estado cambia de modo.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ClaseCampoAbm? oPrimero = _getPrimerCampoHabilitado();
+      if (oPrimero != null) _oLlaveFormulario.currentState?.enfocarCampo(oPrimero.sClave);
     });
   }
 
@@ -151,6 +164,11 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       mapValores   = _desdeRegistro(widget.listRegistros[iRegistro]);
       bModoEdicion = true;
       bPedirFoco   = true;                              // ← CAMBIO item 10
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ClaseCampoAbm? oPrimero = _getPrimerCampoHabilitado();
+      if (oPrimero != null) _oLlaveFormulario.currentState?.enfocarCampo(oPrimero.sClave);
     });
   }
 
@@ -301,6 +319,13 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
     };
   }
 
+  ClaseCampoAbm? _getPrimerCampoHabilitado() {
+    for (final ClaseCampoAbm oCampo in widget.listCampos) {
+      if (_getHabilitado(oCampo)) return oCampo;
+    }
+    return null;
+  }
+
   void _alCambiarCampo(String sClave, String sValor) {
     setState(() {
       mapValores[sClave] = sValor;
@@ -308,6 +333,13 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
           widget.funcActualizarCampos?.call(mapValores);
       if (mapActualizaciones != null) mapValores.addAll(mapActualizaciones);
     });
+  }
+
+  /// Al perder foco un campo, si el form define funcSiguienteFoco, mueve el foco al campo indicado.
+  void _alPerderFocoCampo(String sClave) {
+    final String? sSiguiente = widget.funcSiguienteFoco?.call(sClave, mapValores);
+    if (sSiguiente == null) return;
+    _oLlaveFormulario.currentState?.enfocarCampo(sSiguiente);
   }
 
   bool _getHabilitado(ClaseCampoAbm oCampo) {
@@ -396,13 +428,14 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       listRegistros   : widget.listRegistros,
       oFocoGrilla     : _oFocoGrilla,
       oFormulario     : ClaseFormularioCampos (
-        key                         : _oLlaveFormulario,            // ← CAMBIO item 14
-        bAutoFocus                  : bPedirFoco,                   // ← CAMBIO item 10
+        key                         : _oLlaveFormulario, 
+        bAutoFocus                  : bPedirFoco, 
         funcAlCambiarCampo          : _alCambiarCampo,
         funcAlCambiarCampoConClave  : _alCambiarCampo,
         funcAlPerderFoco            : widget.funcAlPerderFoco,
+        funcAlPerderFocoCampo       : _alPerderFocoCampo,
         funcEsHabilitado            : _getHabilitado,
-        funcEtiquetaGrupo           : widget.funcEtiquetaGrupo,     // ← CAMBIO etiqueta de grupo
+        funcEtiquetaGrupo           : widget.funcEtiquetaGrupo, 
         listCampos                  : widget.listCampos,
         mapValores                  : mapValores,
         sIdioma                     : getIdioma(),

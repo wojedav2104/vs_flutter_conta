@@ -223,7 +223,7 @@ class ContaService {
     } on DioException catch (oError) { return _mensajeError(oError); }
   }
 
-  // ── Plan de Cuentas ────────────────────────────────────────────────────
+    // ── Plan de Cuentas ────────────────────────────────────────────────────
 
   Future<List<Map<String, dynamic>>> listarCuentas({required int ejercicio, required int sucursal}) async {
     try {

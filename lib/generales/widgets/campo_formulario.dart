@@ -51,6 +51,7 @@ class ClaseCampoFormulario extends StatefulWidget {
     required this.funcAlCambiar,
     this.funcAlCambiarConClave,
     this.funcAlPerderFoco,
+    this.funcAlPerderFocoCampo,
     required this.mapValores,
     required this.oCampo,
     this.oFocoExterno,
@@ -78,7 +79,11 @@ class ClaseCampoFormulario extends StatefulWidget {
   /// Ejemplo: completar el guion y el dígito verificador del RUC ('8003214' → '8003214-5') al salir de la identificación.
   final String? Function(String sClave, String sValor, Map<String, String> mapValores)? funcAlPerderFoco;
 
+  /// Notificación de pérdida de foco (sin transformar el valor). La usa el formulario padre para mover el foco a otro campo (ej: al salir de Sucursal, enfocar Número de la cuenta). Recibe la clave del campo que perdió foco.
+  final void Function(String sClave)? funcAlPerderFocoCampo;
+
   final Map<String, String>                  mapValores;
+
   final ClaseCampoAbm                        oCampo;
 
   /// Nodo de foco externo (item 14): permite al formulario colocar el foco en este campo cuando el grabado encuentra un error en él.
@@ -167,6 +172,15 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     // Completa la fecha u hora según lo que alcanzó a teclear el usuario.
     if (widget.oCampo.oTipo == EnumTipoCampoAbm.fecha) _completarFecha();
     if (widget.oCampo.oTipo == EnumTipoCampoAbm.hora)  _completarHora();
+    // Completa con ceros a la izquierda al salir del campo (regla de subcuentas: '1' → '00001', '23' → '00023').
+    if (widget.oCampo.bCompletarCeros && widget.sValor.trim().isNotEmpty) {
+      final String sCompletado = funcCompletarCeros(widget.sValor, widget.oCampo.iAnchoCaracteres);
+      if (sCompletado != widget.sValor) {
+        oControl.text = sCompletado;
+        widget.funcAlCambiar(sCompletado);
+      }
+    }
+
     // Muestra la ventana de error si la fecha u hora no es posible, pero SOLO si el usuario se movió a otro campo de entrada. Si hizo clic en un botón (Cancelar, Fin, Grabar, selector 
     // de fecha, borrar) — con o sin foco, habilitado o deshabilitado — no se valida: termina o descarta la edición, o corrige con un botón, y Grabar valida todo al grabar. Se espera 
     // al próximo frame para saber dónde quedó el foco.
@@ -185,10 +199,26 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       oControl.text = sNuevo;
       widget.funcAlCambiar(sNuevo);
     }
+
+    // Notificar al form que este campo perdió foco (para mover foco a otro campo).
+    widget.funcAlPerderFocoCampo?.call(widget.oCampo.sClave);
+
+    // Validación al perder el foco (opcional por campo). Si falla, mostrar error y re-enfocar el campo.
+    if (widget.oCampo.funcValidarAlPerderFoco != null && widget.sValor.trim().isNotEmpty) {
+      final String? sError = widget.oCampo.funcValidarAlPerderFoco!(widget.sValor, widget.sIdioma);
+      if (sError != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          if (oFoco.hasFocus) return;
+          if (!_focoEnOtroCampo()) return;
+          await funcMostrarError(context, widget.sIdioma, ClaseIdiomas.getTexto('aplicacion', widget.sIdioma), sError);
+          if (mounted) oFoco.requestFocus();
+        });
+      }
+    }
   }
 
-  /// Muestra el número formateado según la máscara. Solo cambia el texto
-  /// visible: el valor interno queda plano.
+  /// Muestra el número formateado según la máscara. Solo cambia el texto visible: el valor interno queda plano.
   void _mostrarNumeroFormateado() {
     if (widget.oCampo.oTipo != EnumTipoCampoAbm.numero) return;
     final String? sMascara = _getMascara();

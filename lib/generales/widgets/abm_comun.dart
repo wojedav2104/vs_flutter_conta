@@ -115,6 +115,7 @@ class ClaseFormularioCampos extends StatefulWidget {
     required this.funcAlCambiarCampo,
     this.funcAlCambiarCampoConClave,
     this.funcAlPerderFoco,
+    this.funcAlPerderFocoCampo,
     required this.funcEsHabilitado,
     this.funcEtiquetaGrupo,
     this.funcExtraGrupo,
@@ -130,21 +131,20 @@ class ClaseFormularioCampos extends StatefulWidget {
   /// Variante con clave explícita. La usan los campos asistidos para actualizar dos claves a la vez (ID + etiqueta). Si es null, el campo asistido cae al modo simple.
   final void Function(String sClave, String sValor) ? funcAlCambiarCampoConClave;
 
-
-  /// Transformación del valor al salir del campo (devuelve el valor nuevo o null si no cambia). Recibe la clave del campo, el valor actual y los valores internos del formulario. 
-  /// Se pasa a cada ClaseCampoFormulario.
+  /// Transformación del valor al salir del campo (devuelve el valor nuevo o null si no cambia). Recibe la clave del campo, el valor actual y los valores internos del 
+  /// formulario.  Se pasa a cada ClaseCampoFormulario.
   final String? Function(String sClave, String sValor, Map<String, String> mapValores)? funcAlPerderFoco;
+
+  /// Notificación de pérdida de foco. Se pasa a cada ClaseCampoFormulario.
+  final void Function(String sClave)? funcAlPerderFocoCampo;
 
   final bool Function(ClaseCampoAbm oCampo)        funcEsHabilitado;
 
-  /// Etiqueta personalizada de cada pestaña de grupo (opcional). Recibe la
-  /// clave del grupo; si no se provee, se usa el texto traducido de la clave.
+  /// Etiqueta personalizada de cada pestaña de grupo (opcional). Recibe la clave del grupo; si no se provee, se usa el texto traducido de la clave.
   final String Function(String sClaveGrupo)?       funcEtiquetaGrupo;
 
-  /// Contenido extra que se muestra debajo de los campos de un grupo, dentro
-  /// de su pestaña (ej: la grilla de detalles de Compras, en la pestaña
-  /// Detalles, debajo de los importes). Recibe la clave del grupo y devuelve
-  /// null si el grupo no tiene contenido extra.
+  /// Contenido extra que se muestra debajo de los campos de un grupo, dentro de su pestaña (ej: la grilla de detalles de Compras, en la pestaña Detalles, debajo de los 
+  /// importes). Recibe la clave del grupo y devuelve null si el grupo no tiene contenido extra.
   final Widget? Function(String sGrupo)?           funcExtraGrupo;
   final List<ClaseCampoAbm>                        listCampos;
   final Map<String, String>                        mapValores;
@@ -154,17 +154,14 @@ class ClaseFormularioCampos extends StatefulWidget {
   State<ClaseFormularioCampos> createState() => ClaseEstadoFormularioCampos();
 }
 
-class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
-    with SingleTickerProviderStateMixin {
+
+class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with SingleTickerProviderStateMixin {
 
   /// Controlador de las pestañas de los grupos (si los hay).
   late final TabController oControladorPestanas;
 
-  /// Un nodo de foco por campo: lo usa el campo y también el formulario
-  /// para colocar el foco en el primer campo con error (item 14). La llave
-  /// es el campo mismo: una clave puede repetirse en varios grupos (ej: los
-  /// importes de solo lectura de la pestaña Detalles de Compras) y cada campo
-  /// necesita su propio nodo.
+  /// Un nodo de foco por campo: lo usa el campo y también el formulario para colocar el foco en el primer campo con error (item 14). La llave es el campo mismo: una clave 
+  /// puede repetirse en varios grupos (ej: los importes de solo lectura de la pestaña Detalles de Compras) y cada campo necesita su propio nodo.
   late final Map<ClaseCampoAbm, FocusNode> mapFocos;
 
   @override
@@ -190,8 +187,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
     super.dispose();
   }
 
-  /// Coloca el foco del teclado en el campo indicado (item 14). Si el campo
-  /// está en una pestaña, primero la muestra y luego pide el foco.
+  /// Coloca el foco del teclado en el campo indicado (item 14). Si el campo está en una pestaña, primero la muestra y luego pide el foco.
   void enfocarCampo(String sClave) {
     final List<String> listGrupos = _getListGrupos();
     int iGrupo = -1;
@@ -223,11 +219,9 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
     return listSalida;
   }
 
-  /// Ficha de pestaña (regla UI/UX "fácil visualización"): las pestañas se
-  /// distinguen a simple vista como fichas con fondo y borde propios. La
-  /// pestaña activa usa el color primario del contenedor, borde marcado y
-  /// texto en negrita; las inactivas, un fondo neutro con borde suave.
-  /// Toda pestaña futura de la aplicación debe seguir esta misma regla.
+  /// Ficha de pestaña (regla UI/UX "fácil visualización"): las pestañas se distinguen a simple vista como fichas con fondo y borde propios. La pestaña activa usa el color 
+  /// primario del contenedor, borde marcado y texto en negrita; las inactivas, un fondo neutro con borde suave. Toda pestaña futura de la aplicación debe seguir esta misma 
+  /// regla.
   Widget _construirPestana(
     BuildContext oContexto, {
     required String sTexto,
@@ -238,8 +232,9 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
     return Material(
       type : MaterialType.transparency,
       child: InkWell(
-        borderRadius : BorderRadius.circular(ClaseGenRadios.dPequeno),
-        onTap        : () => oControladorPestanas.animateTo(iIndice),
+        canRequestFocus : false,
+        borderRadius    : BorderRadius.circular(ClaseGenRadios.dPequeno),
+        onTap           : () => oControladorPestanas.animateTo(iIndice),
         child : Container(
           alignment : Alignment.center,
           padding   : const EdgeInsets.symmetric(
@@ -272,9 +267,8 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
   @override
   Widget build(BuildContext oContexto) {
 
-    // Ancho real de un carácter del texto (medido con el estilo y la escala
-    // con los que se dibuja): se mide antes de calcular los anchos de los
-    // campos (regla UI/UX: el valor del campo nunca se corta).
+    // Ancho real de un carácter del texto (medido con el estilo y la escala con los que se dibuja): se mide antes de calcular los anchos de los campos 
+    //(regla UI/UX: el valor del campo nunca se corta).
     ClaseCampoAbm.medirAnchoCaracter(oContexto);
 
     // Primer campo habilitado → recibir foco al entrar en edición.
@@ -314,9 +308,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
               children: _construirCampos(listComunes, oPrimeroHabilitado),
             ),
           ),
-        // Regla UI/UX (fácil visualización): cada pestaña es una ficha
-        // visible con fondo y borde propios; la activa se resalta con el
-        // color primario y texto en negrita.
+        // Regla UI/UX (fácil visualización): cada pestaña es una ficha visible con fondo y borde propios; la activa se resalta con el color primario y texto en negrita.
         Padding(
           padding : const EdgeInsets.symmetric(
             horizontal : ClaseGenEspacios.dEspacio16,
@@ -355,11 +347,9 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
     );
   }
 
-  // Regla UI/UX: los campos con el mismo iFila (> 0) comparten fila; los
-  // demás van uno por fila. Los campos de una fila compartida reparten el
-  // ancho disponible en proporción a su ancho mínimo (bAnchoFlexible).
-  List<Widget> _construirCampos(
-      List<ClaseCampoAbm> listCampos, ClaseCampoAbm? oPrimeroHabilitado) {
+  // Regla UI/UX: los campos con el mismo iFila (> 0) comparten fila; los demás van uno por fila. Los campos de una fila compartida reparten el ancho disponible en proporción 
+  // a su ancho mínimo (bAnchoFlexible).
+  List<Widget> _construirCampos(List<ClaseCampoAbm> listCampos, ClaseCampoAbm? oPrimeroHabilitado) {
     final Map<int, List<ClaseCampoAbm>> mapFilas = <int, List<ClaseCampoAbm>>{};
     int iFilaPropia = -1;
     for (final ClaseCampoAbm oCampo in listCampos) {
@@ -372,13 +362,9 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
     ];
   }
 
-  // Regla UI/UX (spec 00_03_01, ancho mínimo): cada campo de la fila ocupa
-  // su ancho natural (etiqueta + control) y nunca se estira más de él. Si
-  // la fila no cabe en el ancho del formulario, los campos se angostan
-  // proporcionalmente a su ancho natural (FlexFit.loose + tope máximo).
-  // Aplica también a las filas de un solo campo (ej: "Carpeta para
-  // Marangatú", de 100 caracteres): sin este ajuste, las etiquetas anchas
-  // más los campos largos desbordaban el ancho del formulario.
+  // Regla UI/UX (spec 00_03_01, ancho mínimo): cada campo de la fila ocupa su ancho natural (etiqueta + control) y nunca se estira más de él. Si la fila no cabe en el ancho 
+  // del formulario, los campos se angostan proporcionalmente a su ancho natural (FlexFit.loose + tope máximo). Aplica también a las filas de un solo campo 
+  //(ej: "Carpeta para Marangatú", de 100 caracteres): sin este ajuste, las etiquetas anchas más los campos largos desbordaban el ancho del formulario.
   Widget _construirFila(
     List<ClaseCampoAbm> listFila, ClaseCampoAbm? oPrimeroHabilitado) {
     return Row(
@@ -405,9 +391,8 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
     );
   }
 
-  /// Contenido de una pestaña: los campos del grupo y, si el grupo tiene
-  /// contenido extra, ese contenido debajo de los campos ocupando el alto que
-  /// sobra (los campos se desplazan solos si no caben).
+  /// Contenido de una pestaña: los campos del grupo y, si el grupo tiene contenido extra, ese contenido debajo de los campos ocupando el alto que sobra (los campos se 
+  /// desplazan solos si no caben).
   Widget _construirContenidoPestana(
       BuildContext oContexto, String sGrupo, ClaseCampoAbm? oPrimeroHabilitado) {
     final List<ClaseCampoAbm> listCamposGrupo = widget.listCampos
@@ -452,6 +437,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>
       funcAlCambiar         : (String sValor) => widget.funcAlCambiarCampo(oCampo.sClave, sValor),
       funcAlCambiarConClave : widget.funcAlCambiarCampoConClave,
       funcAlPerderFoco      : widget.funcAlPerderFoco,
+      funcAlPerderFocoCampo : widget.funcAlPerderFocoCampo,
       mapValores            : widget.mapValores,
       oCampo                : oCampo,
       oFocoExterno          : mapFocos[oCampo],
@@ -717,8 +703,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
         ? listFiltrados.sublist(iInicio, iFin)
         : <Map<String, dynamic>>[];
 
-    // ← CAMBIO item 23: el foco del teclado queda en la grilla y las
-    //   flechas arriba/abajo mueven la selección.
+    // ← CAMBIO item 23: el foco del teclado queda en la grilla y las flechas arriba/abajo mueven la selección.
     return Focus(
       focusNode     : oFocoGrilla,
       onKeyEvent    : _alPulsarTecla,

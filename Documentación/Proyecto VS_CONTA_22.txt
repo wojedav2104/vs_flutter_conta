@@ -1,0 +1,846 @@
+========================================================================
+CONTEXTO DE SESIÓN — VS_CONTA
+Fecha: 2026-12-16 (actualizado; cierre anterior 2026-12-10)
+Propósito: Continuar el desarrollo sin perder contexto.
+Sesiones previas:
+  2026-12-01 (migración) · 2026-12-02 (diseño) · 2026-12-03 (Hito 1)
+  2026-12-05 (Hito 2) · 2026-12-06 (_SERVID, país, JSON, encoding)
+  2026-12-07 (empresa, configuración, i18n refactor)
+  2026-12-10 (clientes, proveedores, timbrados, config Marangatú)
+  2026-12-16 (Plan de Cuentas — recién cerrado, pendiente de pulir)
+========================================================================
+
+1. ROL Y REGLAS DEL ASISTENTE
+------------------------------------------------------------------------
+- Rol: experto en Dart/Flutter (últimas estables), SOLID, DRY, KISS, YAGNI, UI/UX, instalación Linux, VPS, Firebird 2.5.9.
+- Rutas completas para todo archivo .dart (regla 2026-12-06: SIEMPRE la ruta completa de cada archivo en las respuestas).
+- Cambios de código: mostrar "BUSCA" y "REEMPLAZA POR" por separado.
+- Líneas: backend 237 chars · Flutter 176 · contexto 145 (cuando no afecte legibilidad).
+- Lógica contable separada de widgets Flutter.
+- No alucinar: si hay duda, preguntar.
+- Español, trato de "tú", lenguaje asexuado.
+- Prefijos húngaros: s=String, i=int, b=bool, o=objeto, list=listas, func=funciones, Clase=clases propias. Nombres en español.
+- EN ESTE WINDOWS: usar SIEMPRE Invoke-RestMethod para la API, NUNCA curl.exe (bug PS 5.1 con JSON: mutila el body).
+- PS 5.1 envía body Latin-1 si se usa -Body "string". Para no-ASCII (acentos, ñ) usar: $empBytes = [System.Text.Encoding]::UTF8.GetBytes($json);
+  Invoke-RestMethod -Body $empBytes.
+- Después de CADA BUSCA/REEMPLAZA verificar con grep/findstr. Lección aprendida (§59): si no verificás, deploy fallido.
+- Después de cada refactor i18n o cambio en un .dart de UI:
+  flutter build web --release --base-dir /vs_conta/ + deploy + Ctrl+Shift+R
+  en Chrome. Si el usuario reporta "sigue igual", primero descartar caché.
+- PUPPY: en PuTTY no pegar scripts con `exit` directo (cierra la shell).
+  Usar subshell `( ... )` o `cat > archivo <<'EOF' ... EOF`.
+- En ISQL: caracteres fuera de Latin-1 fallan. D_TELEFONO, VARCHARs del proyecto, todo se maneja con latin1.decoder en stdout y latin1.encode en
+  stdin de ISQL (firebird_service.dart).
+- Antes de compilar el backend: dart analyze. Después: deploy (§5).
+- Formato del archivo de contexto: 145 chars por línea.
+
+2. ARQUITECTURA DECIDIDA
+------------------------------------------------------------------------
+- Backend Dart en VPS Ubuntu 22.04, escucha 0.0.0.0:8080 (Nginx en 127.0.0.1). Nginx delante con TLS (Let's Encrypt) para
+  www.vanguardiasystems.net.
+- Firebird 2.5.9 solo en 127.0.0.1:3050.
+- Clientes: Flutter Windows, Android, Web. Misma API HTTP/JSON.
+- Multi-tenant físico (Opción B):
+    /var/lib/firebird/vs_conta/
+    ├── modelos/
+    │   ├── seguridad_master.fdb   ← plantilla de seguridad
+    │   ├── conta_master.fdb       ← plantilla de contabilidad
+    │   └── config.json            ← {"ServidorNro": 1}
+    └── databases/<tenant>/
+        ├── seguridad.fdb
+        ├── asuncion.fdb  pozocolorado.fdb
+        └── comedor.fdb   consolidado.fdb
+- El cliente nunca envía rutas: envía alias lógico; backend resuelve con regex ^[a-z0-9_]{1,16}$ (tenant_resolver.dart).
+- Registro cerrado: los tenants los crea el operador del VPS por CLI.
+- Login: tenant + username + password. JWT + refresh persistido en BD. Access 15 min, refresh 7 días. Argon2id (m=19456, t=2, p=1).
+- API Key de DeepSeek solo en el VPS (env). IA no usada aún.
+- CORS: en producción NO se necesita (mismo origen). Windows/Android no son navegadores. En server.dart: ALLOW_ORIGIN='*' actual, condicionar
+  a flag cuando se toque. Eliminar 'X-Empresa' de headers permitidos.
+  X-BaseDatos SÍ debe ir en headers permitidos.
+- Multi-servidor: config.json con ServidorNro. TODOS los tenants del
+  server comparten el número. PK compuesta (SERVID, IDENTI) en cada
+  tabla. JWT multi-servidor (agregar 'servidor' en claims) es deuda
+  media-alta.
+- Acceso a Firebird vía ISQL ahora; FFI (fbclient.so) después.
+- No separar backend (/api/conta/* dentro de /opt/apis). Cuando llegue Facturación, la separación es mecánica.
+
+3. BASE DE DATOS DE SEGURIDAD (PLANTILLA Y TENANTS)
+------------------------------------------------------------------------
+Archivo plantilla: /var/lib/firebird/vs_conta/modelos/seguridad_master.fdb
+Script: D:\Flutter_aplicaciones\vs_conta\lib\generales\basesdatos\seguridad_master.sql
+
+Tablas: TENANT (singular, 1 fila), BASES_DATOS, USUARIOS, PERMISOS_BD,
+REFRESH_TOKENS, ACCESOS.
+
+  TENANT: TEN_IDENTI(1), TEN_NOMBRE(016 UQ), TEN_FHACCE, TEN_CREADO.
+  BASES_DATOS: BDD_IDENTI(PK), BDD_NOMBRE(060 UQ), BDD_DESCRI(250), BDD_ACTIVA(D_BOOLEAN), BDD_CREADA. (BDD_SERVID en _SERVID.)
+  USUARIOS: USR_IDENTI(PK), USR_NOMBRE(016 UQ), USR_PASSWO(250), USR_EMAILX(042 UQ), USR_ACTIVO, USR_IDEBDI(FK BASES_DATOS, antes USR_IDEBDD), USR_ADMINX, USR_CREADO, USR_SERVID.
+  PERMISOS_BD: PBD_IDENTI(PK), PBD_IDEUSU, PBD_IDEBDD, PBD_NIVELX(1-3), PBD_CONECT(D_BOOLEAN), UNIQUE(PBD_IDEUSU, PBD_IDEBDD), PBD_SERVID.
+  REFRESH_TOKENS: RFT_IDENTI(PK), RFT_IDEUSU(UQ), RFT_TOKENH(064 hex SHA-256), RFT_EXPIRA, RFT_VIGENT, RFT_CREADO, RFT_SERVID.
+  ACCESOS: ACC_IDENTI(PK), ACC_IDEUSU(UQ), ACC_PERMIS(JSON).
+
+Semántica de PBD_NIVELX (confirmada §24.1):
+  Nivel 1 → fila existe, PBD_CONECT='T'. Lectura + escritura.
+  Nivel 2 → fila existe, PBD_CONECT='T'. Solo lectura (backend rechaza
+            escrituras).
+  Nivel 3 → NO existe fila. Invisible.
+  PBD_CONECT es bloqueo administrativo ortogonal (vacaciones, etc.).
+  Backend valida SIEMPRE contra PERMISOS_BD (el frontend puede mentir).
+
+RFT_TOKENH = SHA-256 hex del refresh token del cliente (NO es credencial de conexión a BD de trabajo). Las conexiones a BD de trabajo usan
+FB_USER/FB_PASSWORD del servidor (env). El cliente nunca ve credenciales de Firebird.
+
+Vistas: V_SEGURIDAD_ABM_TENANT, _BASES_DATOS, _USUARIOS, _PERMISOS_BD, _TOKENS, _ACCESOS. Stored procedures: SP_SEGURIDAD_GRABAR_*, uno por
+tabla. Generators + triggers BI_*. Dominios: D_IDENTIFICADOR, D_NOMBRE_*, D_NIVEL(1-3), D_BOOLEAN('T'/'F'), D_FECHA_HORA, D_FOTOGRAFIA, D_COMENTARIOS.
+
+Usuarios reales en cluny/seguridad.fdb (prueba, se borrarán en prod):
+  FGONZALEZ (id=1, admin=T, base=asuncion, permisos 1/2/3/4)
+  HMARIA    (id=2, admin=T, base=pozocolorado, permisos 2/3)
+  CONSULTA  (id=3, admin=F, base=comedor, permisos 3/4)
+  Contraseñas: Fidel1, Maria1, Consulta1.
+
+4. ARCHIVOS DEL BACKEND EN /opt/apis
+------------------------------------------------------------------------
+  /opt/apis/bin/server.dart
+  /opt/apis/lib/config/config.dart     (tenantsRoot, securityTemplate,
+                                        businessTemplate, servidorNro,
+                                        marangatuRoot)
+  /opt/apis/lib/db/firebird_service.dart  (latin1 en stdout/stderr; latin1
+                                          en stdin; _parseValue respeta
+                                          strings con '0' inicial como string)
+  /opt/apis/lib/routes/auth_routes.dart   (login, refresh, logout)
+  /opt/apis/lib/routes/conta_routes.dart  (TODOS los /api/conta/*)
+  /opt/apis/lib/server.dart
+  /opt/apis/lib/infrastructure/jwt_service.dart
+  /opt/apis/lib/infrastructure/password_hasher.dart
+  /opt/apis/lib/application/auth_service.dart
+  /opt/apis/lib/application/auth_middleware.dart  (try/catch solo envuelve verifyAccessToken; inner(req) afuera)
+  /opt/apis/lib/application/firebird_auth_service.dart
+  /opt/apis/lib/application/tenant_resolver.dart
+  /opt/apis/lib/application/resolver_base_datos.dart (valida X-BaseDatos contra PERMISOS_BD; solo /api/conta/*; inyecta bdPath/bdNivel/
+                                                     bdNombre en context)
+  /opt/apis/tool/crear_usuario.dart
+  /opt/apis/tool/cambiar_password.dart
+  /opt/apis/pubspec.yaml (shelf, shelf_cors_headers, shelf_router, dart_jsonwebtoken, cryptography)
+  /opt/apis/api_server (binario compilado)
+
+Endpoints actuales:
+  POST /api/auth/login
+  POST /api/auth/refresh (rota refresh, hash SHA-256 en RFT_TOKENH)
+  POST /api/auth/logout (marca RFT_VIGENT='F')
+  GET  /api/whoami
+  GET  /api/health
+
+  GET  /api/conta/paises           (catálogo solo lectura)
+  GET  /api/conta/departamentos    (catálogo)
+  GET  /api/conta/distritos        (catálogo)
+  GET  /api/conta/localidades      (catálogo con departamento extra)
+  GET  /api/conta/monedas          (catálogo)
+  GET  /api/conta/tipos-doc-id     (ORDER BY TDI_SERVID, TDI_IDENTI)
+  GET  /api/conta/empresa          (registro único)
+  POST /api/conta/empresa
+  DELETE /api/conta/empresa
+  GET  /api/conta/sucursales       (multi-registro)
+  POST /api/conta/sucursales
+  DELETE /api/conta/sucursales/<servid>/<identi>
+  GET  /api/conta/configuracion    (registro único)
+  POST /api/conta/configuracion
+  DELETE /api/conta/configuracion
+  GET  /api/conta/clientes
+  POST /api/conta/clientes
+  DELETE /api/conta/clientes/<servid>/<identi>
+  GET  /api/conta/proveedores
+  POST /api/conta/proveedores
+  DELETE /api/conta/proveedores/<servid>/<identi>
+  GET  /api/conta/timbrados-propios
+  POST /api/conta/timbrados-propios
+  DELETE /api/conta/timbrados-propios/<servid>/<identi>
+  GET  /api/conta/timbrados-proveedores
+  POST /api/conta/timbrados-proveedores
+  DELETE /api/conta/timbrados-proveedores/<servid>/<identi>
+  GET  /api/conta/cuentas?ejercicio=YYYY&sucursal=N   ← NUEVO
+  POST /api/conta/cuentas                             ← NUEVO
+  DELETE /api/conta/cuentas/<servid>/<identi>         ← NUEVO
+
+Borrado estándar (clientes, proveedores, timbrados): _borrarFisicoOLogico → intenta DELETE físico; si Firebird rechaza por FK, UPDATE <colEstado>='I'.
+
+5. SERVICIO SYSTEMD
+------------------------------------------------------------------------
+Nombre: dart_api.service
+Unit: /etc/systemd/system/dart_api.service
+Usuario: dart-api. Binario: /opt/apis/api_server.
+Env: /etc/dart-api/env (root:root 600).
+
+Contenido ACTUAL del env file:
+  FB_USER=SYSDBA
+  FB_PASSWORD=secret12
+  ISQL_PATH=/opt/firebird/bin/isql
+  TENANTS_ROOT=/var/lib/firebird/vs_conta/databases
+  SECURITY_TEMPLATE=/var/lib/firebird/vs_conta/modelos/seguridad_master.fdb
+  BUSINESS_TEMPLATE=/var/lib/firebird/vs_conta/modelos/conta_master.fdb
+  SERVIDOR_CFG=/var/lib/firebird/vs_conta/modelos/config.json
+  JWT_SECRET=fzoIogSJaS6qHyOIhMLgwYiKblVvVX+BjcAiuaCEYO6iBdBbbubTX8g225mfDRQG
+  PORT=8080
+  MARANGATU_ROOT=/var/lib/vs_conta/marangatu
+
+Deploy CONFIRMADO:
+  cd /opt/apis
+  dart analyze
+  systemctl stop dart_api.service
+  dart compile exe bin/server.dart -o api_server
+  chown dart-api:dart-api api_server
+  systemctl start dart_api.service
+  journalctl -u dart_api.service -n 30 --no-pager
+  curl -s https://www.vanguardiasystems.net/api/health
+
+6. NGINX (COMPLETADO)
+------------------------------------------------------------------------
+Archivo: /etc/nginx/sites-enabled/vsconta (NO renombrar: Certbot guarda
+rutas en /etc/letsencrypt/renewal/).
+root = /var/www/vanguardiasystems
+App en /var/www/vanguardiasystems/vs_conta/
+location /api/ → proxy_pass 127.0.0.1:8080
+location /vs_conta/ → try_files SPA con fallback /vs_conta/index.html
+location / → 404 intencional.
+index.html, main.dart.js, flutter.js, flutter_bootstrap.js,
+flutter_service_worker.js, manifest.json sin caché.
+Resto 7d. gzip activo.
+
+9. ESTADO DEL PROYECTO FLUTTER
+------------------------------------------------------------------------
+Repositorio: https://github.com/wojedav2104/vs_flutter_conta (remoto eliminado 2026-12-04; .git local borrado; no versionar binarios .fdb).
+Dependencias: dio ^5.7.0, flutter_riverpod ^2.6.1, flutter_secure_storage ^9.2.2, intl ^0.20.3, shared_preferences ^2.5.6,
+web ^1.1.0, flutter_localizations, cupertino_icons ^2.0.0.
+No migrar a Riverpod 3.x ni secure_storage 11.x (breaking changes).
+
+Estructura de lib/ (post refactor i18n):
+  lib/generales/
+    basesdatos/      (seguridad_master.sql, conta_master*.sql, trigger*.sql, CUENTAS.txt, DBComparer.exe, .fdb)
+    config/          (app_config.dart)
+    idiomas/         (idiomas.dart + idiomas_<pantalla>.dart + idiomas_general.dart + idiomas_interfaz.dart + idiomas_validaciones.dart + idiomas_catalogos.dart)
+    inicio/          (login.dart, menu_lateral.dart, pantalla_principal.dart, login_ant.dart)
+    modelos/         (campo_abm.dart, documentos.dart, opcion_menu.dart, permisos.dart, sesion.dart, sesion_notifier.dart)
+    preferencias/    (preferencias.dart)
+    servicios/       (auth_service.dart, conta_service.dart)
+    temas/           (colores.dart, espacios.dart, estilos_textos.dart, layout.dart, radios.dart, temas.dart)
+    utilitarios/     (formatos.dart, menu_navegador_movil.dart, menu_navegador_web.dart)
+    validaciones/    (can_validar.dart, cap_validar.dart)
+    varios/          (listas.dart, paises.dart, pantalla_proximamente.dart, timbrados_comun.dart)
+    widgets/         (abm_comun.dart, campo_formulario.dart,
+                      controles_preferencias.dart, detalle_validar.dart,
+                      dialogo_buscar_asistido.dart, formulario_abm.dart,
+                      formulario_cabecera_detalle.dart, grilla_detalles.dart,
+                      ventana_configuracion.dart, ventana_mensaje.dart)
+  lib/opciones/
+    archivos/        (asientos, compras*, cuentas, retenciones_*, ventas*)
+    tablas/          (clientes, configuracion, cuentas_asignadas, empresa, proveedores, sucursales, timbrados_propios, timbrados_proveedores)
+  lib/rutas/         (generador_rutas.dart, rutas.dart)
+
+Convención de carpetas (aclarada 2026-12-15):
+  · archivos/ → datos que cambian frecuentemente (asientos, compras, ventas, cuentas — Plan de Cuentas).
+  · tablas/   → datos que cambian poco (empresa, configuración, timbrados, clientes, proveedores, sucursales).
+  · cuentas_asignadas.dart (tablas/) = numeración de cuentas para asientos automáticos (compras/ventas → cuenta contable preestablecida).
+
+Regla nueva i18n (2026-12-07): 1 archivo idiomas_X.dart por pantalla;
+claves compartidas por 2+ pantallas van a idiomas_catalogos.dart.
+idiomas.dart expone ClaseIdiomas.getTexto(clave, idioma); mapEs/mapFr.
+
+Regla nueva campos (2026-12-06): TODOS los textos visibles al usuario en widgets genéricos (campo_formulario, formulario_abm, abm_comun,
+dialogo_buscar_asistido, ventana_mensaje) van por ClaseIdiomas.getTexto. Sin hardcodeos.
+
+Regla nueva validaciones (2026-12-15):
+  · cap_validar.dart → validaciones que NO tocan BD (en memoria: formato, longitudes, regex, cálculos, búsqueda en listas ya cargadas).
+  · can_validar.dart → validaciones que SÍ requieren consulta a BD (stubs marcados con TODO).
+
+10. CAMBIOS FLUTTER APLICADOS (histórico + nuevos)
+------------------------------------------------------------------------
+- app_config.dart: apiBaseUrl (dart-define → kReleaseMode → debug).
+- auth_service.dart: ResultadoLogin, Dio + secure storage, refrescar() con interceptor 401 → refresh → retry; logout.
+- sesion.dart: setBaseDatos/getBaseDatos (nombres en MAYÚSCULAS sin extensión), setPais/getPais/_sPais (default sPaisParaguay).
+  Eliminado mapPaisPorBase.
+- login.dart: tenant via SharedPreferences; setBaseDatos + setPais tras login.
+- cap_validar.dart: métodos existentes →
+  validarObligatorio, validarLongitudMaxima/Minima, validarRangoEntero,
+  validarSoloEntero, validarDigitosExactos, validarNumeroValor,
+  validarNumeroDocumento(PorTipo), validarIdentificacion, validarRuc,
+  funcDigitoVerificador, funcCompletarRuc, validarFechaValida,
+  validarFechaEnRango, validarFechaNoAnterior, validarFechaFinPosterior,
+  validarFechaAnoActualOAnterior, validarFechaEnEjercicio, validarEjercicio,
+  validarRangoDiasMes, validarHoraValida, validarHoraRango,
+  validarFormatoCuenta, esFormatoCuenta, contarGruposCuenta,
+  contarDigitosCuenta, funcCuentaSuperior, validarCuentaSuperior,
+  funcNormalizarNumeroCuenta (NUEVO), validarCuentaSuperiorEnLista (NUEVO),
+  validarNivelCuenta, validarNumeroSubcuenta, validarImporteNoNegativo,
+  validarSumaDebeHaber, validarOpciones, validarAlMenosUnoSeleccionado,
+  validarNumeroTimbrado, validarUltimoDocumento, esCorreoValido.
+- formatos.dart: ClaseFechas (iAnoMinimo=2020, getAnoMaximo()=año actual,
+  getAnoMaximoVigencia()=año+1); funcFormatearFecha/Hora;
+  funcParsearFecha/Hora; funcParsearEnteroMiles(Estricto);
+  funcFormatearEnteroMiles; funcFormatearNumero; ClaseFormatoMiles;
+  ClaseFormatoMascara; funcNumeroOrden; funcFechaOrden; funcAnchoOpcion;
+  funcCompletarCeros; funcAplicarMascara; funcParsearNumero;
+  funcFormatearImporte; funcFormatearNumeroPlano.
+- empresa.dart: patrón de referencia (initState async, funcGrabar/
+  funcBorrar, sucursal asistida, pais/localidad asistidos con
+  funcBuscarAsistida, funcActualizarCampos que retorna updates,
+  completarRuc por funcAlPerderFoco).
+- configuracion.dart: patrón de sucursal asistida (sClave=sucursal, id;
+  sClaveEtiqueta=sucursalEtiqueta, etiqueta visible; funcBuscarAsistida
+  _buscarSucursales). Tabs: cfgGrupoEmpresa (sucursal) y cfgGrupoBackups
+  (horaBackup, cantidadBackups). CON_CARMAR la calcula el backend.
+- timbrados_propios.dart: patrón de fechas + flags + listas de opciones.
+- abm_comun.dart: _construirPestana con canRequestFocus: false (NUEVO
+  2026-12-16, para que TAB no caiga en el header de pestaña).
+- formulario_abm.dart: agregar() aplica funcActualizarCampos tras
+  inicializar mapValores (NUEVO 2026-12-16, para resolver etiquetas
+  derivadas de sValorDefecto, ej: sucursalEtiqueta).
+  grabar() inyecta _pk_servidor y _pk_identificador en el map.
+  borrar() pide confirmación con funcMostrarConfirmacion, luego
+  funcBorrar (si existe) y solo si OK actualiza el estado local.
+- can_validar.dart: stubs (todos devuelven null). Pendiente implementar queries reales cuando haga falta.
+
+11. PRUEBAS REALIZADAS
+------------------------------------------------------------------------
+- 2026-12-03: login real end-to-end (7/7 pruebas).
+- 2026-12-05: Hito 2 (refresh con rotación + logout). 6/6.
+- 2026-12-06: bloque paisInicial + _SERVID. Login con 8 campos.
+- 2026-12-07: EMPRESA CRUD con bug fix _siNo ('S'/'N').
+- 2026-12-10: CONFIGURACIÓN end-to-end.
+- 2026-12-15: CLIENTES, PROVEEDORES, TIMBRADOS.
+- 2026-12-16: Plan de Cuentas (endpoints + UI compilan; prueba E2E
+             pendiente de confirmar tras últimos fixes).
+
+14. NOTAS Y DECISIONES FUTURAS ANOTADAS
+------------------------------------------------------------------------
+- Auto-login Flutter: DESCARTADO (login cada vez).
+- ClaseSesion.setBaseDatos: fix natural ya aplicado (login devuelve baseDatos y login.dart lo escribe).
+- Verificación master vs tenant al login: futura (requiere versionado de esquema + motor de migración).
+- Renombrar /etc/nginx/sites-enabled/vsconta: NO (Certbot).
+- Aislamiento de usuarios por app (contabilidad vs facturación): futuro.
+- Migrar Riverpod 2.6.1→3.5.0 y secure_storage 9→11: NO urgente.
+- Firebird 2.5.9 fuera de soporte: seguridad depende de localhost.
+- Script deploy unificado: YAGNI hasta 3+ apps.
+- launch.json para VSCode con --dart-define: pendiente, no urgente.
+- Backups tenants 2026-12-02 en /root/respaldo-data-2026-12-02/.
+- BARRIOS: YAGNI para Contabilidad (0 filas; se poblará en otra app).
+- Mensajes de error del backend en español fijo (deuda §69).
+- Validar coherencia país/localidad en POST EMPRESA: opcional, no urgente.
+- Módulo Marangatú (.zip para DNIT): futuro, deuda anotada.
+
+15. ROADMAP
+------------------------------------------------------------------------
+  1. ✅ Hito 1: FirebirdAuthService real (2026-12-03)
+  2. ✅ Hito 2: refresh real + logout (2026-12-05)
+  3. ✅ Hito 3: CRUD usuarios por tenant (parcial; CLI cubre la necesidad)
+  4. ✅ CRUD bases de datos (CLI)
+  5. ✅ CLI: crear_usuario, cambiar_password
+  6. ⬜ Migrar Firebird de ISQL a FFI (fbclient.so)
+  7. ⬜ Integración DeepSeek API (futuro)
+  8. ⬜ DBCOMPARER para Linux
+  9. ⬜ Verificación master vs tenant al login
+  10. ✅ EMPRESA, SUCURSALES, CONFIGURACIÓN, CLIENTES, PROVEEDORES, TIMBRADOS PROPIOS, TIMBRADOS PROVEEDORES (2026-12-07 al 12-15)
+  11. 🔄 PLAN DE CUENTAS (2026-12-16): endpoints + UI entregados; 3 mejoras del último turno entregadas (foco, alternativo opcional,
+     normalización de nombre); PUNTOS DE MEJORA NUEVOS pendientes.
+
+17. DISCREPANCIAS DETECTADAS
+------------------------------------------------------------------------
+- FK_USUARIOS (USR_IDEBDI → BASES_DATOS.BDD_IDENTI): SÍ existe.
+- USR_PASSWO: D_NOMBRE_250 en los 4 tenants (corregido 2026-12-03).
+- TENANT sin TEN_CARPET: carpeta implícita ($TENANTS_ROOT/<tenant>/).
+- Diseño multi-tenant físico: sin USR_TENANT, sin BDD_IDETEN.
+- D_TELEFONO: VARCHAR(15) por decisión (era 10 en el dominio; ALTER en las 4 BD y conta_master.fdb; deuda cambiar dominio para futuros
+  CLIENTES/PROVEEDORES).
+- D_NIVEL_CUENTA: 1..5. Si una subcuenta está bajo cuenta de nivel 5, nivel = 6 → CHECK rechaza. Backend valida 400 "no se pueden crear
+  subcuentas de cuentas de nivel 5".
+
+18. COMANDOS Y HERRAMIENTAS FRECUENTES
+------------------------------------------------------------------------
+VPS (SSH):
+  set -a; . /etc/dart-api/env; set +a
+  export ISC_USER="$FB_USER" ISC_PASSWORD="$FB_PASSWORD"
+  ${ISQL_PATH} -q "127.0.0.1:$TENANTS_ROOT/cluny/seguridad.fdb" <<'SQL'
+  SET LIST ON; SELECT * FROM USUARIOS; SQL
+  # Backup
+  cp -a .../seguridad.fdb .../seguridad.fdb.bak_$(date +%Y%m%d)
+  # Deploy backend (ver §5)
+  # Aplicar .sql a las 5 BD (ver §5 pattern)
+  for DB in "$SECURITY_TEMPLATE" \
+            "$TENANTS_ROOT/cluny/asuncion.fdb" \
+            "$TENANTS_ROOT/cluny/pozocolorado.fdb" \
+            "$TENANTS_ROOT/cluny/comedor.fdb" \
+            "$TENANTS_ROOT/cluny/consolidado.fdb"; do
+    ${ISQL_PATH} -q "127.0.0.1:$DB" -i <archivo.sql> && echo OK || echo FALLO
+  done
+
+Windows (PowerShell 5.1):
+  # Login
+  $body  = @{ tenant="cluny"; username="FGONZALEZ"; password="Fidel1" } | ConvertTo-Json
+  $login = Invoke-RestMethod -Uri "https://www.vanguardiasystems.net/api/auth/login" -Method Post -ContentType "application/json" -Body $body
+  $headers = @{ Authorization = "Bearer $($login.accessToken)"; "X-BaseDatos" = "asuncion.fdb" }
+
+  # POST con no-ASCII
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+  Invoke-RestMethod -Uri ... -Method Post -ContentType "application/json" -Headers $headers -Body $bytes
+
+19. AL RETOMAR
+------------------------------------------------------------------------
+1. Revisar §96-§99 (Plan de Cuentas). Los puntos de mejora nuevos del usuario están pendientes de recibir (dijo "hay algunos puntos a
+   mejorar, pero antes quiero el archivo de contexto").
+2. Si los 3 cambios del último turno (foco, alternativo condicional, normalización de nombre) están aplicados en el código: confirmar.
+   Si NO se aplicaron: aplicarlos con el bloque §93-§97.
+3. Leer los puntos de mejora nuevos que mande el usuario.
+4. Revisar §28 (JWT multi-servidor, deuda media-alta) — no bloqueante hasta el segundo servidor.
+5. Recordar: en este proyecto, antes de escribir código, preguntar cuando algo no esté claro. La sesión previa mostró que el usuario valora las
+   preguntas puntuales antes de tirar código.
+
+20. (Histórico — resumen de hitos tempranos, se conserva para trazabilidad)
+------------------------------------------------------------------------
+Hitos 1 y 2 cerrados. Detalles en secciones históricas de contextos anteriores (§20-§35 del archivo 003).
+
+21-27. (Histórico — deudas, Hito 2/3, decisiones §23-§26 del 003)
+
+28. CONFIG.JSON Y SERVIDOR NRO
+------------------------------------------------------------------------
+/var/lib/firebird/vs_conta/modelos/config.json (firebird:firebird 644, directorios padres con o+x travesía).
+Contenido: {"ServidorNro": 1}.
+Config.servidorNro: getter con caché, lanza StateError si falta archivo o JSON inválido o ServidorNro no es int>=1.
+Env SERVIDOR_CFG (default: la ruta de arriba).
+TODOS los tenants del server comparten el número. PK compuesta (SERVID, IDENTI) en cada tabla. JWT debe ganar campo `servidor` (deuda
+media-alta; hoy hay un solo servidor). Flutter no cambia.
+
+29-35. (Histórico — _SERVID aplicado en Login/Refresh/Logout/CLIs.
+Detalles: ver contextos previos.)
+
+36-37. (Histórico — paisInicial en LoginResult + Flutter Fase 1.
+CRUD dominio en /api/conta/*. Header X-BaseDatos.)
+
+38. ESTILO DE LÍNEA
+------------------------------------------------------------------------
+Backend: hasta 237 chars. Flutter: hasta 176. Contexto: 145.
+Comentarios cortos de varias líneas: preferir una sola línea si cabe.
+Multilínea solo cuando la legibilidad lo justifique.
+
+39-42. (Histórico — middleware resolverBaseDatos, encoding, 401 fantasma)
+
+43. (Histórico — bugs encoding + 401 cerrados)
+
+46-47. (Histórico — MONEDAS modelo país emisor; BARRIOS YAGNI)
+
+48-54. (Histórico — EMPRESA CRUD + T3 Flutter búsqueda asistida)
+
+55-59. (Histórico — bugs asistidos, teléfono, _siNo, verificación con grep)
+
+60. (Histórico — cierre 2026-12-07)
+
+61-64. (Histórico — DEPARTAMENTO en EMPRESA, migraciones diferidas, SUCURSALES)
+
+68-69. (Histórico — refactor idiomas_*, 1 archivo por pantalla)
+
+71-74. (Histórico — hardcodeos en widgets eliminados)
+
+75-83. (Histórico — CONFIGURACIÓN backend + form + Marangatú convención fija <MARANGATU_ROOT>/<tenant>/)
+
+85. CLIENTES — corrección de diseño
+------------------------------------------------------------------------
+Catálogos son DATOS, no UI. TIPOS_DOC_ID (TDI_NOMBRE) se muestra tal cual, sin traducir. clientes.dart: _initializeAsync con spinner,
+carga TIPOS_DOC_ID y LOCALIDADES antes de armar el form, tipoIdentificacion como combobox, sValorDefecto = id con codigo='8'
+(RUC), completarIdentificacion = _codigoTipoDocDesdeId == '8' para autocompletar DV solo en RUC.
+
+89. TIPOS_DOC_ID — orden por SERVID/IDENTI
+------------------------------------------------------------------------
+_listarCatalogo acepta sOrden: 'TDI_SERVID, TDI_IDENTI'. El default sigue siendo nombre. Para TIPOS_DOC_ID el llamador pasa el sOrden.
+
+========================================================================
+PLAN DE CUENTAS — 2026-12-15 / 2026-12-16
+========================================================================
+
+90. SCHEMA CUENTAS (conta_master.fdb y las 4 BD de cluny)
+------------------------------------------------------------------------
+CREATE TABLE CUENTAS (
+  CUE_SERVID D_SERVIDOR NOT NULL,
+  CUE_IDENTI D_IDENTIFICADOR NOT NULL,
+  CUE_ANOEJE D_ANO NOT NULL,            -- ejercicio
+  CUE_IDESUC D_IDENTIFICADOR NOT NULL,  -- sucursal
+  CUE_NUMERO D_NUMERO_CUENTA NOT NULL,  -- VARCHAR(16), ej ' 1.01'
+  CUE_NUMSUB D_NUMERO_SUBCUENTA NOT NULL, -- CHAR(5), '' o '00001'..'99999'
+  CUE_NOMBRE D_NOMBRE_040 NOT NULL,
+  CUE_IDESUP D_IDENTIFICADOR,           -- padre principal (nullable,
+                                        -- FK_CUENTAS1 quitada 2026-12-15)
+  CUE_NIVELX D_NIVEL_CUENTA NOT NULL,   -- 1..5
+  CUE_ASENTA D_BOOLEAN NOT NULL,        -- 'T'/'F'
+  CUE_ALTNUM D_NUMERO_CUENTA,           -- árbol alternativo (nullable)
+  CUE_ALTSUB D_NUMERO_SUBCUENTA,
+  CUE_ALTNOM D_NOMBRE_040,
+  CUE_IDEALS D_IDENTIFICADOR,           -- padre alternativo (nullable)
+  CUE_ALTNIV D_NIVEL_CUENTA,
+  CUE_ALTASE D_BOOLEAN,
+  CUE_ESTADO D_ESTADO_FILA DEFAULT 'A' NOT NULL
+);
+PK (CUE_SERVID, CUE_IDENTI). Generador CUENTAS_CUE_IDENTI_GEN
+(trigger BI_CUENTAS_CUE_IDENTI, POSITION 0).
+UQ_CUENTAS (CUE_SERVID, CUE_ANOEJE, CUE_IDESUC, CUE_NUMERO, CUE_NUMSUB).
+FK_CUENTAS (CUE_SERVID, CUE_IDESUC) → SUCURSALES.
+FK_CUENTAS1 (CUE_SERVID, CUE_IDESUP) → CUENTAS — QUITADA 2026-12-15
+para permitir CUE_IDESUP NULL (cuentas raíz).
+CHK_CUENTAS (CUE_NUMERO trimmed > 0).
+CHK_CUENTAS1 (CUE_NUMSUB '' o 00001..99999).
+CHK_CUENTAS2 (CUE_NOMBRE trimmed > 0).
+
+V_CONTA_ABM_CUENTAS: CUE_SERVID, CUE_IDENTI, CUE_ANOEJE, CUE_IDESUC,
+  CUE_CODSUC, CUE_NOMSUC, CUE_CNSUCU, CUE_NUMERO, CUE_NUMSUB, CUE_NOMBRE,
+  CUE_NSNCUE (= numero||' - '||numsub||'  '||nombre),
+  CUE_IDESUP, CUE_NNSUPE (= sup.numero||' - '||sup.nombre),
+  CUE_NIVELX, CUE_ASENTA,
+  CUE_ALTNUM, CUE_ALTSUB, CUE_ALTSUP (nombre alternativo), CUE_IDEALS,
+  CUE_NNALTS (idem padre alternativo), CUE_ALTNIV, CUE_ALTASE, CUE_ESTADO.
+  JOIN V_CONTA_ABM_SUCURSALES (sucursal). LEFT JOIN CUENTAS T2 (padre
+  pri: T1.SERVID=T2.SERVID AND T1.IDESUP=T2.IDENTI). LEFT JOIN CUENTAS
+  T3 (padre alt: T1.SERVID=T3.SERVID AND T1.IDEALS=T3.IDENTI).
+  ⚠️ Bug original 2026-12-15: T1.CUE_ALTASE = T3.CUE_SERVID (arreglado
+  a T1.CUE_SERVID = T3.CUE_SERVID; aplicar en las 5 BD).
+
+SP_CONTA_GRABAR_CUENTA: 16 parámetros (SERVID, IDENTI, ANOEJE, IDESUC,
+  NUMERO, NUMSUB, NOMBRE, IDESUP, NIVELX, ASENTA, ALTNUM, ALTSUB,
+  ALTNOM, IDEALS, ALTNIV, ALTASE). UPDATE OR INSERT por PK.
+
+91. TRIGGERS DE PROTECCIÓN CUENTAS (2026-12-16)
+------------------------------------------------------------------------
+Archivo: /var/lib/firebird/vs_conta/modelos/triggers_cuentas.sql
+Aplicado en las 5 BD (2026-12-16 confirmado: 4 triggers activos).
+
+Excepciones: E_CUENTA_CON_HIJAS_DEL, E_CUENTA_CON_HIJAS_UPD,
+E_PADRE_NO_EXISTE, E_PADRE_ASENTABLE.
+
+Triggers:
+  · BIU_CUENTAS_PROTEGE (BEFORE INSERT OR UPDATE, POSITION 0)
+    Bloquea UPDATE de CUE_NUMERO/NIVELX/ANOEJE/IDESUC/ASENTA si hay hijas
+    en árbol principal. Idem CUE_ALTNUM/ALTSUB/ALTNIV/ALTASE/ANOEJE/
+    IDESUC si hay hijas en árbol alternativo. Excepción E_*_UPD.
+  · BD_CUENTAS_PROTEGE (BEFORE DELETE, POSITION 0)
+    Bloquea DELETE si hay hijas en árbol pri o alt. Excepción
+    E_CUENTA_CON_HIJAS_DEL.
+  · BIU_CUENTAS_VALIDA_PADRE (BEFORE INSERT OR UPDATE, POSITION 0)
+    Valida que CUE_IDESUP/CUE_IDEALS apunten a fila existente y NO
+    asentable. Excepciones E_PADRE_NO_EXISTE, E_PADRE_ASENTABLE.
+  · BI_CUENTAS_CUE_IDENTI (original): genera ID si NULL/0.
+
+Nota RDB$TRIGGER_TYPE en FB 2.5: 1=BEFORE INSERT, 5=BEFORE DELETE,
+17=BEFORE INSERT OR UPDATE. INACTIVO=0 = activo.
+
+92. TRIGGER NORMALIZACIÓN CUENTA (2026-12-16)
+------------------------------------------------------------------------
+Archivo: /var/lib/firebird/vs_conta/modelos/trigger_normaliza_cuentas.sql
+Aplicado en las 5 BD (o pendiente, ver §98).
+
+BIU_CUENTAS_NORMALIZA (BEFORE INSERT OR UPDATE, POSITION 0):
+  Normaliza CUE_NUMERO y CUE_ALTNUM (si no NULL).
+  Opción 1 (robusta, confirmada):
+    "1"    → " 1"    (1 dígito → espacio + dígito)
+    "01"   → " 1"    (2 dígitos con 0 inicial → espacio + 2º)
+    "10"   → "10"    (2 dígitos sin 0 → sin cambio)
+    "1.01" → " 1.01"
+    "01.01"→ " 1.01"
+    "10.01"→ "10.01"
+  Evita duplicados ("1" y " 1" no coexisten).
+
+93. DECISIONES MODELO CUENTA/SUBCUENTA
+------------------------------------------------------------------------
+Regla (confirmada por CUENTAS.txt del 2026-12-15):
+  · CUE_NUMSUB = '' → la fila es CUENTA (título o asentable). CUE_ASENTA
+    editable ('T' o 'F').
+  · CUE_NUMSUB en '00001'..'99999' → la fila es SUBCUENTA, hija de la
+    cuenta con mismo CUE_NUMERO y CUE_NUMSUB=''. **Siempre CUE_ASENTA='T'**
+    (forzado en backend).
+  · CUE_NIVELX: cuenta = cantidad de grupos de CUE_NUMERO (1, 1.01,
+    1.01.04). Subcuenta = cantidad de grupos + 1.
+  · CUE_IDESUP (padre):
+      - Subcuenta: la cuenta con mismo CUE_NUMERO y CUE_NUMSUB='' del
+        mismo (ejercicio, sucursal).
+      - Cuenta nivel > 1: buscar entre las filas del mismo (ejercicio,
+        sucursal) que cumplan: CUE_ASENTA='F', CUE_NUMSUB='',
+        CUE_NIVELX < iNivel, CUE_NUMERO < nuevoNumero. De esas, la que
+        tiene CUE_NUMERO más grande (la más cercana "hacia atrás").
+      - Cuenta nivel 1: NULL (raíz).
+  · CUE_IDEALS / CUE_ALTNIV / CUE_ALTASE: mismo algoritmo sobre el árbol
+    alternativo (CUE_ALTNUM, CUE_ALTSUB, CUE_ALTASE, CUE_ALTNIV).
+  · Solo cuentas NO asentables (CUE_ASENTA='F') pueden ser padre. Si una
+    cuenta tiene hijas, su CUE_ASENTA no puede pasar a 'T' (trigger).
+  · No se pueden crear subcuentas de cuentas de nivel 5 (iNivel sería 6
+    → CHECK rechaza). Backend valida 400.
+  · Árbol alternativo: TODOS los campos nullable. Si vacío → NULL. Si
+    tiene algún dato → numeroCuenta + nombre obligatorios. Independiente
+    del principal (mismas reglas de padre/nivel/asentable).
+  · Principal y Alternativo son árboles independientes. Misma fila física
+    pero reglas separadas.
+
+94. BACKEND PLAN DE CUENTAS (2026-12-16)
+------------------------------------------------------------------------
+Archivo: /opt/apis/lib/routes/conta_routes.dart
+
+Rutas nuevas en el Router:
+  r.get('/api/conta/cuentas', _listarCuentas);
+  r.post('/api/conta/cuentas', _grabarCuenta);
+  r.delete('/api/conta/cuentas/<servid|[0-9]+>/<identi|[0-9]+>',
+           _borrarCuenta);
+
+GET /api/conta/cuentas?ejercicio=YYYY&sucursal=N
+  Valida ejercicio (2020..año actual) y sucursal (>0).
+  SELECT columnas de V_CONTA_ABM_CUENTAS WHERE CUE_SERVID = Config.
+  servidorNro AND CUE_ANOEJE = X AND CUE_IDESUC = Y ORDER BY CUE_NUMERO,
+  CUE_NUMSUB.
+  Mapea con _cuentaDesdeFila → JSON:
+    servidor, identificador, ejercicio, sucursal, sucursalCodigo,
+    sucursalNombre, sucursalEtiqueta, numeroCuenta (raw, no trim en
+    JSON; el frontend puede quitar espacio), numeroSubcuenta,
+    nombre, etiquetaCuenta, cuentaSuperior (id), cuentaSuperiorEtiqueta,
+    nivel, asentable ('S'/'N'), numeroCuentaAlt, numeroSubcuentaAlt,
+    nombreAlt, cuentaSuperiorAlt (id), cuentaSuperiorAltEtiqueta,
+    nivelAlt, asentableAlt ('S'/'N' o ''), estado.
+
+POST /api/conta/cuentas
+  Body JSON: { identificador, ejercicio, sucursal, numeroCuenta,
+  numeroSubcuenta, nombre, asentable, numeroCuentaAlt, numeroSubcuentaAlt,
+  nombreAlt, asentableAlt }.
+  Validaciones:
+    · formatoCuenta (regex ^(?:\d{2}| ?\d)(?:\.\d{2}){0,4}$).
+    · nombre obligatorio 3..40.
+    · numeroSubcuenta si no vacío: 5 dígitos 00001..99999.
+    · iNivel <= 5; si subcuenta y numGrupos >= 5 → 400.
+    · Alt: si numeroCuentaAlt vacío → todos NULL; si tiene algo pero
+      falta nombre → 400.
+    · Normaliza numeroCuenta y numeroCuentaAlt (_normalizarNumeroCuenta).
+    · Normaliza nombre según asentable (_normalizarNombreCuenta):
+      - asentable='F' → MAYÚSCULAS.
+      - asentable='T' → Title Case (primera letra mayús, resto minús,
+        palabras separadas por espacio).
+      (Backend hace la normalización; trigger SQL NO la hace porque FB
+      2.5 no tiene Title Case nativo.)
+    · Fuerza asentable='T' si hay subcuenta.
+    · Sucursal debe existir (SELECT 1 FROM SUCURSALES).
+    · Duplicado UQ_CUENTAS (SELECT CUE_IDENTI... <> iIdentificador) → 400.
+    · Calcula CUE_IDESUP y CUE_IDEALS (por consulta o por algoritmo en
+      Dart: el padre se busca en SELECT con WHERE ... ORDER BY DESC).
+    · Ejecuta EXECUTE PROCEDURE SP_CONTA_GRABAR_CUENTA(...16 params...).
+    · Si iIdentificador==0 recupera el ID generado con SELECT post-SP y
+      lo devuelve como {"identificador": iNuevoId}.
+  Catch FirebirdException: traduce E_CUENTA_CON_HIJAS_UPD,
+  E_PADRE_NO_EXISTE, E_PADRE_ASENTABLE, UQ_CUENTAS → 400.
+
+DELETE /api/conta/cuentas/<servid>/<identi>
+  Valida servidor == Config.servidorNro, id>0.
+  DELETE FROM CUENTAS WHERE CUE_SERVID=X AND CUE_IDENTI=Y.
+  Catch: E_CUENTA_CON_HIJAS_DEL → 400 "no se puede eliminar porque tiene
+  cuentas hijas"; FK_* → 400 "está en uso (tiene movimientos contables)".
+
+95. CONTASERVICE FLUTTER (2026-12-16)
+------------------------------------------------------------------------
+Archivo: D:\Flutter_aplicaciones\vs_conta\lib\generales\servicios\
+        conta_service.dart
+
+Métodos NUEVOS:
+  Future<List<Map<String,dynamic>>> listarCuentas({required int ejercicio,
+    required int sucursal}) → GET /conta/cuentas?ejercicio=X&sucursal=Y.
+  Future<String?> grabarCuenta(Map<String,dynamic> mapDatos) → POST
+    /conta/cuentas. Devuelve null OK, string error.
+  Future<String?> borrarCuenta(int servidor, int id) → DELETE
+    /conta/cuentas/<serv>/<id>.
+
+Reutiliza _opcionesConAuth() → headers Authorization + X-BaseDatos.
+Usa el Dio compartido de AuthService (interceptor de refresh).
+
+96. REGLAS UI PLAN DE CUENTAS (cuentas.dart) — 2026-12-16
+------------------------------------------------------------------------
+Archivo: D:\Flutter_aplicaciones\vs_conta\lib\opciones\archivos\
+        cuentas.dart
+
+Estructura:
+  · Campos comunes arriba de las pestañas (sin sGrupo):
+      ejercicio: número, sMascara: '9.999', validarEjercicio,
+        sValorDefecto = _iEjercicio (año actual), bObligatorio:true.
+      sucursal: texto con búsqueda asistida (ENTER), sClave='sucursal',
+        sClaveEtiqueta='sucursalEtiqueta', funcBuscarAsistida:
+        _buscarSucursales (dropdown de las sucursales del tenant).
+        sValorDefecto = _iSucursal (primera sucursal del tenant).
+      AMBOS SIN bSiempreDeshabilitado → el framework los habilita solo
+      en modo edición (Agregar/Modificar). El primero habilitado recibe
+      foco al Agregar/Modificar (ejercicio). Regla 7.
+  · Pestañas:
+      planPrincipal: campos pri*
+      planAlternativo: campos alt*
+  · Por grupo (crearCamposGrupo):
+      numeroCuenta (texto, validarFormatoCuenta, 16 chars, sin sMascara
+        → el usuario teclea "1", "1.01", "01.01", "10.01", backend
+        normaliza).
+      numeroSubcuenta (texto, bCompletarCeros, 5 chars,
+        validarNumeroSubcuenta).
+      nombre (texto, 40 chars, validarLongitudMinima 3 si no vacío,
+        sEtiqueta='planNombre' → "Nombre"/"Nom").
+      asentable (lista ClaseSiNo: 'S'/'N' + 'Sí'/'No'. bObligatorio
+        true SOLO en pri. funcActualizarEstado = false (deshabilitado)
+        cuando hay subcuenta. Backend fuerza 'T' si subcuenta).
+      nivel (solo lectura, bEnGrilla: false, calculado).
+      cuentaSuperiorEtiqueta (solo lectura, bEnGrilla: false, texto
+        40 chars, calculado con el mismo algoritmo del backend sobre
+        listRegistros actual).
+  · bObligatorio en pri=true (numeroCuenta, nombre, asentable).
+    En alt=false (el grupo entero es opcional; si algún dato se llena
+    → validarRegistro exige numeroCuenta+nombre, ver regla §97).
+  · _actualizarCampos:
+      - Resuelve sucursalEtiqueta a partir de sucursal (si hay id sin
+        etiqueta).
+      - Por cada grupo (pri/alt): calcula nivel = numGrupos(numeroCuenta)
+        + (subcuenta?1:0); si subcuenta → asentable='S'; calcula
+        cuentaSuperiorEtiqueta buscando en listRegistros.
+  · _calcularEtiquetaPadre: mismo algoritmo del backend.
+      Subcuenta → busca fila con mismo numeroCuenta y subcuenta vacía.
+      Cuenta nivel>1 → busca entre no asentables, subcuenta vacía,
+        nivel menor, número menor más cercano (mayor por orden).
+  · _validarRegistro:
+      - Alt: si algún dato (numeroCuentaAlt, numeroSubcuentaAlt,
+        nombreAlt o asentableAlt='S') → exige numeroCuentaAlt+nombreAlt
+        no vacíos. Excepción planErrAltIncompleto.
+      - Por cada grupo: si tiene número o subcuenta, valida padre en
+        lista via ClaseCapValidar.validarCuentaSuperiorEnLista.
+  · _grabarCuenta: arma oDatos con ejercicio/sucursal del form y pri/alt
+    (pri vacío → backend fuerza). Tras OK actualiza _iEjercicio/_iSucursal
+    y recarga.
+  · _borrarCuenta: DELETE por (servidor,id), recarga.
+  · _initializeAsync:
+      lista sucursales, fija _iSucursal=primera si es 0, crea listCampos
+      (necesita _lstSucursalesCache ya cargado), _cargarCuentas(),
+      _bCargado=true.
+  · _cargarCuentas: GET /api/conta/cuentas con (ejercicio, sucursal).
+  · _cuentaDesdeApi: mapea JSON a map local (priNumeroCuenta,
+    priNumeroSubcuenta, priNombre, priAsentable, priNivel,
+    priCuentaSuperiorEtiqueta, priEtiquetaCuenta + alt equivalents).
+
+Pestañas no-focusables (regla 1 del último turno):
+  En abm_comun.dart::_construirPestana → InkWell(canRequestFocus: false).
+  Con esto, TAB desde sucursal salta directo al primer campo de la
+  pestaña activa (priNumeroCuenta).
+
+Alternativo condicional (regla 2):
+  bObligatorio: bPri (sPrefijo=='pri') en numeroCuenta, nombre, asentable.
+  _validarRegistro verifica: si algún dato alt lleno → numeroCuentaAlt y
+  nombreAlt obligatorios; error planErrAltIncompleto.
+
+Normalización de nombre (regla 3):
+  Backend: _normalizarNombreCuenta(sNombre, sAsentableTF):
+    asentable='F' → s.toUpperCase()
+    asentable='T' → Title Case (split ' ', primera letra mayús, resto
+      minús, join ' ').
+  Aplica a pri y alt tras determinar asentable.
+  Datos existentes NO se reformatean (solo los nuevos/editados).
+  I.V.A. con asentable='T' → 'I.v.a.' (literal, sin preservar
+  acrónimos). Decisión pendiente si el usuario prefiere preservación.
+
+97. PUNTOS PENDIENTES DEL PLAN DE CUENTAS
+------------------------------------------------------------------------
+(A confirmar con el usuario al retomar; son los "puntos de mejora" que mencionó el 2026-12-16 al cierre de esta sesión.)
+
+Los 3 cambios del último turno (2026-12-16) ENTREGADOS como código:
+  · Pestañas no-focusables (abm_comun.dart).
+  · Alternativo condicional (cuentas.dart + i18n planErrAltIncompleto).
+  · Normalización de nombre (conta_routes.dart).
+Estado: no confirmado si están aplicados/compilados/deployados al cierre.
+
+CORRECCIÓN IMPORTANTE de mi propuesta anterior:
+  El primer turno del Plan de Cuentas propuse agregar `oHeader` a
+  ClaseAndamiajeAbm/ClaseFormularioAbm para "barra de filtros arriba del
+  ABM". Fue revertido: ejercicio y sucursal van en listCampos como
+  campos comunes (sin sGrupo). Cuando se aplicó `oHeader` ya no se usa.
+  Verificar al retomar que abm_comun.dart y formulario_abm.dart NO
+  referencian oHeader.
+
+DEUDA anotada (i18n):
+  Si un día se edita directo en BD y se graba por fuera del backend, el
+  nombre NO se normaliza (el trigger no lo hace). Convención: pasar
+  siempre por el backend.
+
+DEUDA anotada (acrónimos en Title Case):
+  "I.V.A." con asentable='T' → "I.v.a." (literal). Confirmar con el usuario si quiere preservar acrónimos (palabras 100% mayúsculas) o
+  aceptar literal.
+
+DEUDA anotada (masivo):
+  Nombres existentes en BD no se re-formatearon. Si el usuario quiere, hacer UPDATE masivo de normalización tras confirmar convención.
+
+DEUDA anotada (menuPlanCuentas):
+  ¿Existe la clave i18n? En idiomas_cuentas.dart hay claves plan* (para Plan de Cuentas). Verificar que 'menuPlanCuentas' esté en algún
+  idiomas_*.dart (probablemente idiomas_interfaz o idiomas_general).
+
+98. ESTADO ACTUAL AL CIERRE 2026-12-16
+------------------------------------------------------------------------
+El usuario confirmó:
+  · cuentas.dart compila OK tras fix de import de formatos.dart (funcAnchoOpcion).
+  · Los 3 puntos de mejora del último turno (foco, alternativo condicional, normalización de nombre) fueron ENTREGADOS como código.
+    NO está confirmado si los aplicó.
+  · El usuario dice: "Hay algunos puntos a mejorar pero antes de continuar con ellos quisiera que generaras un archivo .txt con todo el contexto...".
+  → Al retomar, el usuario va a mandar los puntos de mejora nuevos.
+
+Estado de los archivos:
+  · /opt/apis/lib/routes/conta_routes.dart: con _listarCuentas,
+    _grabarCuenta, _borrarCuenta, _normalizarNumeroCuenta,
+    _normalizarNombreCuenta, _esFormatoCuenta ampliado.
+    PENDIENTE: verificar si _normalizarNombreCuenta está aplicado (último turno). Si NO → aplicar antes de probar.
+  · /opt/apis/api_server: compilar tras último cambio.
+  · D:\Flutter_aplicaciones\vs_conta\lib\opciones\archivos\cuentas.dart: rediseñado completo. Compila.
+    PENDIENTE: verificar si los 3 cambios del último turno están aplicados (foco/pestañas no-focusables en abm_comun.dart,
+    alternativo condicional en _validarRegistro + bObligatorio=bPri, normalización de nombre en backend).
+  · D:\Flutter_aplicaciones\vs_conta\lib\generales\widgets\abm_comun.dart: _construirPestana con canRequestFocus:false
+    (2026-12-16). Verificar aplicado.
+  · D:\Flutter_aplicaciones\vs_conta\lib\generales\widgets\
+    formulario_abm.dart: agregar() aplica funcActualizarCampos tras
+    inicializar mapValores (2026-12-16). Verificar aplicado.
+    Revertido oHeader (verificar).
+  · D:\Flutter_aplicaciones\vs_conta\lib\generales\validaciones\cap_validar.dart: esFormatoCuenta ampliado a ^(?:\d{2}| ?\d)(?:\.\d{2}){0,4}$;
+    funcNormalizarNumeroCuenta y validarCuentaSuperiorEnLista agregados.
+  · D:\Flutter_aplicaciones\vs_conta\lib\generales\servicios\conta_service.dart: listarCuentas, grabarCuenta, borrarCuenta.
+  · D:\Flutter_aplicaciones\vs_conta\lib\generales\idiomas\idiomas_cuentas.dart: planNombre, planErrCuentaSuperiorNoExiste,
+    planErrSubcuentaPadreNoExiste, planErrAltIncompleto.
+  · /var/lib/firebird/vs_conta/modelos/triggers_cuentas.sql: aplicado.
+  · /var/lib/firebird/vs_conta/modelos/trigger_normaliza_cuentas.sql:
+    APLICADO O PENDIENTE (verificar con:
+    SELECT TRIM(RDB$TRIGGER_NAME) FROM RDB$TRIGGERS WHERE
+    RDB$RELATION_NAME='CUENTAS'; → debe mostrar 5 filas:
+    BD_CUENTAS_PROTEGE, BIU_CUENTAS_PROTEGE, BIU_CUENTAS_VALIDA_PADRE,
+    BI_CUENTAS_CUE_IDENTI, BIU_CUENTAS_NORMALIZA).
+  · V_CONTA_ABM_CUENTAS: bug del JOIN (T1.CUE_ALTASE = T3.CUE_SERVID) corregido a T1.CUE_SERVID = T3.CUE_SERVID. Aplicar en las 5 BD si no se hizo.
+
+99. PRÓXIMOS PASOS SUGERIDOS AL RETOMAR
+------------------------------------------------------------------------
+1. Leer los puntos de mejora nuevos que el usuario mencionó.
+2. Verificar en las 5 BD que BIU_CUENTAS_NORMALIZA esté aplicado
+   (SELECT TRIM(RDB$TRIGGER_NAME) FROM RDB$TRIGGERS WHERE
+   RDB$RELATION_NAME='CUENTAS').
+3. Verificar que V_CONTA_ABM_CUENTAS tiene el fix del JOIN de T3.
+4. Verificar que el backend desplegado tiene _normalizarNombreCuenta (grep -n "_normalizarNombreCuenta" conta_routes.dart).
+5. Verificar que abm_comun.dart tiene canRequestFocus:false en _construirPestana y que formulario_abm.dart aplica funcActualizarCampos en agregar().
+6. Verificar que cuentas.dart tiene bPri en crearCamposGrupo y la validación planErrAltIncompleto en _validarRegistro.
+7. Compilar backend + build web + deploy + Ctrl+Shift+R.
+8. Probar E2E el ciclo completo:
+   - Login FGONZALEZ.
+   - Plan de Cuentas: filtros ejercicio=2026, sucursal=1.
+   - Agregar cuenta raíz "1" nombre "activo" asentable=N alternativo
+     vacío → BD: CUE_NUMERO=' 1', CUE_NOMBRE='ACTIVO'.
+   - Agregar cuenta "1.01" "activo corriente" asentable=N → BD:
+     ' 1.01', padre = id de ' 1', nivel 2, nombre 'Activo Corriente'
+     (Title Case, asentable=N pero con asentable=N → 'ACTIVO CORRIENTE'
+     porque es N. ¡VERIFICAR! Si asentable=N → MAYÚSCULAS).
+   - Agregar subcuenta "1.01"+"00001" → asentable forzado 'T', nivel 3, padre = id de ' 1.01', nombre en Title Case.
+   - Agregar cuenta con alternativo completo → BD alt* con el mismo algoritmo.
+   - Modificar cuenta con hijas → 400 E_CUENTA_CON_HIJAS_UPD.
+   - Borrar cuenta con hijas → 400 E_CUENTA_CON_HIJAS_DEL.
+   - Borrar hoja → 200.
+   - TAB desde sucursal → foco a priNumeroCuenta.
+   - Guardar cuenta con solo altNumeroCuenta pero sin altNombre → 400.
+   - Guardar cuenta con solo altNombre pero sin altNumeroCuenta → 400.
+   - Guardar cuenta con altNumeroCuenta+altNombre → OK.
+
+REGLA CLAVE para el próximo turno:
+  · Verificar con grep/findstr tras cada BUSCA/REEMPLAZA (§1).
+  · Si el usuario reporta "sigue igual", primero descartar caché del navegador (Ctrl+Shift+R) antes de buscar bugs en el código (§72).
+  · Si algo no está claro, preguntar antes de escribir código.
+
+========================================================================
+FIN DEL CONTEXTO
+========================================================================
