@@ -90,6 +90,7 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       'priNombre'                 : (o['nombre']          ?? '').toString(),
       'priAsentable'              : (o['asentable']       ?? 'N').toString(),
       'priNivel'                  : (o['nivel']           ?? '').toString(),
+      'priCuentaSuperiorId'       : (o['cuentaSuperior']  ?? '').toString(),
       'priCuentaSuperiorEtiqueta' : (o['cuentaSuperiorEtiqueta'] ?? '').toString(),
       'priEtiquetaCuenta'         : (o['etiquetaCuenta']  ?? '').toString(),
       'altNumeroCuenta'           : sAltNum,
@@ -97,6 +98,7 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       'altNombre'                 : sAltNom,
       'altAsentable'              : (o['asentableAlt']    ?? '').toString(),
       'altNivel'                  : (o['nivelAlt']        ?? '').toString(),
+      'altCuentaSuperiorId'       : (o['cuentaSuperiorAlt'] ?? '').toString(),
       'altCuentaSuperiorEtiqueta' : (o['cuentaSuperiorAltEtiqueta'] ?? '').toString(),
       'altEtiquetaCuenta'         : sAltEtiq,
     };
@@ -144,35 +146,47 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       if (sSub.isNotEmpty) {
         mapActualizaciones['${sPrefijo}Asentable'] = ClaseSiNo.si;
       }
-      mapActualizaciones['${sPrefijo}CuentaSuperiorEtiqueta'] =
-          _calcularEtiquetaPadre(sCuentaRaw, sSub, sPrefijo == 'pri');
+      final Map<String, String> oPadre = _calcularPadre(sCuentaRaw, sSub, sPrefijo == 'pri');
+      mapActualizaciones['${sPrefijo}CuentaSuperiorId']       = oPadre['id']       ?? '';
+      mapActualizaciones['${sPrefijo}CuentaSuperiorEtiqueta'] = oPadre['etiqueta'] ?? '';
     }
 
     return mapActualizaciones.isEmpty ? null : mapActualizaciones;
+
   }
+
 
   /// Etiqueta visible de la cuenta padre. Mismo algoritmo que el backend:
   ///   · Subcuenta: padre = fila con mismo numeroCuenta y numsSub=''.
   ///   · Cuenta nivel > 1: padre = no asentable, subcuenta vacía, nivel menor, número menor más cercano (mayor por orden).
-  String _calcularEtiquetaPadre(String sCuenta, String sSub, bool bPrincipal) {
-    final String sCuentaT = sCuenta.trim();
+  /// Busca la cuenta padre en la lista en memoria y devuelve { id, etiqueta }.
+  /// El ID es lo que viaja al backend (regla: la existencia de un registro siempre se valida por identificador, jamás por nombre).
+  /// Mismo algoritmo que antes: subcuenta → padre con mismo numero y sub vacía; cuenta nivel>1 → no asentable, sub vacía, nivel menor, número menor más cercano.
+  Map<String, String> _calcularPadre(String sCuenta, String sSub, bool bPrincipal) {
+    const Map<String, String> mapVacio = <String, String>{'id': '', 'etiqueta': ''};
+    final String sCuentaT  = sCuenta.trim();
     final String sPrefNum  = bPrincipal ? 'priNumeroCuenta'    : 'altNumeroCuenta';
     final String sPrefSub  = bPrincipal ? 'priNumeroSubcuenta' : 'altNumeroSubcuenta';
     final String sPrefEtiq = bPrincipal ? 'priEtiquetaCuenta'  : 'altEtiquetaCuenta';
     final String sPrefAsen = bPrincipal ? 'priAsentable'       : 'altAsentable';
     final String sPrefNiv  = bPrincipal ? 'priNivel'           : 'altNivel';
 
+    Map<String, String> oResultado(Map<String, dynamic> o) => <String, String>{
+      'id'       : (o['identificador'] ?? '').toString(),
+      'etiqueta' : (o[sPrefEtiq]      ?? '').toString(),
+    };
+
     if (sSub.isNotEmpty) {
       for (final Map<String, dynamic> o in listRegistros) {
         final String sN = (o[sPrefNum] ?? '').toString().trim();
         final String sS = (o[sPrefSub] ?? '').toString().trim();
-        if (sN == sCuentaT && sS.isEmpty) return (o[sPrefEtiq] ?? '').toString();
+        if (sN == sCuentaT && sS.isEmpty) return oResultado(o);
       }
-      return '';
+      return mapVacio;
     }
 
     final int iGrupos = ClaseCapValidar.contarGruposCuenta(sCuentaT);
-    if (iGrupos <= 1) return '';
+    if (iGrupos <= 1) return mapVacio;
 
     String sPadreNum = '';
     for (final Map<String, dynamic> o in listRegistros) {
@@ -184,21 +198,21 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
         if (sN.compareTo(sPadreNum) > 0) sPadreNum = sN;
       }
     }
-    if (sPadreNum.isEmpty) return '';
+    if (sPadreNum.isEmpty) return mapVacio;
     for (final Map<String, dynamic> o in listRegistros) {
       final String sN = (o[sPrefNum] ?? '').toString().trim();
       final String sS = (o[sPrefSub] ?? '').toString().trim();
-      if (sN == sPadreNum && sS.isEmpty) return (o[sPrefEtiq] ?? '').toString();
+      if (sN == sPadreNum && sS.isEmpty) return oResultado(o);
     }
-    return '';
+    return mapVacio;
   }
 
   // ── Validación del registro completo ────────────────────────────────────
 
-  /// Cadena de foco: ejercicio → sucursal → priNumeroCuenta (pestaña Principal).
+  /// Foco al salir de Sucursal → primer campo de la pestaña Principal.
+  /// El paso ejercicio → sucursal lo hace el TAB natural (los campos están seguidos en listCampos y las pestañas no son focusables). NO agregar el case 'ejercicio' acá: cuando ejercicio pierde foco por un rebuild, `_alPerderFocoCampo` lo dispara y enfoca sucursal (bug de foco inicial).
   String? _siguienteFoco(String sClave, Map<String, String> mapValores) {
-    if (sClave == 'ejercicio') return 'sucursal';
-    if (sClave == 'sucursal')  return 'priNumeroCuenta';
+    if (sClave == 'sucursal') return 'priNumeroCuenta';
     return null;
   }
 
@@ -221,17 +235,20 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       }
     }
 
-    // ── Cuenta superior: validar en lista (pri y alt) ─────────────────────
+    // ── Cuenta superior: debe tener ID resuelto (la búsqueda por número se hace en memoria, en _calcularPadre; al backend viaja el ID) ─
     for (final String sPrefijo in <String>['pri', 'alt']) {
       final String sCuenta = (oRegistro['${sPrefijo}NumeroCuenta']    ?? '').toString().trim();
       final String sSub    = (oRegistro['${sPrefijo}NumeroSubcuenta'] ?? '').toString().trim();
       if (sCuenta.isEmpty && sSub.isEmpty) continue;
-      final String? sError = ClaseCapValidar.validarCuentaSuperiorEnLista(
-        sCuenta, sSub, listRegistros, sPrefijo, sIdioma,
-      );
-      if (sError != null) return sError;
+      final int iNivel = ClaseCapValidar.contarGruposCuenta(sCuenta) + (sSub.isNotEmpty ? 1 : 0);
+      final String sPadreId = (oRegistro['${sPrefijo}CuentaSuperiorId'] ?? '').toString().trim();
+      if ((sSub.isNotEmpty || iNivel > 1) && sPadreId.isEmpty) {
+        return ClaseIdiomas.getTexto('planErrCuentaSuperiorNoExiste', sIdioma);
+      }
     }
+
     return null;
+
   }
 
   // ── Grabación y borrado ─────────────────────────────────────────────────
@@ -251,18 +268,27 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
     final String sAltAsent = sAltNum.isEmpty ? '' : (sAltSub.isNotEmpty ? ClaseSiNo.si : (mapValores['altAsentable'] ?? ClaseSiNo.no).toString());
 
     final Map<String, dynamic> oDatos = <String, dynamic>{
-      'identificador'      : (mapValores['_pk_identificador'] as int?) ?? 0,
-      'ejercicio'          : iEjercicio,
-      'sucursal'           : iSucursal,
-      'numeroCuenta'       : (mapValores['priNumeroCuenta'] ?? '').toString(),
-      'numeroSubcuenta'    : sPriSub,
-      'nombre'             : (mapValores['priNombre'] ?? '').toString(),
-      'asentable'          : sPriAsent,
-      'numeroCuentaAlt'    : sAltNum,
-      'numeroSubcuentaAlt' : sAltSub,
-      'nombreAlt'          : (mapValores['altNombre'] ?? '').toString(),
-      'asentableAlt'       : sAltAsent,
+      'identificador'         : (mapValores['_pk_identificador'] as int?) ?? 0,
+      'ejercicio'             : iEjercicio,
+      'sucursal'              : iSucursal,
+      'numeroCuenta'          : (mapValores['priNumeroCuenta'] ?? '').toString(),
+      'numeroSubcuenta'       : sPriSub,
+      'nombre'                : (mapValores['priNombre'] ?? '').toString(),
+      'asentable'             : sPriAsent,
+      'cuentaSuperiorId'      : int.tryParse((mapValores['priCuentaSuperiorId'] ?? '').toString()) ?? 0,
+      'numeroCuentaAlt'       : sAltNum,
+      'numeroSubcuentaAlt'    : sAltSub,
+      'nombreAlt'             : (mapValores['altNombre'] ?? '').toString(),
+      'asentableAlt'          : sAltAsent,
+      'cuentaSuperiorAltId'   : int.tryParse((mapValores['altCuentaSuperiorId'] ?? '').toString()) ?? 0,
     };
+
+    // ignore: avoid_print
+    print('DEBUG _grabarCuenta: mapValores.priCuentaSuperiorId="${mapValores['priCuentaSuperiorId']}" oDatos.cuentaSuperiorId=${oDatos['cuentaSuperiorId']} oDatos.numeroCuenta="${oDatos['numeroCuenta']}" sub="${oDatos['numeroSubcuenta']}"');
+    // ignore: avoid_print
+    print('DEBUG listRegistros: ${listRegistros.map((Map<String, dynamic> o) => '${o['identificador']}|${o['priNumeroCuenta']}|${o['priNumeroSubcuenta']}').toList()}');
+        
+
     final String? sError = await _oContaService.grabarCuenta(oDatos);
     if (sError == null) {
       _iEjercicio = iEjercicio;
@@ -304,8 +330,10 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       listCampos           : listCampos,
       listRegistros        : listRegistros,
       oPreferencias        : widget.oPreferencias,
+      sFocoInicial         : 'ejercicio',
       sTitulo              : ClaseIdiomas.getTexto('menuPlanCuentas', getIdioma()),
     );
+
   }
 
   // ── Creación de campos ──────────────────────────────────────────────────
@@ -330,7 +358,8 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
         bCompletarCeros  : true,
         funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarNumeroSubcuenta(sValor, ClaseIdiomas.getTexto('planNumeroSubcuenta', sIdioma), sIdioma),
         iAnchoCaracteres : 5,
-        oTipo            : EnumTipoCampoAbm.texto,
+        oAlineacion      : EnumAlineacion.izquierda,
+        oTipo            : EnumTipoCampoAbm.numero,
         sClave           : '${sPrefijo}NumeroSubcuenta',
         sEtiqueta        : ClaseIdiomas.getTexto('planNumeroSubcuenta', sIdioma),
         sGrupo           : sGrupo,
@@ -384,8 +413,20 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
         sGrupo                : sGrupo,
         sHint                 : ClaseIdiomas.getTexto('planHintCuentaSuperior', sIdioma),
       ),
+
+      // Campo oculto: transporta el IDENTIFICADOR de la cuenta de nivel superior al backend (regla: la existencia de un registro SIEMPRE se valida por identificador, jamás por nombre).
+      ClaseCampoAbm(
+        bEnGrilla             : false,
+        bOculto               : true,
+        bSiempreDeshabilitado : true,
+        iAnchoCaracteres      : 1,
+        oTipo                 : EnumTipoCampoAbm.texto,
+        sClave                : '${sPrefijo}CuentaSuperiorId',
+        sEtiqueta             : 'ID padre',
+        sGrupo                : sGrupo,
+      ),
     ];
-  }
+  }      
 
   List<ClaseCampoAbm> crearCampos() {
     final String sIdioma = getIdioma();

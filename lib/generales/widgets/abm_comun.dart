@@ -275,7 +275,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
 
     ClaseCampoAbm? oPrimeroHabilitado;
     for (final ClaseCampoAbm oCampo in widget.listCampos) {
-      if (widget.funcEsHabilitado(oCampo)) {
+      if (!oCampo.bOculto && widget.funcEsHabilitado(oCampo)) {
         oPrimeroHabilitado = oCampo;
         break;
       }
@@ -349,10 +349,14 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
 
   // Regla UI/UX: los campos con el mismo iFila (> 0) comparten fila; los demás van uno por fila. Los campos de una fila compartida reparten el ancho disponible en proporción 
   // a su ancho mínimo (bAnchoFlexible).
-  List<Widget> _construirCampos(List<ClaseCampoAbm> listCampos, ClaseCampoAbm? oPrimeroHabilitado) {
+  List<Widget> _construirCampos(
+      List<ClaseCampoAbm> listCampos, ClaseCampoAbm? oPrimeroHabilitado) {
+    final List<ClaseCampoAbm> listVisibles = listCampos
+        .where((ClaseCampoAbm o) => !o.bOculto)
+        .toList();
     final Map<int, List<ClaseCampoAbm>> mapFilas = <int, List<ClaseCampoAbm>>{};
     int iFilaPropia = -1;
-    for (final ClaseCampoAbm oCampo in listCampos) {
+    for (final ClaseCampoAbm oCampo in listVisibles) {
       final int iFila = (oCampo.iFila > 0) ? oCampo.iFila : iFilaPropia--;
       (mapFilas[iFila] ??= <ClaseCampoAbm>[]).add(oCampo);
     }

@@ -24,6 +24,7 @@ class ClaseCampoAbm {
     this.bEsTotal               = false,
     this.bMayusculas            = false,
     this.bObligatorio           = false,
+    this.bOculto                = false,
     this.bSiempreDeshabilitado  = false,
     this.bSoloLecturaPorRol     = false,
     this.bTieneDecimales        = false,    
@@ -59,6 +60,7 @@ class ClaseCampoAbm {
   bool              bEsTotal;
   bool              bMayusculas;
   bool              bObligatorio;
+  bool              bOculto;
   bool              bSiempreDeshabilitado;
   bool              bSoloLecturaPorRol;
   bool              bTieneDecimales;

@@ -10,15 +10,14 @@ import 'ventana_mensaje.dart';
 
 /// Formulario ABM genérico para tablas de múltiples registros.
 ///
-/// Cabecera con los botones ABM, formulario a la derecha (con pestañas si los campos tienen grupo) y grilla de registros a la izquierda. La estructura compartida vive en 
+/// Cabecera con los botones ABM, formulario a la derecha (con pestañas si los campos tienen grupo) y grilla de registros a la izquierda. La estructura compartida vive en
 /// abm_comun.dart.
 ///
-/// Los valores de los registros y del formulario son internos (códigos): la traducción se hace al mostrar. Con listValores se guardan los códigos de listOpciones; con sValorDefecto 
+/// Los valores de los registros y del formulario son internos (códigos): la traducción se hace al mostrar. Con listValores se guardan los códigos de listOpciones; con sValorDefecto
 /// se inicializan los campos al agregar; con bCompletarCeros el valor se completa a la izquierda al grabar.
 class ClaseFormularioAbm extends StatefulWidget {
 
   const ClaseFormularioAbm({
-
     super.key,
     this.bPermitirEncontrar   = true,
     this.bTablaUnSoloRegistro = false,
@@ -29,6 +28,7 @@ class ClaseFormularioAbm extends StatefulWidget {
     this.funcGrabar,
     this.funcSiguienteFoco,
     this.funcValidarRegistro,
+    this.sFocoInicial,
     required this.listCampos,
     required this.listRegistros,
     required this.oPreferencias,
@@ -44,7 +44,7 @@ class ClaseFormularioAbm extends StatefulWidget {
   /// Auto-cálculos: recibe los valores internos y devuelve los campos a actualizar (o null si no hay cambios).
   final Map<String, String>? Function(Map<String, String> mapValores)? funcActualizarCampos;
 
-  /// Transformación del valor al salir del campo (devuelve el valor nuevo o null si no cambia). Recibe la clave del campo, el valor actual y los valores internos del formulario. 
+  /// Transformación del valor al salir del campo (devuelve el valor nuevo o null si no cambia). Recibe la clave del campo, el valor actual y los valores internos del formulario.
   /// Ejemplo: completar el RUC al salir del campo de la identificación.
   final String? Function(String sClave, String sValor, Map<String, String> mapValores)? funcAlPerderFoco;
 
@@ -54,8 +54,7 @@ class ClaseFormularioAbm extends StatefulWidget {
   /// Validación cruzada del registro completo (o null si es válido).
   final String? Function(Map<String, dynamic> oRegistro)? funcValidarRegistro;
 
-  /// Al perder el foco de un campo, devuelve la clave del campo al que hay que mover el foco (o null si no hay que moverlo).
-  /// Recibe la clave del campo que perdió el foco y los valores actuales del formulario.
+  /// Al perder el foco de un campo, devuelve la clave del campo al que hay que mover el foco (o null si no hay que moverlo). Recibe la clave del campo que perdió el foco y los valores actuales del formulario.
   final String? Function(String sClave, Map<String, String> mapValores)? funcSiguienteFoco;
 
   /// Callback de grabación al backend. Recibe el registro (map de strings). Devuelve null si OK, string si falló. Si es null, el form graba solo en listRegistros (modo sin persistencia).
@@ -63,6 +62,9 @@ class ClaseFormularioAbm extends StatefulWidget {
 
   /// Callback de borrado al backend. Recibe el registro a borrar. Devuelve null si OK, string si falló. Si es null, borra solo de listRegistros.
   final Future<String?> Function(Map<String, dynamic> oRegistro)? funcBorrar;
+
+  /// Clave del campo que debe recibir el foco al entrar en modo edición (Agregar/Modificar). Si es null, se enfoca el primer campo habilitado según listCampos (comportamiento por defecto).
+  final String? sFocoInicial;
 
   /// Especificación de los campos del formulario.
   final List<ClaseCampoAbm> listCampos;
@@ -75,9 +77,7 @@ class ClaseFormularioAbm extends StatefulWidget {
 
   @override
   State<ClaseFormularioAbm> createState() => ClaseEstadoFormularioAbm();
-
 }
-
 
 class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
 
@@ -88,11 +88,11 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   int    iRegistroAnterior = -1;
 
   /// true después de Agregar/Modificar → mover foco al primer campo.
-  bool   bPedirFoco   = false;                          // ← CAMBIO item 10
+  bool   bPedirFoco   = false;
 
   /// Llave del formulario de campos: para colocar el foco en el primer campo con error al fallar el grabado (item 14).
   final GlobalKey<ClaseEstadoFormularioCampos> _oLlaveFormulario =
-      GlobalKey<ClaseEstadoFormularioCampos>();           // ← CAMBIO item 14
+      GlobalKey<ClaseEstadoFormularioCampos>();
 
   /// Nodo de foco de la grilla lateral: al cancelar la edición, el foco vuelve a la grilla.
   final FocusNode _oFocoGrilla = FocusNode();
@@ -102,7 +102,6 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   @override
   void initState() {
     super.initState();
-    // ← CAMBIO item 23: al ingresar, seleccionar la primera fila de la grilla si hay registros, para que el formulario muestre sus datos.
     if (widget.listRegistros.isNotEmpty) {
       iRegistro  = 0;
       mapValores = _desdeRegistro(widget.listRegistros[0]);
@@ -147,13 +146,13 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       iRegistroAnterior = iRegistro;                    // para Cancelar
       iRegistro    = -1;
       bModoEdicion = true;
-      bPedirFoco   = true;                              // ← CAMBIO item 10
+      bPedirFoco   = true;
     });
-    // Foco explícito en el primer campo habilitado (ej: ejercicio en cuentas.dart). Es más confiable que la auto-focus por bAutoFocus cuando el estado cambia de modo.
+    // Foco explícito en el primer campo habilitado (o sFocoInicial si está definido).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final ClaseCampoAbm? oPrimero = _getPrimerCampoHabilitado();
-      if (oPrimero != null) _oLlaveFormulario.currentState?.enfocarCampo(oPrimero.sClave);
+      final String? sClave = widget.sFocoInicial ?? _getPrimerCampoHabilitado()?.sClave;
+      if (sClave != null) _oLlaveFormulario.currentState?.enfocarCampo(sClave);
     });
   }
 
@@ -163,12 +162,12 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       iRegistroAnterior = iRegistro;                    // para Cancelar
       mapValores   = _desdeRegistro(widget.listRegistros[iRegistro]);
       bModoEdicion = true;
-      bPedirFoco   = true;                              // ← CAMBIO item 10
+      bPedirFoco   = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final ClaseCampoAbm? oPrimero = _getPrimerCampoHabilitado();
-      if (oPrimero != null) _oLlaveFormulario.currentState?.enfocarCampo(oPrimero.sClave);
+      final String? sClave = widget.sFocoInicial ?? _getPrimerCampoHabilitado()?.sClave;
+      if (sClave != null) _oLlaveFormulario.currentState?.enfocarCampo(sClave);
     });
   }
 
@@ -254,9 +253,9 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       return;
     }
 
-    // 3) Grabación contra el backend (si funcGrabar está definido). Si falla, error y NO tocar el estado local. 
-    //Inyecta la PK compuesta (_pk_servidor, _pk_identificador) del registro actual si existe en listRegistros. Formularios multi-registro (SUCURSALES) la necesitan; 
-    //el resto la ignora.
+    // 3) Grabación contra el backend (si funcGrabar está definido). Si falla, error y NO tocar el estado local.
+    // Inyecta la PK compuesta (_pk_servidor, _pk_identificador) del registro actual si existe en listRegistros. Formularios multi-registro (SUCURSALES) la necesitan;
+    // el resto la ignora.
     if (widget.funcGrabar != null) {
       final Map<String, dynamic> mapGrabar = Map<String, dynamic>.from(mapValores);
       if (iRegistro >= 0) {
@@ -321,7 +320,7 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
 
   ClaseCampoAbm? _getPrimerCampoHabilitado() {
     for (final ClaseCampoAbm oCampo in widget.listCampos) {
-      if (_getHabilitado(oCampo)) return oCampo;
+      if (!oCampo.bOculto && _getHabilitado(oCampo)) return oCampo;
     }
     return null;
   }
@@ -413,7 +412,7 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   @override
   Widget build(BuildContext oContexto) {
 
-    // Resetear el pedido de foco después de este frame.                   ← CAMBIO item 10
+    // Resetear el pedido de foco después de este frame.
     if (bPedirFoco) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         bPedirFoco = false;
@@ -428,14 +427,14 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       listRegistros   : widget.listRegistros,
       oFocoGrilla     : _oFocoGrilla,
       oFormulario     : ClaseFormularioCampos (
-        key                         : _oLlaveFormulario, 
-        bAutoFocus                  : bPedirFoco, 
+        key                         : _oLlaveFormulario,
+        bAutoFocus                  : bPedirFoco,
         funcAlCambiarCampo          : _alCambiarCampo,
         funcAlCambiarCampoConClave  : _alCambiarCampo,
         funcAlPerderFoco            : widget.funcAlPerderFoco,
         funcAlPerderFocoCampo       : _alPerderFocoCampo,
         funcEsHabilitado            : _getHabilitado,
-        funcEtiquetaGrupo           : widget.funcEtiquetaGrupo, 
+        funcEtiquetaGrupo           : widget.funcEtiquetaGrupo,
         listCampos                  : widget.listCampos,
         mapValores                  : mapValores,
         sIdioma                     : getIdioma(),
@@ -447,4 +446,3 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   }
 
 }
-
