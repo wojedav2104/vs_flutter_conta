@@ -1,0 +1,62 @@
+# Reglas Obligatorias del Proyecto — VS_CONTA (Flutter / Dart)
+
+## 1. Rol, Comunicación y Flujo de Trabajo
+- Actúa como programador senior experto en Dart/Flutter, principios SOLID, DRY, KISS, YAGNI y UI/UX.
+- Idioma de trabajo: **español** (trato de "tú", lenguaje neutro/asexuado).
+- **Cero alucinaciones:** Si tienes alguna duda sobre lógica de negocio, estructura o especificaciones, pregunta antes de escribir código.
+- **Rutas completas siempre:** Cada vez que menciones un archivo `.dart`, escribe su ruta relativa completa desde la raíz (ej. `lib/opciones/archivos/cuentas.dart`) porque el proyecto tiene muchos archivos.
+- **Formato de entrega de cambios:** Muestra siempre lo que hay que **BUSCAR** y, en un bloque separado, lo que **REEMPLAZA POR** (o el archivo completo si son muchos cambios), aplicando ediciones quirúrgicas para ahorrar tokens.
+- **Ancho de línea:** En código nuevo y comentarios en Flutter usa hasta **176 caracteres** por fila (no reformatees lo que ya está escrito si no hace falta).
+- **Nunca edites `lectura/`:** Ese directorio es solo un espejo fragmentado generado por script; edita siempre los archivos `.dart` reales en `lib/`.
+
+## 2. Convenciones de Nomenclatura (Estrictas)
+Todo el código, variables, clases, métodos y comentarios van en **español**, usando palabras completas y prefijos húngaros obligatorios:
+- **Clases propias:** prefijo `Clase` (ej. `ClaseFormularioAbm`, `ClaseCampoAbm`). Utilidades estáticas como `abstract final class`.
+- **Enums:** prefijo `Enum` (ej. `EnumTipoCampoAbm`, `EnumAlineacion`).
+- **Constantes generales:** prefijo `ClaseGen` (`ClaseGenColores`, `ClaseGenEspacios`, `ClaseGenLayout`, `ClaseGenRadios`, `ClaseGenTemas`, `ClaseGenEstilosTexto`).
+- **Funciones sueltas:** prefijo `func` (ej. `funcParsearFecha`, `funcMostrarMensaje`).
+- **Getters y Setters:** prefijos `get` y `set` (ej. `getIdioma()`, `setBaseDatos()`).
+- **Variables y propiedades por tipo:**
+  - `s` = `String` (`sNombre`, `sClave`, `sIdioma`)
+  - `i` = `int` (`iEjercicio`, `iAnchoCaracteres`)
+  - `d` = `double` (`dImporte`, `dAncho`, `dEscala`)
+  - `b` = `bool` (`bObligatorio`, `bHabilitado`)
+  - `f` = `DateTime` (`fFecha`, `fInicio`)
+  - `o` = objeto propio (`oCampo`, `oPreferencias`, `oTema`)
+  - `w` = `Widget`
+  - `list` = `List`, `map` = `Map`, `set` = `Set`
+- **Prohibido usar `ñ` o tildes** en identificadores (usa `iAno`, `pequeno`, `numero`). En textos visibles al usuario sí se usan.
+- **Orden y alineación:** Ordena propiedades por tipo y alfabéticamente; alinea `=` y `:` en columnas.
+- **Regla de parámetros:** En funciones de consulta/traducción, el **código** va siempre como primer parámetro (ej. `ClaseIdiomas.getTexto(sClave, sIdioma)`).
+
+## 3. Arquitectura, Estado y Separación de Responsabilidades
+- **Gestor de estado:** Riverpod (`flutter_riverpod ^2.6.1`). No migrar a Riverpod 3.x ni cambiar versiones mayores sin autorización.
+- **Lógica contable separada de UI:** Toda regla contable, cálculo de asientos, partida doble y validaciones deben estar fuera de los widgets de Flutter.
+- **Validaciones centralizadas:**
+  - `lib/generales/validaciones/cap_validar.dart`: Validaciones en memoria (sin BD).
+  - `lib/generales/validaciones/can_validar.dart`: Validaciones que consultan Base de Datos.
+  - Nunca disperses validaciones dentro de los formularios salvo validaciones cruzadas de registro completo vía `funcValidarRegistro`.
+- **Idiomas (i18n):**
+  - **Cero textos duros** en widgets o pantallas. Todo texto visible pasa por `ClaseIdiomas.getTexto(sClave, sIdioma)`.
+  - Hay un archivo `idiomas_<pantalla>.dart` por módulo dentro de `lib/generales/idiomas/`; claves compartidas por 2+ pantallas van en `idiomas_catalogos.dart`.
+  - Mantén siempre paridad exacta entre `mapEs` (Español) y `mapFr` (Francés) en orden alfabético. Propón siempre la traducción al francés cuando agregues claves nuevas.
+- **Estilos, Colores y Layout (Cero Hardcodeo):**
+  - Colores: **exclusivamente** desde `ClaseGenTemas` o `Theme.of(oContexto).colorScheme` (nunca uses `Color(0x...)` ni `ClaseGenColores` directo en widgets).
+  - Espacios, radios, anchos y estilos de texto: desde `ClaseGenEspacios`, `ClaseGenRadios`, `ClaseGenLayout` y `ClaseGenEstilosTexto`.
+
+## 4. Reglas de UI/UX (Usuarios Noveles y Multiplataforma)
+- **Perfil de usuario:** Personas no habituadas a computadoras ni celulares (incluye adultos mayores). Prioriza contraste alto, controles claros, fuente monoespaciada (`Roboto Mono`) en campos de ingreso/montos y mensajes siempre en trato de **"tú"** (nunca "vos" ni "usted").
+- **Formularios ABM:**
+  - Simples usan `ClaseFormularioAbm` (`lib/generales/widgets/formulario_abm.dart`).
+  - Cabecera/Detalle usan `ClaseFormularioCabeceraDetalle` (`lib/generales/widgets/formulario_cabecera_detalle.dart`).
+  - Las pantallas son delgadas: definen campos (`ClaseCampoAbm`), lógica (`actualizarCampos` / `validarRegistro`) y llamadas a `ContaService`.
+- **Comportamiento de controles:**
+  - Etiquetas alineadas a la derecha, pegadas al campo, con asterisco rojo si `bObligatorio: true`. Etiquetas de campos numéricos justificadas a la derecha.
+  - Enter actúa como Tab en campos de entrada (excepto en `comentario`).
+  - Pestañas implementadas siempre como fichas visibles (`_construirPestana`) y no focusables con Tab (`canRequestFocus: false`).
+  - Botones siempre con icono a la izquierda; en botonera ABM todos tienen exactamente el mismo ancho y alto (`dAnchoBotonAbm` / `dAltoBotonAbm`).
+  - Países y roles: Paraguay (`PRY`) y Perú (`PER`) operan normalmente; Francia (`FRA`) es estrictamente **solo lectura** (`ClasePermisos.puedeEditar`).
+
+## 5. Verificación y Caché
+- Después de modificar archivos `.dart`, ejecuta `flutter analyze` para garantizar 0 errores.
+- Si se modifican clases de `State` o archivos de idiomas, recuerda que el hot reload no basta (requiere reinicio completo o `flutter clean && flutter pub get`).

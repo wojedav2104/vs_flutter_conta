@@ -1,0 +1,1 @@
+"Lee @CONTEXTO_VS_CONTA.md y los archivos de @lib/opciones/archivos/compras.dart (junto con compras_campos.dart, compras_logica.dart, compras_datos.dart). Revisemos qué detalles de UI/UX faltan pulir antes de conectarlo al backend.".

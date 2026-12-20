@@ -1,0 +1,11 @@
+Lee @CONTEXTO_VS_CONTA.md y revisa únicamente:
+- @lib/generales/widgets/abm_comun.dart
+- @lib/generales/widgets/formulario_abm.dart
+- @lib/generales/widgets/formulario_cabecera_detalle.dart
+
+Vamos a mejorar la UI/UX de los formularios ABM (especialmente las acciones y flujo de Agregar, Borrar y Modificar, pensando en usuarios noveles y adultos mayores).
+
+Antes de modificar código:
+1. Analiza cómo funcionan hoy esas acciones en ambos tipos de formulario (simple y cabecera/detalle).
+2. Propón una lista concreta y numerada de mejoras de UI/UX (claridad visual, confirmaciones, estados de botones, manejo de foco, mensajes o atajos).
+3. Espera mi aprobación para elegir cuáles aplicar.

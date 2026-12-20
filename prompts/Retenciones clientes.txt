@@ -1,0 +1,1 @@
+"Lee @CONTEXTO_VS_CONTA.md y usa @lib/opciones/archivos/ventas.dart (o compras.dart) como plantilla estructural. Voy a pasarte la especificación de campos de Retenciones para crear los archivos respetando la división en widget delgado, *_campos.dart, *_logica.dart, *_datos.dart y su módulo de idiomas."
