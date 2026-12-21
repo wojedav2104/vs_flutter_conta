@@ -108,7 +108,7 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
 
   // ── Sucursal por búsqueda asistida (ENTER) ──────────────────────────────
 
-  Future<List<Map<String, String>>?> _buscarSucursales() async {
+  Future<List<Map<String, String>>?> _buscarSucursales(Map<String, String> mapValores) async {
     if (_lstSucursalesCache.isEmpty) return null;
     return _lstSucursalesCache.map((Map<String, dynamic> o) => <String, String>{
       'id'       : (o['identificador'] ?? '').toString(),
@@ -209,8 +209,8 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
 
   // ── Validación del registro completo ────────────────────────────────────
 
-  /// Foco al salir de Sucursal → primer campo de la pestaña Principal.
-  /// El paso ejercicio → sucursal lo hace el TAB natural (los campos están seguidos en listCampos y las pestañas no son focusables). NO agregar el case 'ejercicio' acá: cuando ejercicio pierde foco por un rebuild, `_alPerderFocoCampo` lo dispara y enfoca sucursal (bug de foco inicial).
+  /// Foco al salir de Sucursal → primer campo de la pestaña Principal (las pestañas no son focusables, así que el orden natural de tabulación no entra en ellas).
+  /// El paso Ejercicio → Sucursal lo hace el ENTER/TAB natural (los campos están seguidos en listCampos).
   String? _siguienteFoco(String sClave, Map<String, String> mapValores) {
     if (sClave == 'sucursal') return 'priNumeroCuenta';
     return null;
@@ -330,7 +330,6 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       listCampos           : listCampos,
       listRegistros        : listRegistros,
       oPreferencias        : widget.oPreferencias,
-      sFocoInicial         : 'ejercicio',
       sTitulo              : ClaseIdiomas.getTexto('menuPlanCuentas', getIdioma()),
     );
 

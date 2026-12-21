@@ -1,0 +1,81 @@
+RUTA ORIGINAL: lib/generales/widgets/campo_formulario.dart
+PARTE 3 DE 13
+---
+et.mapValores);
+    return sMascara ?? widget.oCampo.sMascara;
+  }
+
+  // ── Entrada y salida del foco ────────────────────────────────────────────
+
+  /// Al recibir el foco, los números con máscara muestran el valor plano (item 9). Al perderlo: los números se formatean según la máscara (item 9) y se ejecuta la transformación del 
+  /// campo (funcAlPerderFoco, Ejemplo: completar el guion y el dígito verificador del RUC). Solo se reacciona cuando el foco realmente cambia (gana o pierde): las demás notificaciones
+  /// del FocusNode (ej: canRequestFocus) se ignoran.
+  void _alCambiarFoco() {
+    final bool bTieneFoco = oFoco.hasFocus;
+    if (bTieneFoco == _bTeniaFoco) return;
+    _bTeniaFoco = bTieneFoco;
+    if (bTieneFoco) {
+      if (widget.oCampo.oTipo == EnumTipoCampoAbm.numero
+          && _getMascara() != null
+          && oControl.text != widget.sValor) {
+        oControl.text = widget.sValor;
+      }
+      return;
+    }
+    _mostrarNumeroFormateado();
+    // Completa la fecha u hora según lo que alcanzó a teclear el usuario.
+    if (widget.oCampo.oTipo == EnumTipoCampoAbm.fecha) _completarFecha();
+    if (widget.oCampo.oTipo == EnumTipoCampoAbm.hora)  _completarHora();
+    // Completa con ceros a la izquierda al salir del campo (regla de subcuentas: '1' → '00001', '23' → '00023').
+    if (widget.oCampo.bCompletarCeros && widget.sValor.trim().isNotEmpty) {
+      final String sCompletado = funcCompletarCeros(widget.sValor, widget.oCampo.iAnchoCaracteres);
+      if (sCompletado != widget.sValor) {
+        oControl.text = sCompletado;
+        widget.funcAlCambiar(sCompletado);
+      }
+    }
+
+    // Muestra la ventana de error si la fecha u hora no es posible, pero SOLO si el usuario se movió a otro campo de entrada. Si hizo clic en un botón (Cancelar, Fin, Grabar, selector 
+    // de fecha, borrar) — con o sin foco, habilitado o deshabilitado — no se valida: termina o descarta la edición, o corrige con un botón, y Grabar valida todo al grabar. Se espera 
+    // al próximo frame para saber dónde quedó el foco.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted)            return;
+      if (oFoco.hasFocus)      return;
+      if (!_focoEnOtroCampo()) return;
+      _validarFechaHora();
+    });
+
+    // Transformación del campo al salir del foco (ej: completar el RUC).
+
+    final String? sNuevo = widget.funcAlPerderFoco
+        ?.call(widget.oCampo.sClave, widget.sValor, widget.mapValores);
+    if (sNuevo != null && sNuevo != widget.sValor) {
+      oControl.text = sNuevo;
+      widget.funcAlCambiar(sNuevo);
+    }
+
+    // Notificar al form que este campo perdió foco (para mover foco a otro campo). No aplica cuando el foco se lo llevó la ventana del propio campo.
+    if (!_bVentanaAbierta) widget.funcAlPerderFocoCampo?.call(widget.oCampo.sClave);
+
+    // Validación al perder el foco (opcional por campo). Si falla, mostrar error y re-enfocar el campo.
+    if (widget.oCampo.funcValidarAlPerderFoco != null && widget.sValor.trim().isNotEmpty) {
+      final String? sError = widget.oCampo.funcValidarAlPerderFoco!(widget.sValor, widget.sIdioma);
+      if (sError != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          if (oFoco.hasFocus) return;
+          if (!_focoEnOtroCampo()) return;
+          await funcMostrarError(context, widget.sIdioma, ClaseIdiomas.getTexto('aplicacion', widget.sIdioma), sError);
+          if (mounted) oFoco.requestFocus();
+        });
+      }
+    }
+  }
+
+  /// Muestra el número formateado según la máscara. Solo cambia el texto visible: el valor interno queda plano.
+  void _mostrarNumeroFormateado() {
+    if (widget.oCampo.oTipo != EnumTipoCampoAbm.numero) return;
+    final String? sMascara = _getMascara();
+    if (sMascara == null) return;
+    final String sFormato = _formatearNumeroParaMostrar(widget.sValor, sMascara);
+    if (sFormato != oControl.text)

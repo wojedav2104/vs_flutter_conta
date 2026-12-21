@@ -111,7 +111,6 @@ class ClaseFormularioCampos extends StatefulWidget {
 
   const ClaseFormularioCampos({
     super.key,
-    this.bAutoFocus = false,
     required this.funcAlCambiarCampo,
     this.funcAlCambiarCampoConClave,
     this.funcAlPerderFoco,
@@ -124,8 +123,6 @@ class ClaseFormularioCampos extends StatefulWidget {
     required this.sIdioma,
   });
 
-  /// true para mover el foco al primer campo habilitado (item 10).
-  final bool                                       bAutoFocus;
   final void Function(String sClave, String sValor) funcAlCambiarCampo;
 
   /// Variante con clave explícita. La usan los campos asistidos para actualizar dos claves a la vez (ID + etiqueta). Si es null, el campo asistido cae al modo simple.
@@ -187,27 +184,50 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
     super.dispose();
   }
 
-  /// Coloca el foco del teclado en el campo indicado (item 14). Si el campo está en una pestaña, primero la muestra y luego pide el foco.
+  /// Coloca el foco del teclado en el campo indicado (item 14: primer campo con error al grabar, o el que indique funcSiguienteFoco). Si el campo está en una pestaña, primero la
+  /// muestra y luego pide el foco.
   void enfocarCampo(String sClave) {
-    final List<String> listGrupos = _getListGrupos();
-    int iGrupo = -1;
-    ClaseCampoAbm? oCampoFoco;
     for (final ClaseCampoAbm oCampo in widget.listCampos) {
       if (oCampo.sClave != sClave) continue;
-      oCampoFoco = oCampo;
-      if (oCampo.sGrupo != null) iGrupo = listGrupos.indexOf(oCampo.sGrupo!);
-      break;
-    }
-    if (iGrupo >= 0 && iGrupo != oControladorPestanas.index) {
-      oControladorPestanas.animateTo(iGrupo);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _pedirFoco(oCampoFoco));
-    } else {
-      _pedirFoco(oCampoFoco);
+      _enfocarEnCampo(oCampo);
+      return;
     }
   }
 
-  void _pedirFoco(ClaseCampoAbm? oCampo) {
-    if (mounted && oCampo != null) mapFocos[oCampo]?.requestFocus();
+  /// Coloca el foco en el primer campo habilitado del formulario (regla 25 de 00_03_02_ABMs: al entrar en edición el foco va al primer campo habilitado; los ocultos y los
+  /// deshabilitados no cuentan). Es el ÚNICO punto de cambio de esa regla: lo usan todos los formularios (ClaseFormularioAbm y ClaseFormularioCabeceraDetalle). Si el campo vive en
+  /// una pestaña, la muestra primero. Devuelve false si no hay ningún campo habilitado.
+  bool enfocarPrimerCampoHabilitado() {
+    for (final ClaseCampoAbm oCampo in widget.listCampos) {
+      if (oCampo.bOculto || !widget.funcEsHabilitado(oCampo)) continue;
+      _enfocarEnCampo(oCampo);
+      return true;
+    }
+    return false;
+  }
+
+  /// Pide el foco para un campo puntual. Si vive en una pestaña que no es la activa, la muestra primero.
+  void _enfocarEnCampo(ClaseCampoAbm oCampo) {
+    final int iGrupo = (oCampo.sGrupo == null) ? -1 : _getListGrupos().indexOf(oCampo.sGrupo!);
+    if (iGrupo >= 0 && iGrupo != oControladorPestanas.index) {
+      oControladorPestanas.animateTo(iGrupo);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pedirFoco(oCampo));
+    } else {
+      _pedirFoco(oCampo);
+    }
+  }
+
+  /// Pide el foco para el campo indicado y, mientras el nodo no lo acepte, lo reintenta en los cuadros siguientes hasta [iIntentos] veces. Hace falta porque el foco pedido a un campo
+  /// de una pestaña que recién se está mostrando no se aplica en el acto: el contenido de la pestaña se construye durante la animación de las fichas y, hasta que el campo no se
+  /// vuelve a montar habilitado, su nodo de foco no acepta el pedido (queda con canRequestFocus en false, como cuando se dibujó deshabilitado). Si el campo no está montado, el
+  /// FocusManager recuerda el pedido y lo aplica al montarse. Si el formulario queda tapado por una ventana, el pedido no se aplica y los reintentos se agotan sin efecto.
+  void _pedirFoco(ClaseCampoAbm? oCampo, {int iIntentos = 20}) {
+    if (!mounted || oCampo == null) return;
+    final FocusNode? oNodo = mapFocos[oCampo];
+    if (oNodo == null || oNodo.hasFocus) return;
+    if (oNodo.canRequestFocus) oNodo.requestFocus();
+    if (iIntentos <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pedirFoco(oCampo, iIntentos: iIntentos - 1));
   }
 
   List<String> _getListGrupos() {
@@ -271,16 +291,6 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
     //(regla UI/UX: el valor del campo nunca se corta).
     ClaseCampoAbm.medirAnchoCaracter(oContexto);
 
-    // Primer campo habilitado → recibir foco al entrar en edición.
-
-    ClaseCampoAbm? oPrimeroHabilitado;
-    for (final ClaseCampoAbm oCampo in widget.listCampos) {
-      if (!oCampo.bOculto && widget.funcEsHabilitado(oCampo)) {
-        oPrimeroHabilitado = oCampo;
-        break;
-      }
-    }
-
     final List<String> listGrupos = _getListGrupos();
 
     if (listGrupos.isEmpty) {
@@ -288,7 +298,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
         padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio16),
         child   : Column(
           crossAxisAlignment : CrossAxisAlignment.start,
-          children: _construirCampos(widget.listCampos, oPrimeroHabilitado),
+          children: _construirCampos(widget.listCampos),
         ),
 
       );
@@ -305,7 +315,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
             padding : const EdgeInsets.symmetric(horizontal: ClaseGenEspacios.dEspacio16),
             child   : Column(
               crossAxisAlignment : CrossAxisAlignment.start,
-              children: _construirCampos(listComunes, oPrimeroHabilitado),
+              children: _construirCampos(listComunes),
             ),
           ),
         // Regla UI/UX (fácil visualización): cada pestaña es una ficha visible con fondo y borde propios; la activa se resalta con el color primario y texto en negrita.
@@ -339,7 +349,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
             controller : oControladorPestanas,              // ← CAMBIO item 14
             children: <Widget>[
               for (final String sGrupo in listGrupos)
-                _construirContenidoPestana(oContexto, sGrupo, oPrimeroHabilitado),
+                _construirContenidoPestana(oContexto, sGrupo),
             ],
           ),
         ),
@@ -349,8 +359,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
 
   // Regla UI/UX: los campos con el mismo iFila (> 0) comparten fila; los demás van uno por fila. Los campos de una fila compartida reparten el ancho disponible en proporción 
   // a su ancho mínimo (bAnchoFlexible).
-  List<Widget> _construirCampos(
-      List<ClaseCampoAbm> listCampos, ClaseCampoAbm? oPrimeroHabilitado) {
+  List<Widget> _construirCampos(List<ClaseCampoAbm> listCampos) {
     final List<ClaseCampoAbm> listVisibles = listCampos
         .where((ClaseCampoAbm o) => !o.bOculto)
         .toList();
@@ -362,15 +371,14 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
     }
     return <Widget>[
       for (final List<ClaseCampoAbm> listFila in mapFilas.values)
-        _construirFila(listFila, oPrimeroHabilitado),
+        _construirFila(listFila),
     ];
   }
 
   // Regla UI/UX (spec 00_03_01, ancho mínimo): cada campo de la fila ocupa su ancho natural (etiqueta + control) y nunca se estira más de él. Si la fila no cabe en el ancho 
   // del formulario, los campos se angostan proporcionalmente a su ancho natural (FlexFit.loose + tope máximo). Aplica también a las filas de un solo campo 
   //(ej: "Carpeta para Marangatú", de 100 caracteres): sin este ajuste, las etiquetas anchas más los campos largos desbordaban el ancho del formulario.
-  Widget _construirFila(
-    List<ClaseCampoAbm> listFila, ClaseCampoAbm? oPrimeroHabilitado) {
+  Widget _construirFila(List<ClaseCampoAbm> listFila) {
     return Row(
       crossAxisAlignment : CrossAxisAlignment.start,
       children: <Widget>[
@@ -385,9 +393,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
                 maxWidth : listFila[i].getAnchoCampo()
                     + listFila[i].getAnchoEtiqueta(),
               ),
-              child : _construirCampo(listFila[i],
-                  bAnchoFlexible : true,
-                  bAutoFocus: widget.bAutoFocus && listFila[i] == oPrimeroHabilitado),
+              child : _construirCampo(listFila[i], bAnchoFlexible: true),
             ),
           ),
         ],
@@ -397,8 +403,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
 
   /// Contenido de una pestaña: los campos del grupo y, si el grupo tiene contenido extra, ese contenido debajo de los campos ocupando el alto que sobra (los campos se 
   /// desplazan solos si no caben).
-  Widget _construirContenidoPestana(
-      BuildContext oContexto, String sGrupo, ClaseCampoAbm? oPrimeroHabilitado) {
+  Widget _construirContenidoPestana(BuildContext oContexto, String sGrupo) {
     final List<ClaseCampoAbm> listCamposGrupo = widget.listCampos
         .where((ClaseCampoAbm o) => o.sGrupo == sGrupo)
         .toList();
@@ -408,7 +413,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
         padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio16),
         child   : Column(
           crossAxisAlignment : CrossAxisAlignment.start,
-          children: _construirCampos(listCamposGrupo, oPrimeroHabilitado),
+          children: _construirCampos(listCamposGrupo),
         ),
       );
     }
@@ -420,7 +425,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
             padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio16),
             child   : Column(
               crossAxisAlignment : CrossAxisAlignment.start,
-              children: _construirCampos(listCamposGrupo, oPrimeroHabilitado),
+              children: _construirCampos(listCamposGrupo),
             ),
           ),
         ),
@@ -429,14 +434,11 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
     );
   }
 
-  // ← CAMBIO item 10: aceptar y propagar bAutoFocus
   // ← CAMBIO item 14: inyectar el nodo de foco del campo.
 
-  Widget _construirCampo(ClaseCampoAbm oCampo,
-      {bool bAnchoFlexible = false, bool bAutoFocus = false}) {
+  Widget _construirCampo(ClaseCampoAbm oCampo, {bool bAnchoFlexible = false}) {
     return ClaseCampoFormulario(
       bAnchoFlexible        : bAnchoFlexible,
-      bAutoFocus            : bAutoFocus,
       bHabilitado           : widget.funcEsHabilitado(oCampo),
       funcAlCambiar         : (String sValor) => widget.funcAlCambiarCampo(oCampo.sClave, sValor),
       funcAlCambiarConClave : widget.funcAlCambiarCampoConClave,

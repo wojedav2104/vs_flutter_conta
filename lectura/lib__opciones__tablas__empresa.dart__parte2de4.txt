@@ -1,94 +1,87 @@
 RUTA ORIGINAL: lib/opciones/tablas/empresa.dart
 PARTE 2 DE 4
 ---
-RY', 'PER'];
-    final List<String> listPaisesOpciones = listPaisesValores
-        .map((String s) => '$s - ${ClasePaises.getNombre(s, sIdioma)}')
-        .toList();
+   return sError;
+  }
+
+  Future<List<Map<String, String>>?> _buscarPaises(Map<String, String> mapValores) async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarPaises();
+    if (lst.isEmpty) return null;
+    return lst.map((Map<String, dynamic> o) => <String, String>{'id': (o['id'] ?? '').toString(), 'etiqueta': (o['etiqueta'] ?? '').toString()}).toList();
+  }
+
+  Future<List<Map<String, String>>?> _buscarLocalidades(Map<String, String> mapValores) async {
+    if (_lstLocalidadesCache.isEmpty) await _cargarLocalidades();
+    if (_lstLocalidadesCache.isEmpty) return null;
+    return _lstLocalidadesCache.map((Map<String, dynamic> o) => <String, String>{'id': (o['id'] ?? '').toString(), 'etiqueta': (o['etiqueta'] ?? '').toString()}).toList();
+  }
+
+  /// Auto-actualiza el campo derivado 'departamento' a partir de 'localidad'. Se llama desde ClaseFormularioAbm después de cada cambio de campo. Si 'localidad' está vacía, 
+  /// limpia 'departamento'. Si no está en el cache, devuelve null y no toca el valor actual.
+  Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
+    final String sLocalidad = mapValores['localidad'] ?? '';
+    if (sLocalidad.isEmpty) return <String, String>{'departamento': ''};
+    final Map<String, dynamic> oLoc = _lstLocalidadesCache.firstWhere(
+      (Map<String, dynamic> o) => (o['id'] ?? '').toString() == sLocalidad,
+      orElse: () => <String, dynamic>{},
+    );
+    final String sDepa = (oLoc['departamento'] ?? '').toString();
+    if (sDepa.isEmpty) return null;
+    return <String, String>{'departamento': sDepa};
+  }
+
+  @override
+  Widget build(BuildContext oContexto) {
+    return ClaseFormularioAbm(
+      bPermitirEncontrar   : false,
+      bTablaUnSoloRegistro : true,
+      funcActualizarCampos : _actualizarCampos,
+      funcAlPerderFoco     : completarRuc,
+      funcBorrar           : _borrarEmpresa,
+      funcGrabar           : _grabarEmpresa,
+      listCampos           : listCampos,
+      listRegistros        : listRegistros,
+      oPreferencias        : widget.oPreferencias,
+      sTitulo              : ClaseIdiomas.getTexto('menuEmpresa', getIdioma()),
+    );
+
+  }
+
+  String getIdioma() => widget.oPreferencias.getIdioma();
+
+  // ── Auto-completado al salir del campo ──────────────────────────────────
+
+  /// Completa el guion y el dígito verificador del RUC cuando el usuario escribe solo la base ('80012345' → '80012345-0'), al salir del campo. Es una ayuda para el usuario: 
+  /// la validación al grabar sigue exigiendo el formato completo.
+  String? completarRuc(String sClave, String sValor, Map<String, String> mapValores) {
+    if (sClave != 'ruc') return null;
+    return ClaseCapValidar.funcCompletarRuc(sValor);
+  }
+  // ── Campos de los tres grupos ───────────────────────────────────────────
+
+  List<ClaseCampoAbm> crearCampos() {
+
+    final String sIdioma = getIdioma();
+
+    // Códigos internos del tipo de IVA (solo se usan en esta pantalla).
+    final List<String> listIvaOpciones = <String>[
+      ClaseIdiomas.getTexto('empIvaGeneral', sIdioma),
+      ClaseIdiomas.getTexto('empIvaSimplificado', sIdioma),
+      ClaseIdiomas.getTexto('empNoPagaIva', sIdioma),
+    ];
+    const List<String> listIvaValores = <String>['GEN', 'SIM', 'NPG'];
+
+    // Códigos internos del tipo de I.R.E. (solo se usan en esta pantalla).
+    final List<String> listIreOpciones = <String>[
+      ClaseIdiomas.getTexto('empIreGeneral', sIdioma), ClaseIdiomas.getTexto('empIreSimple', sIdioma), ClaseIdiomas.getTexto('empIreResimple', sIdioma), ClaseIdiomas.getTexto('empNoPagaIre', sIdioma),
+    ];
+
+    const List<String> listIreValores = <String>['GEN', 'SIM', 'RES', 'NPG'];
+
+    // Los países y localidades se cargan desde la BD por búsqueda asistida (ENTER).
     
     return <ClaseCampoAbm>[
 
       // ── Grupo 1: Generales ──────────────────────────────────────────────
       ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 50,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'nombre',
-        sEtiqueta        : ClaseIdiomas.getTexto('empNombre', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintNombre', sIdioma),
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : 25,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'apellidos',
-        sEtiqueta        : ClaseIdiomas.getTexto('empApellidos', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintApellidos', sIdioma),
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : 25,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'nombres',
-        sEtiqueta        : ClaseIdiomas.getTexto('empNombres', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintNombres', sIdioma),
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : 60,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'ramo',
-        sEtiqueta        : ClaseIdiomas.getTexto('empRamo', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintRamo', sIdioma),
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : 60,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'direccion',
-        sEtiqueta        : ClaseIdiomas.getTexto('empDireccion', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintDireccion', sIdioma),
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : 15,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'telefono',
-        sEtiqueta        : ClaseIdiomas.getTexto('empTelefono', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintTelefono', sIdioma),
-      ),
-      ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : funcAnchoOpcion(listPaisesOpciones),
-        listOpciones     : listPaisesOpciones,
-        listValores      : listPaisesValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'pais',
-        sEtiqueta        : ClaseIdiomas.getTexto('empPais', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sValorDefecto    : ClaseEmpresa.sPaisDefecto,     // ← CAMBIO limpieza sPaisDefecto
-      ),
-      ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 29,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'departamento',
-        sEtiqueta        : ClaseIdiomas.getTexto('empDepartamento', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintDepartamento', sIdioma),
-      ),
-      ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 40,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'localidad',
-        sEtiqueta        : ClaseIdiomas.getTexto('empLocalidad', sIdioma),
-        sGrupo           : 'empGrupoGenerales',
-        sHint            : ClaseIdiomas.getTexto('empHintLocalidad', sIdioma),
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : 40,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'email',
-        sEtiqueta        : ClaseIdiomas.getTexto('empEmail', sIdioma),
+        bObligato

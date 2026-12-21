@@ -1,0 +1,82 @@
+RUTA ORIGINAL: lib/opciones/archivos/cuentas.dart
+PARTE 3 DE 6
+---
+l) {
+    const Map<String, String> mapVacio = <String, String>{'id': '', 'etiqueta': ''};
+    final String sCuentaT  = sCuenta.trim();
+    final String sPrefNum  = bPrincipal ? 'priNumeroCuenta'    : 'altNumeroCuenta';
+    final String sPrefSub  = bPrincipal ? 'priNumeroSubcuenta' : 'altNumeroSubcuenta';
+    final String sPrefEtiq = bPrincipal ? 'priEtiquetaCuenta'  : 'altEtiquetaCuenta';
+    final String sPrefAsen = bPrincipal ? 'priAsentable'       : 'altAsentable';
+    final String sPrefNiv  = bPrincipal ? 'priNivel'           : 'altNivel';
+
+    Map<String, String> oResultado(Map<String, dynamic> o) => <String, String>{
+      'id'       : (o['identificador'] ?? '').toString(),
+      'etiqueta' : (o[sPrefEtiq]      ?? '').toString(),
+    };
+
+    if (sSub.isNotEmpty) {
+      for (final Map<String, dynamic> o in listRegistros) {
+        final String sN = (o[sPrefNum] ?? '').toString().trim();
+        final String sS = (o[sPrefSub] ?? '').toString().trim();
+        if (sN == sCuentaT && sS.isEmpty) return oResultado(o);
+      }
+      return mapVacio;
+    }
+
+    final int iGrupos = ClaseCapValidar.contarGruposCuenta(sCuentaT);
+    if (iGrupos <= 1) return mapVacio;
+
+    String sPadreNum = '';
+    for (final Map<String, dynamic> o in listRegistros) {
+      final String sN = (o[sPrefNum] ?? '').toString().trim();
+      final String sS = (o[sPrefSub] ?? '').toString().trim();
+      final String sA = (o[sPrefAsen] ?? '').toString().trim();
+      final int   iN  = int.tryParse((o[sPrefNiv] ?? '').toString()) ?? 0;
+      if (sS.isEmpty && sA == ClaseSiNo.no && iN < iGrupos && sN.compareTo(sCuentaT) < 0) {
+        if (sN.compareTo(sPadreNum) > 0) sPadreNum = sN;
+      }
+    }
+    if (sPadreNum.isEmpty) return mapVacio;
+    for (final Map<String, dynamic> o in listRegistros) {
+      final String sN = (o[sPrefNum] ?? '').toString().trim();
+      final String sS = (o[sPrefSub] ?? '').toString().trim();
+      if (sN == sPadreNum && sS.isEmpty) return oResultado(o);
+    }
+    return mapVacio;
+  }
+
+  // ── Validación del registro completo ────────────────────────────────────
+
+  /// Foco al salir de Sucursal → primer campo de la pestaña Principal (las pestañas no son focusables, así que el orden natural de tabulación no entra en ellas).
+  /// El paso Ejercicio → Sucursal lo hace el ENTER/TAB natural (los campos están seguidos en listCampos).
+  String? _siguienteFoco(String sClave, Map<String, String> mapValores) {
+    if (sClave == 'sucursal') return 'priNumeroCuenta';
+    return null;
+  }
+
+  String? _validarRegistro(Map<String, dynamic> oRegistro) {
+
+    final String sIdioma = getIdioma();
+
+    // ── Alternativo: opcional, pero si hay algún dato los 3 son obligatorios ─
+    final String sAltNum  = (oRegistro['altNumeroCuenta']    ?? '').toString().trim();
+    final String sAltSub  = (oRegistro['altNumeroSubcuenta'] ?? '').toString().trim();
+    final String sAltNom  = (oRegistro['altNombre']          ?? '').toString().trim();
+    final String sAltAsen = (oRegistro['altAsentable']       ?? '').toString().trim();
+    final bool bAltTieneAlgo = sAltNum.isNotEmpty
+                            || sAltSub.isNotEmpty
+                            || sAltNom.isNotEmpty
+                            || sAltAsen == ClaseSiNo.si;
+    if (bAltTieneAlgo) {
+      if (sAltNum.isEmpty || sAltNom.isEmpty) {
+        return ClaseIdiomas.getTexto('planErrAltIncompleto', sIdioma);
+      }
+    }
+
+    // ── Cuenta superior: debe tener ID resuelto (la búsqueda por número se hace en memoria, en _calcularPadre; al backend viaja el ID) ─
+    for (final String sPrefijo in <String>['pri', 'alt']) {
+      final String sCuenta = (oRegistro['${sPrefijo}NumeroCuenta']    ?? '').toString().trim();
+      final String sSub    = (oRegistro['${sPrefijo}NumeroSubcuenta'] ?? '').toString().trim();
+      if (sCuenta.isEmpty && sSub.isEmpty) continue;
+      final int iNivel = ClaseCapValidar.contarGruposCuenta(

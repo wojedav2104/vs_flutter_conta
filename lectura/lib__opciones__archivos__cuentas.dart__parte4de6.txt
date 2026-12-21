@@ -1,0 +1,84 @@
+RUTA ORIGINAL: lib/opciones/archivos/cuentas.dart
+PARTE 4 DE 6
+---
+sCuenta) + (sSub.isNotEmpty ? 1 : 0);
+      final String sPadreId = (oRegistro['${sPrefijo}CuentaSuperiorId'] ?? '').toString().trim();
+      if ((sSub.isNotEmpty || iNivel > 1) && sPadreId.isEmpty) {
+        return ClaseIdiomas.getTexto('planErrCuentaSuperiorNoExiste', sIdioma);
+      }
+    }
+
+    return null;
+
+  }
+
+  // ── Grabación y borrado ─────────────────────────────────────────────────
+
+  Future<String?> _grabarCuenta(Map<String, dynamic> mapValores) async {
+
+    final int iEjercicio = int.tryParse((mapValores['ejercicio'] ?? '').toString()) ?? 0;
+    final int iSucursal  = int.tryParse((mapValores['sucursal']  ?? '').toString()) ?? 0;
+
+    if (iEjercicio <= 0) return 'Ejercicio inválido';
+    if (iSucursal  <= 0) return 'Sucursal es obligatoria';
+
+    final String sPriSub   = (mapValores['priNumeroSubcuenta'] ?? '').toString().trim();
+    final String sAltNum   = (mapValores['altNumeroCuenta']    ?? '').toString().trim();
+    final String sAltSub   = (mapValores['altNumeroSubcuenta'] ?? '').toString().trim();
+    final String sPriAsent = sPriSub.isNotEmpty ? ClaseSiNo.si : ((mapValores['priAsentable'] ?? ClaseSiNo.no).toString());
+    final String sAltAsent = sAltNum.isEmpty ? '' : (sAltSub.isNotEmpty ? ClaseSiNo.si : (mapValores['altAsentable'] ?? ClaseSiNo.no).toString());
+
+    final Map<String, dynamic> oDatos = <String, dynamic>{
+      'identificador'         : (mapValores['_pk_identificador'] as int?) ?? 0,
+      'ejercicio'             : iEjercicio,
+      'sucursal'              : iSucursal,
+      'numeroCuenta'          : (mapValores['priNumeroCuenta'] ?? '').toString(),
+      'numeroSubcuenta'       : sPriSub,
+      'nombre'                : (mapValores['priNombre'] ?? '').toString(),
+      'asentable'             : sPriAsent,
+      'cuentaSuperiorId'      : int.tryParse((mapValores['priCuentaSuperiorId'] ?? '').toString()) ?? 0,
+      'numeroCuentaAlt'       : sAltNum,
+      'numeroSubcuentaAlt'    : sAltSub,
+      'nombreAlt'             : (mapValores['altNombre'] ?? '').toString(),
+      'asentableAlt'          : sAltAsent,
+      'cuentaSuperiorAltId'   : int.tryParse((mapValores['altCuentaSuperiorId'] ?? '').toString()) ?? 0,
+    };
+
+    // ignore: avoid_print
+    print('DEBUG _grabarCuenta: mapValores.priCuentaSuperiorId="${mapValores['priCuentaSuperiorId']}" oDatos.cuentaSuperiorId=${oDatos['cuentaSuperiorId']} oDatos.numeroCuenta="${oDatos['numeroCuenta']}" sub="${oDatos['numeroSubcuenta']}"');
+    // ignore: avoid_print
+    print('DEBUG listRegistros: ${listRegistros.map((Map<String, dynamic> o) => '${o['identificador']}|${o['priNumeroCuenta']}|${o['priNumeroSubcuenta']}').toList()}');
+        
+
+    final String? sError = await _oContaService.grabarCuenta(oDatos);
+    if (sError == null) {
+      _iEjercicio = iEjercicio;
+      _iSucursal  = iSucursal;
+      await _cargarCuentas();
+    }
+    return sError;
+  }
+
+  Future<String?> _borrarCuenta(Map<String, dynamic> oRegistro) async {
+    final int iServidor      = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
+    final int iIdentificador = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
+    if (iServidor <= 0 || iIdentificador <= 0) return 'Registro sin identificador';
+    final String? sError = await _oContaService.borrarCuenta(iServidor, iIdentificador);
+    if (sError == null) await _cargarCuentas();
+    return sError;
+  }
+
+  // ── Build ───────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext oContexto) {
+    if (!_bCargado) {
+      return Scaffold(
+        appBar: AppBar(title: Text(ClaseIdiomas.getTexto('menuPlanCuentas', getIdioma()))),
+        body  : const Center(child: CircularProgressIndicator()),
+      );
+    }
+    return ClaseFormularioAbm(
+      funcActualizarCampos : _actualizarCampos,
+      funcBorrar           : _borrarCuenta,
+      funcEtiquetaGrupo    : (String sClave) => (sClave == 'planPrincipal')

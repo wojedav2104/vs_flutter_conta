@@ -1,7 +1,52 @@
 RUTA ORIGINAL: lib/generales/widgets/abm_comun.dart
 PARTE 6 DE 13
 ---
-widget.oFocoExterno ?? _oFocoInterno;
+ y las flechas arriba/abajo mueven la selección entre las filas.
+class ClaseGrillaRegistros extends StatefulWidget {
+
+  const ClaseGrillaRegistros({
+    super.key,
+    required this.funcSeleccionar,
+    required this.iRegistro,
+    required this.listCampos,
+    required this.listRegistros,
+    this.oFocoExterno,
+    required this.sIdioma,
+  });
+
+  /// Selecciona el registro por su índice en listRegistros.
+  final void Function(int iIndice) funcSeleccionar;
+
+  /// Índice en listRegistros del registro seleccionado (-1 si ninguno).
+  final int                        iRegistro;
+  final List<ClaseCampoAbm>        listCampos;
+  final List<Map<String, dynamic>> listRegistros;
+
+  /// Nodo de foco externo (opcional): el formulario lo usa para devolverle el foco a la grilla, ej: al cancelar la edición.
+  final FocusNode?                 oFocoExterno;
+  final String                     sIdioma;
+
+  @override
+  State<ClaseGrillaRegistros> createState() => ClaseEstadoGrillaRegistros();
+
+}
+
+
+class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
+
+  bool   bOrdenDesc  = false;
+  bool   bVisible    = true;
+  int    iPagina     = 0;
+  String sClaveOrden = '';
+  String sFiltro     = '';
+
+  final TextEditingController oControlFiltro = TextEditingController();
+
+  /// Nodo de foco interno de la grilla (item 23).
+  final FocusNode _oFocoInterno = FocusNode();
+
+  /// Nodo de foco que usa la grilla: el externo si el formulario lo provee, o el propio. Se elige una sola vez en initState.
+  late final FocusNode oFocoGrilla = widget.oFocoExterno ?? _oFocoInterno;
 
   @override
   void initState() {
@@ -36,9 +81,7 @@ widget.oFocoExterno ?? _oFocoInterno;
 
   // ── Navegación con el teclado ────────────────────────────────────────────
 
-  /// Flechas arriba/abajo: mueven la selección a la fila anterior o
-  /// siguiente (item 23). La navegación respeta el filtro y el orden
-  /// actuales de la grilla.
+  /// Flechas arriba/abajo: mueven la selección a la fila anterior o siguiente (item 23). La navegación respeta el filtro y el orden actuales de la grilla.
   KeyEventResult _alPulsarTecla(FocusNode oNodo, KeyEvent oEvento) {
     if (oEvento is! KeyDownEvent) return KeyEventResult.ignored;
     if (oEvento.logicalKey != LogicalKeyboardKey.arrowDown
@@ -62,37 +105,4 @@ widget.oFocoExterno ?? _oFocoInterno;
     return KeyEventResult.handled;
   }
 
-  // ── Registros filtrados, ordenados y paginados ───────────────────────────
-
-  List<Map<String, dynamic>> _listFiltrados() {
-    Iterable<Map<String, dynamic>> list = widget.listRegistros;
-    final String sTexto = sFiltro.trim().toLowerCase();
-    if (sTexto.isNotEmpty) {
-      list = list.where((Map<String, dynamic> o) => o.entries.any(
-          (MapEntry<String, dynamic> e) =>
-              e.value is! List && e.value.toString().toLowerCase().contains(sTexto)));
-    }
-    final List<Map<String, dynamic>> listSalida = list.toList();
-    if (sClaveOrden.isNotEmpty) {
-      // ← CAMBIO: orden real según el tipo de campo (los importes se ordenan
-      //   como números y las fechas como fechas, no como texto).
-      final EnumTipoCampoAbm oTipo = widget.listCampos
-          .firstWhere((ClaseCampoAbm o) => o.sClave == sClaveOrden,
-              orElse: () => widget.listCampos.first)
-          .oTipo;
-      listSalida.sort((Map<String, dynamic> a, Map<String, dynamic> b) {
-        final String sA = (a[sClaveOrden] ?? '').toString();
-        final String sB = (b[sClaveOrden] ?? '').toString();
-        if (oTipo == EnumTipoCampoAbm.numero) {
-          return (funcNumeroOrden(sA) ?? 0).compareTo(funcNumeroOrden(sB) ?? 0);
-        }
-        if (oTipo == EnumTipoCampoAbm.fecha) {
-          return (funcFechaOrden(sA) ?? DateTime(0))
-              .compareTo(funcFechaOrden(sB) ?? DateTime(0));
-        }
-        return sA.compareTo(sB);
-      });
-      if (bOrdenDesc) return listSalida.reversed.toList();
-    }
-    return listSalida;
-  }
+  // ── Registros f

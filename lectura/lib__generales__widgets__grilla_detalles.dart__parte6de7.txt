@@ -1,23 +1,65 @@
 RUTA ORIGINAL: lib/generales/widgets/grilla_detalles.dart
 PARTE 6 DE 7
 ---
-| mapSumas
-                              .containsKey(listCamposDetalle[i].sClave))
-                          ? funcFormatearImporte(
-                              mapSumas[listCamposDetalle[i].sClave] ?? 0, sFormatoNumeros)
-                          : ''),
-                  style     : oEstilo,
-                  textAlign : TextAlign.right,
-                ),
-              ),
-            ),
-          const SizedBox(width: ClaseGenLayout.dAnchoAccionesFila),
-        ],
+tefulWidget {
+  const ClaseCeldaTexto({
+    super.key,
+    required this.bHabilitado,
+    required this.funcAlCambiar,
+    required this.oCampo,
+    required this.oControl,
+  });
+
+  final bool                         bHabilitado;
+  final void Function(String sValor) funcAlCambiar;
+  final ClaseCampoAbm                oCampo;
+  final TextEditingController        oControl;
+
+  @override
+  State<ClaseCeldaTexto> createState() => ClaseEstadoCeldaTexto();
+}
+
+class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
+
+  final FocusNode oFoco = FocusNode();
+
+  @override
+  void dispose() {
+    oFoco.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext oContexto) {
+    return TextField(
+      controller      : widget.oControl,
+      enabled         : widget.bHabilitado,
+      focusNode       : oFoco,
+      style           : widget.bHabilitado
+          ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
+              color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
+          : ClaseGenEstilosTexto.textoCampo(oContexto),
+      inputFormatters : (widget.oCampo.iAnchoCaracteres > 0)
+          ? <TextInputFormatter>[LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres)]
+          : null,
+      onChanged       : widget.funcAlCambiar,
+      onSubmitted     : (_) => funcAvanzarFocoComoTab(oFoco),   // ENTER = TAB (regla 26)
+      decoration      : InputDecoration(
+        isDense   : true,
+        filled    : true,
+        fillColor : widget.bHabilitado
+            ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
+            : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
+        contentPadding : const EdgeInsets.symmetric(
+          horizontal : ClaseGenEspacios.dEspacio08,
+          vertical   : ClaseGenEspacios.dEspacio08,
+        ),
+        border    : const OutlineInputBorder(),
       ),
     );
   }
-
 }
+
 
 /// Celda numérica de la grilla de detalles: guarda el valor plano y lo
 /// muestra formateado con la máscara cuando pierde el foco (regla 9).
@@ -43,6 +85,10 @@ class ClaseCeldaNumero extends StatefulWidget {
 class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
 
   final FocusNode oFoco = FocusNode();
+
+  /// true si la celda tenía el foco en la última notificación de su FocusNode. Solo se reacciona cuando el foco realmente cambia (gana o pierde): las demás notificaciones del
+  /// FocusNode (ej: canRequestFocus al habilitarse o deshabilitarse la celda) se ignoran.
+  bool _bTeniaFoco = false;
 
   @override
   void initState() {
@@ -70,56 +116,8 @@ class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
   }
 
   void _alCambiarFoco() {
-    if (oFoco.hasFocus) {
-      if (widget.oControl.text != widget.sValor) widget.oControl.text = widget.sValor;
-      return;
-    }
-    _mostrarFormateado();
-  }
-
-  void _mostrarFormateado() {
-    final String? sMascara = widget.oCampo.sMascara;
-    if (sMascara == null) return;
-    String sSeparadorMiles = '.';
-    for (int i = 0; i < sMascara.length; i++) {
-      if (sMascara[i] != '9') {
-        sSeparadorMiles = sMascara[i];
-        break;
-      }
-    }
-    final String sFormato = (widget.sValor.trim().isEmpty)
-        ? ''
-        : funcFormatearNumero(widget.sValor.replaceAll('.', ','), sMascara, sSeparadorMiles);
-    if (sFormato != widget.oControl.text) widget.oControl.text = sFormato;
-  }
-
-  @override
-  Widget build(BuildContext oContexto) {
-    final int iLimite = widget.oCampo.sMascara
-            ?.split('')
-            .where((String s) => s == '9')
-            .length ??
-        widget.oCampo.iAnchoCaracteres;
-    return TextField(
-      controller      : widget.oControl,
-      enabled         : widget.bHabilitado,
-      focusNode       : oFoco,
-      style           : widget.bHabilitado
-          ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
-              color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
-          : ClaseGenEstilosTexto.textoCampo(oContexto),
-      textAlign       : TextAlign.right,
-      inputFormatters : <TextInputFormatter>[
-        if (widget.oCampo.bTieneDecimales)
-          ClaseFormateadorImporte()
-        else
-          FilteringTextInputFormatter.digitsOnly,
-        if (iLimite > 0)
-          LengthLimitingTextInputFormatter(iLimite),
-      ],
-      onChanged       : widget.funcAlCambiar,
-      decoration      : InputDecoration(
-        isDense   : true,
-        filled    : true,
-        fillColor : widget.bHabilitado
-            ? ClaseGenTemas
+    final bool bTieneFoco = oFoco.hasFocus;
+    if (bTieneFoco == _bTeniaFoco) return;
+    _bTeniaFoco = bTieneFoco;
+    if (bTieneFoco) {
+      if (widge

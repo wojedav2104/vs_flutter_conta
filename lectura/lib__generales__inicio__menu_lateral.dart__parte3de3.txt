@@ -1,11 +1,13 @@
 RUTA ORIGINAL: lib/generales/inicio/menu_lateral.dart
 PARTE 3 DE 3
 ---
-ma.colorScheme.onPrimaryContainer)),
+pyWith(color: oTema.colorScheme.onPrimaryContainer)),
           const SizedBox(height: ClaseGenEspacios.dEspacio04),
           Text(ClaseIdiomas.getTexto('baseConectada', sIdioma),
                style: ClaseGenEstilosTexto.normalChico(oContexto)),
-          Text(ClaseSesion.getBaseDatos(),
+          Text(ClaseSesion.getBaseDatos().isEmpty
+               ? ClaseIdiomas.getTexto('bdSinConexion', sIdioma)
+               : ClaseSesion.getBaseDatos(),
                style: ClaseGenEstilosTexto.textoCampo(oContexto)
                         .copyWith(color: oTema.colorScheme.onPrimaryContainer,
                                   fontWeight: FontWeight.w600)),

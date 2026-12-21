@@ -1,0 +1,38 @@
+RUTA ORIGINAL: lib/generales/widgets/formulario_abm.dart
+PARTE 5 DE 5
+---
+gundosAutoCierre : iSegundosAutoCierre,
+    );
+  }
+
+  // ── Construcción de la interfaz ──────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext oContexto) {
+
+    return ClaseAndamiajeAbm(
+      funcAlClicar    : _alClicarBoton,
+      funcSeleccionar : seleccionar,
+      iRegistro       : iRegistro,
+      listCampos      : widget.listCampos,
+      listRegistros   : widget.listRegistros,
+      oFocoGrilla     : _oFocoGrilla,
+      oFormulario     : ClaseFormularioCampos (
+        key                         : _oLlaveFormulario,
+        funcAlCambiarCampo          : _alCambiarCampo,
+        funcAlCambiarCampoConClave  : _alCambiarCampo,
+        funcAlPerderFoco            : widget.funcAlPerderFoco,
+        funcAlPerderFocoCampo       : _alPerderFocoCampo,
+        funcEsHabilitado            : _getHabilitado,
+        funcEtiquetaGrupo           : widget.funcEtiquetaGrupo,
+        listCampos                  : widget.listCampos,
+        mapValores                  : mapValores,
+        sIdioma                     : getIdioma(),
+      ),
+      setHabilitados : _getBotonesHabilitados(),
+      sIdioma        : getIdioma(),
+      sTitulo        : widget.sTitulo,
+    );
+  }
+
+}

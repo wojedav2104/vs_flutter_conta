@@ -98,13 +98,13 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
     return sError;
   }
 
-  Future<List<Map<String, String>>?> _buscarPaises() async {
+  Future<List<Map<String, String>>?> _buscarPaises(Map<String, String> mapValores) async {
     final List<Map<String, dynamic>> lst = await _oContaService.listarPaises();
     if (lst.isEmpty) return null;
     return lst.map((Map<String, dynamic> o) => <String, String>{'id': (o['id'] ?? '').toString(), 'etiqueta': (o['etiqueta'] ?? '').toString()}).toList();
   }
 
-  Future<List<Map<String, String>>?> _buscarLocalidades() async {
+  Future<List<Map<String, String>>?> _buscarLocalidades(Map<String, String> mapValores) async {
     if (_lstLocalidadesCache.isEmpty) await _cargarLocalidades();
     if (_lstLocalidadesCache.isEmpty) return null;
     return _lstLocalidadesCache.map((Map<String, dynamic> o) => <String, String>{'id': (o['id'] ?? '').toString(), 'etiqueta': (o['etiqueta'] ?? '').toString()}).toList();

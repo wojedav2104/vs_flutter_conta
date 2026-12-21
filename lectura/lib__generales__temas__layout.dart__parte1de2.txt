@@ -12,7 +12,7 @@ abstract final class ClaseGenLayout {
   static const double dAltoFilaGrillaAbm              =   26.0;
   static const double dAnchoAccionesFila              =  144.0;
   static const double dAnchoBordeCampo                =    2.0;   // borde total de un campo (1 px por lado)
-  static const double dAnchoBotonAbm                  =  150.0;
+  static const double dAnchoBotonAbm                  =  180.0;
   static const double dAnchoBotonBorrarCampo          =   34.0;   // botón "X" a la derecha de los campos de fecha/hora: icono 18 + 8 px de padding por lado
   static const double dAnchoBotonCalendario           =   48.0;   // botón del selector de fecha/hora: IconButton con ancho mínimo de 48 px
   static const double dAnchoCampoComentario           =  400.0;

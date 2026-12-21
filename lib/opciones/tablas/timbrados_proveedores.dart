@@ -50,7 +50,7 @@ class ClaseEstadoTimbradosProveedores extends State<ClaseTimbradosProveedores> {
     setState(() => listRegistros = lst);
   }
 
-  Future<List<Map<String, String>>?> _buscarProveedores() async {
+  Future<List<Map<String, String>>?> _buscarProveedores(Map<String, String> mapValores) async {
     final List<Map<String, dynamic>> lst = await _oContaService.listarProveedores();
     if (lst.isEmpty) return null;
     return lst.map((Map<String, dynamic> o) => <String, String>{

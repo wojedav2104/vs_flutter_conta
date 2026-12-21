@@ -1,0 +1,77 @@
+RUTA ORIGINAL: lib/opciones/tablas/cuentas_asignadas.dart
+PARTE 2 DE 4
+---
+: '';
+      // Defensivo: si el backend no envía la etiqueta, se muestra el ID para que el campo no parezca vacío.
+      oRegistro['${sClave}Etiqueta'] = iId > 0 ? (sEtiqueta.isEmpty ? iId.toString() : sEtiqueta) : '';
+    }
+    return oRegistro;
+  }
+
+  String getIdioma() => widget.oPreferencias.getIdioma();
+
+  // ── Búsquedas asistidas ──────────────────────────────────────────────────
+
+  Future<List<Map<String, String>>?> _buscarSucursales(Map<String, String> mapValores) async {
+    if (_lstSucursalesCache.isEmpty) return null;
+    return _lstSucursalesCache.map((Map<String, dynamic> o) => <String, String>{
+      'id'       : (o['identificador'] ?? '').toString(),
+      'etiqueta' : (o['etiqueta']      ?? '').toString(),
+    }).toList();
+  }
+
+  /// Solo las cuentas asentables del Plan del ejercicio y la sucursal que están en el formulario (Nota 2 de la spec 01_08).
+  Future<List<Map<String, String>>?> _buscarCuentas(Map<String, String> mapValores) async {
+    final int iEjercicio = int.tryParse((mapValores['ejercicio'] ?? '').toString().trim()) ?? 0;
+    final int iSucursal  = int.tryParse((mapValores['sucursal']  ?? '').toString().trim()) ?? 0;
+    if (iEjercicio <= 0 || iSucursal <= 0) return null;
+    final List<Map<String, dynamic>> lst = await _oContaService.listarCuentas(ejercicio: iEjercicio, sucursal: iSucursal);
+    final List<Map<String, String>> lstOpciones = lst
+        .where((Map<String, dynamic> o) => (o['asentable'] ?? ClaseSiNo.no).toString().trim() == ClaseSiNo.si)
+        .map((Map<String, dynamic> o) => <String, String>{
+          'id'       : ((o['identificador'] as num?)?.toInt() ?? 0).toString(),
+          'etiqueta' : (o['etiquetaCuenta'] ?? '').toString(),
+        })
+        .where((Map<String, String> o) => o['id'] != '0' && (o['etiqueta'] ?? '').isNotEmpty)
+        .toList();
+    return lstOpciones.isEmpty ? null : lstOpciones;
+  }
+
+  // ── Auto-cálculos ────────────────────────────────────────────────────────
+
+  Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
+    final Map<String, String> mapActualizaciones = <String, String>{};
+    // Resolver la etiqueta de la sucursal cuando hay ID (ej. sValorDefecto al pulsar Agregar) pero no etiqueta.
+    final String sSucId   = (mapValores['sucursal']         ?? '').trim();
+    final String sSucEtiq = (mapValores['sucursalEtiqueta'] ?? '').trim();
+    if (sSucId.isNotEmpty && sSucEtiq.isEmpty) {
+      final Map<String, dynamic> oSuc = _lstSucursalesCache.firstWhere(
+        (Map<String, dynamic> o) => (o['identificador'] ?? '').toString() == sSucId,
+        orElse: () => <String, dynamic>{},
+      );
+      if (oSuc.isNotEmpty) mapActualizaciones['sucursalEtiqueta'] = (oSuc['etiqueta'] ?? '').toString();
+    }
+    return mapActualizaciones.isEmpty ? null : mapActualizaciones;
+  }
+
+  // ── Validación, grabación y borrado ──────────────────────────────────────
+
+  /// Al menos una de las 16 cuentas debe estar asignada (decisión del usuario, 20-dic-2026).
+  String? _validarRegistro(Map<String, dynamic> oRegistro) {
+    int iAsignadas = 0;
+    for (final String sClave in listClavesCuenta) {
+      if ((oRegistro[sClave] ?? '').toString().trim().isNotEmpty) iAsignadas++;
+    }
+    if (iAsignadas == 0) return ClaseIdiomas.getTexto('ctaErrSinCuentas', getIdioma());
+    return null;
+  }
+
+  Future<String?> _grabarCuentaAsignada(Map<String, dynamic> mapValores) async {
+    final String sIdioma    = getIdioma();
+    final int    iEjercicio = int.tryParse((mapValores['ejercicio'] ?? '').toString().trim()) ?? 0;
+    final int    iSucursal  = int.tryParse((mapValores['sucursal']  ?? '').toString().trim()) ?? 0;
+    if (iEjercicio <= 0) return ClaseIdiomas.getTexto('ctaErrEjercicio', sIdioma);
+    if (iSucursal  <= 0) return ClaseIdiomas.getTexto('ctaErrSucursal',  sIdioma);
+
+    final Map<String, dynamic> oDatos = <String, dynamic>{
+      'identificador' : (mapValores['_pk_ident

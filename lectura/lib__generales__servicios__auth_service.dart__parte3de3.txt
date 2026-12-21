@@ -1,0 +1,94 @@
+RUTA ORIGINAL: lib/generales/servicios/auth_service.dart
+PARTE 3 DE 3
+---
+Datos?['error'] as String?;
+
+    if (iCodigo == 401) return sErrorServidor ?? 'Credenciales inválidas';
+
+    if (iCodigo == 400) return sErrorServidor ?? 'Datos incompletos';
+
+    if (oError.type == DioExceptionType.connectionTimeout ||
+        oError.type == DioExceptionType.receiveTimeout) {
+      return 'Tiempo de espera agotado al conectar con el servidor';
+    }
+    
+    if (oError.type == DioExceptionType.connectionError) {
+      return 'No se pudo conectar con el servidor';
+    }
+
+    return sErrorServidor ?? 'Error de comunicación con el servidor';
+
+  }
+
+}
+
+/// Interceptor Dio: ante 401 en una petición protegida, intenta refrescar el
+/// access token UNA vez y reintenta la original. Excluye /auth/login,
+/// /auth/refresh y /auth/logout para evitar bucles. Si el refresh falla,
+/// hace logout local y propaga el 401 original al llamante.
+class _InterceptorRefresco extends Interceptor {
+
+  _InterceptorRefresco({required this.oAuth});
+
+  final AuthService oAuth;
+
+  static const Set<String> _rutasExcluidas = <String>{
+    '/auth/login',
+    '/auth/refresh',
+    '/auth/logout',
+  };
+
+  @override
+  Future<void> onError(
+    DioException oError,
+    ErrorInterceptorHandler oHandler,
+  ) async {
+    final RequestOptions oPeticion = oError.requestOptions;
+    final int? iCodigo             = oError.response?.statusCode;
+
+    // Solo 401 en rutas no excluidas.
+    if (iCodigo != 401 || _rutasExcluidas.contains(oPeticion.path)) {
+      return oHandler.next(oError);
+    }
+
+    // Si esta petición ya fue reintentada, no reintentar otra vez (evita
+    // bucles si el reintento también da 401).
+    if (oPeticion.extra['_vsReintentado'] == true) {
+      return oHandler.next(oError);
+    }
+
+    // Intentar refresh (compartido si hay varios 401 concurrentes).
+    final bool bRefrescado = await oAuth.refrescar();
+    if (!bRefrescado) {
+      await oAuth.cerrarSesion();
+      return oHandler.next(oError);
+    }
+
+    // Reintentar la petición original con el access nuevo.
+    final String? sNuevoAccess = await oAuth.leerAccessToken();
+    if (sNuevoAccess == null || sNuevoAccess.isEmpty) {
+      return oHandler.next(oError);
+    }
+
+    try {
+      final RequestOptions oNueva = oPeticion.copyWith(
+        headers: <String, dynamic>{
+          ...oPeticion.headers,
+          'Authorization': 'Bearer $sNuevoAccess',
+        },
+        extra: <String, dynamic>{
+          ...oPeticion.extra,
+          '_vsReintentado': true,
+        },
+      );
+      final Response<dynamic> oRespNueva =
+          await oAuth._oDio.fetch<dynamic>(oNueva);
+      return oHandler.resolve(oRespNueva);
+    } on DioException catch (oError2) {
+      return oHandler.next(oError2);
+    }
+    
+  }
+
+}
+

@@ -1,0 +1,7 @@
+RUTA ORIGINAL: lib/generales/idiomas/idiomas_proveedores.dart
+PARTE 2 DE 2
+---
+
+  };
+
+}

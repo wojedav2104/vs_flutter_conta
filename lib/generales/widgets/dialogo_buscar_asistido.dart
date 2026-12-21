@@ -7,8 +7,20 @@ import '../temas/estilos_textos.dart';
 
 /// Diálogo de búsqueda asistida: lista con filtro incremental. Cada opción es {id, etiqueta}. Devuelve la opción elegida o null si se cancela.
 /// Teclas: flechas arriba/abajo mueven la selección, Enter elige la selección, Esc cierra. Tab/Shift+Tab siguen moviendo el foco del framework.
-Future<Map<String, String>?> funcMostrarDialogoBuscarAsistido(BuildContext oContexto, String sIdioma, String sTitulo, List<Map<String, String>> lstOpciones) {
-  return showDialog<Map<String, String>>(context: oContexto, builder: (BuildContext oContextoDialogo) => _DialogoBuscarAsistido(sIdioma: sIdioma, sTitulo: sTitulo, lstOpciones: lstOpciones));
+///
+/// Espera a que la ventana termine de cerrarse (animación de cierre incluida) antes de devolver la elección: recién entonces el formulario vuelve a poder recibir el foco y el
+/// campo que abrió la búsqueda lo recupera, así el llamador puede avanzar al campo siguiente sin perder el foco.
+Future<Map<String, String>?> funcMostrarDialogoBuscarAsistido(BuildContext oContexto, String sIdioma, String sTitulo, List<Map<String, String>> lstOpciones) async {
+  ModalRoute<Map<String, String>>? oRuta;
+  final Map<String, String>? oElegido = await showDialog<Map<String, String>>(
+    context : oContexto,
+    builder : (BuildContext oContextoDialogo) {
+      oRuta ??= ModalRoute.of<Map<String, String>>(oContextoDialogo);
+      return _DialogoBuscarAsistido(sIdioma: sIdioma, sTitulo: sTitulo, lstOpciones: lstOpciones);
+    },
+  );
+  await oRuta?.completed;
+  return oElegido;
 }
 
 class _DialogoBuscarAsistido extends StatefulWidget {

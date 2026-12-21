@@ -1,0 +1,136 @@
+RUTA ORIGINAL: lib/generales/inicio/login.dart
+PARTE 1 DE 4
+---
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../idiomas/idiomas.dart';
+import '../modelos/sesion.dart';
+import '../preferencias/preferencias.dart';
+import '../servicios/auth_service.dart';
+import '../temas/espacios.dart';
+import '../temas/estilos_textos.dart';
+import '../temas/layout.dart';
+import '../temas/radios.dart';
+import '../temas/temas.dart';
+import '../validaciones/cap_validar.dart';
+import '../widgets/controles_preferencias.dart';
+import '../widgets/ventana_mensaje.dart';
+
+import 'pantalla_principal.dart';
+
+
+/// Pantalla de login. La validación y sincronización de esquemas (seguridad.fdb y BD de trabajo del usuario) se ejecutan en el backend tras verificar las credenciales antes 
+/// de emitir la sesión
+class ClaseLogin extends StatefulWidget {
+  const ClaseLogin({
+    super.key,
+    required this.funcAlCambiar,
+    required this.oPreferencias,
+  });
+
+  final VoidCallback funcAlCambiar;
+  final ClasePreferencias oPreferencias;
+
+  @override
+  State<ClaseLogin> createState() => _ClaseEstadoLogin();
+}
+
+class _ClaseEstadoLogin extends State<ClaseLogin> {
+  bool bMostrarContrasena = false;
+  bool bCargando          = false;
+
+  final AuthService _oAuthService = AuthService();
+
+  final TextEditingController oControlContrasena = TextEditingController();
+  final TextEditingController oControlEmpresa    = TextEditingController();
+  final TextEditingController oControlNombre     = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+
+    final String sTenantRecordado = widget.oPreferencias.getTenant();
+
+    oControlContrasena.text = ClaseCapValidar.sContrasenaInicial;
+    oControlEmpresa.text    = sTenantRecordado.isNotEmpty
+        ? sTenantRecordado
+        : ClaseCapValidar.sEmpresaInicial;
+    oControlNombre.text     = ClaseCapValidar.sNombreInicial;
+  }
+
+  @override
+  void dispose() {
+    oControlContrasena.dispose();
+    oControlEmpresa.dispose();
+    oControlNombre.dispose();
+    super.dispose();
+  }
+
+  Future<void> cancelar() async {
+    final String sIdioma = widget.oPreferencias.getIdioma();
+    if (!mounted) return;
+
+    final EnumRespuestaConfirmacion oRespuesta = await funcMostrarConfirmacion(
+      context,
+      sIdioma,
+      ClaseIdiomas.getTexto('aplicacion', sIdioma),
+      ClaseIdiomas.getTexto('confirmarSalir', sIdioma),
+      bMostrarCancelar: false,
+    );
+
+    if (oRespuesta == EnumRespuestaConfirmacion.si && mounted) {
+      SystemNavigator.pop();
+    }
+  }
+
+  Future<void> ingresar() async {
+    if (bCargando) return;
+
+    final String sIdioma     = widget.oPreferencias.getIdioma();
+    final String sContrasena = oControlContrasena.text;
+    final String sEmpresa    = oControlEmpresa.text.trim();
+    final String sNombre     = oControlNombre.text.trim();
+
+    if (sEmpresa.isEmpty || sNombre.isEmpty || sContrasena.isEmpty) {
+      if (!mounted) return;
+      await funcMostrarError(
+        context,
+        sIdioma,
+        ClaseIdiomas.getTexto('aplicacion', sIdioma),
+        ClaseIdiomas.getTexto('campoObligatorio', sIdioma),
+      );
+      return;
+    }
+
+    setState(() => bCargando = true);
+
+    final ResultadoLogin oResultado = await _oAuthService.iniciarSesion(
+      sTenant  : sEmpresa,
+      sUsername: sNombre,
+      sPassword: sContrasena,
+    );
+
+    if (!mounted) return;
+
+    setState(() => bCargando = false);
+
+    if (!oResultado.bExito) {
+      await funcMostrarError(
+        context,
+        sIdioma,
+        ClaseIdiomas.getTexto('aplicacion', sIdioma),
+        oResultado.sMensajeError,
+      );
+      return;
+    }
+
+    await widget.oPreferencias.setTenant(sEmpresa);
+
+    ClaseSesion.setBaseDatos(oResultado.sBdInicial);
+
+    if (oResultado.sPaisInicial.isNotEmpty) {
+      ClaseSesion.setPais(oResultado.sPaisInicial);
+    }
+    if (oResultado.sBdInicial.isEmpty) {
+      if (!mounted) return;

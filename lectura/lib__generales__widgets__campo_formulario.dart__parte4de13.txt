@@ -1,0 +1,86 @@
+RUTA ORIGINAL: lib/generales/widgets/campo_formulario.dart
+PARTE 4 DE 13
+---
+ oControl.text = sFormato;
+  }
+
+  /// Formatea un valor plano según la máscara del campo. funcFormatearNumero
+  /// espera la coma como separador decimal y el separador de miles sale de la
+  /// propia máscara ('999.999.999' → '.').
+  String _formatearNumeroParaMostrar(String sValor, String sMascara) {
+    if (sValor.trim().isEmpty) return '';
+    String sSeparadorMiles = '.';
+    for (int i = 0; i < sMascara.length; i++) {
+      if (sMascara[i] != '9') {
+        sSeparadorMiles = sMascara[i];
+        break;
+      }
+    }
+    return funcFormatearNumero(sValor.replaceAll('.', ','), sMascara, sSeparadorMiles);
+  }
+
+  // ── Ancho del campo según máscara o cantidad de caracteres ──────────────
+
+  /// El ancho lo calcula ClaseCampoAbm.getAnchoCampo con la máscara efectiva
+  /// (que puede ser dinámica, de funcMascara). Único punto de cambio.
+  double _getAnchoCampo() => widget.oCampo.getAnchoCampo(sMascaraEfectiva: _getMascara());
+
+  // ── Decoración común de los controles ───────────────────────────────────
+
+  /// Borde, padding interior generoso (objetivos táctiles cómodos para usuarios noveles) e hint. Un solo punto de cambio para todos los controles del campo.
+  InputDecoration _getDecoracion(
+    BuildContext oContexto, {
+    String? sHint,
+    Widget? oIconoDerecha,
+    bool bReservarSufijo = false,
+  }) {
+
+    // Regla UI/UX: el relleno del control cambia según esté habilitado o deshabilitado (distinto en ambos casos al fondo del formulario).
+    return InputDecoration(
+      isDense        : true,
+      hintText       : sHint,
+      // El texto de ejemplo usa el mismo estilo escalado que el texto del
+      // campo: si tomara el estilo del tema (sin escalar), en ventanas menores
+      // a 1920 se vería más grande que el texto y se cortaría por abajo.
+      hintStyle      : ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
+          color: ClaseGenTemas.colorTextoHintCampo(oContexto)),
+      suffixIcon           : oIconoDerecha ?? (bReservarSufijo ? const SizedBox(width: ClaseGenLayout.dAnchoSuffixBorrar) : null),
+      suffixIconConstraints : const BoxConstraints(
+        minWidth : ClaseGenLayout.dAnchoSuffixBorrar,
+        maxWidth : ClaseGenLayout.dAnchoSuffixBorrar,
+      ),
+      filled               : true,
+      // Regla UI/UX: el resultado de una suma (campo Total) lleva un relleno
+      // distinto al de los campos sumados, para resaltarlo.
+      fillColor      : widget.oCampo.bEsTotal
+          ? ClaseGenTemas.colorFondoCampoTotal(oContexto)
+          : (widget.bHabilitado
+              ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
+              : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto)),
+      border         : const OutlineInputBorder(),
+      // Regla UI/UX (X del campo): con la "X" a la derecha, el padding derecho
+      // se reduce a 1 px para que la "X" quede a 4 px del último carácter del
+      // texto (1 px de padding + 3 px del hueco) y a 4 px del borde derecho
+      // (3 px del hueco + 1 px de borde). Sin "X", mantiene el padding normal.
+      contentPadding : EdgeInsets.only(
+        bottom : ClaseGenEspacios.dEspacio12,
+        left   : ClaseGenEspacios.dEspacio12,
+        right  : (oIconoDerecha != null) ? ClaseGenEspacios.dEspacio01 : ClaseGenEspacios.dEspacio12,
+        top    : ClaseGenEspacios.dEspacio12,
+      ),
+
+
+    );
+  }
+
+  /// Estilo del texto del control: el habilitado usa el forecolor destacado
+  /// de la regla UI/UX (nunca gris ni negro); el deshabilitado conserva el
+  /// color de texto normal (gris/negro). El resultado de una suma (campo
+  /// Total) va siempre en negritas (regla UI/UX).
+  TextStyle _estiloTexto(BuildContext oContexto, TextStyle oEstilo) {
+    final TextStyle oSalida = widget.bHabilitado
+        ? oEstilo.copyWith(
+            color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
+        : oEstilo;
+    return widget.oCampo.bEsTotal
+        ? oSalida.copyWit

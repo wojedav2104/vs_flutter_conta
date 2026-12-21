@@ -44,29 +44,11 @@ PARTE 4 DE 7
           sValor        : sValor,
         );
       default:
-        return TextField(
-          controller      : listControles[iFila][oCampo.sClave],
-          enabled         : bHabilitado,
-          style           : bHabilitado
-              ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
-                  color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
-              : ClaseGenEstilosTexto.textoCampo(oContexto),
-          inputFormatters : (oCampo.iAnchoCaracteres > 0)
-              ? <TextInputFormatter>[LengthLimitingTextInputFormatter(oCampo.iAnchoCaracteres)]
-              : null,
-          onChanged       : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
-          decoration      : InputDecoration(
-            isDense   : true,
-            filled    : true,
-            fillColor : bHabilitado
-                ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
-                : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
-            contentPadding : const EdgeInsets.symmetric(
-              horizontal : ClaseGenEspacios.dEspacio08,
-              vertical   : ClaseGenEspacios.dEspacio08,
-            ),
-            border    : const OutlineInputBorder(),
-          ),
+        return ClaseCeldaTexto(
+          bHabilitado   : bHabilitado,
+          funcAlCambiar : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
+          oCampo        : oCampo,
+          oControl      : listControles[iFila][oCampo.sClave]!,
         );
     }
   }
@@ -89,4 +71,28 @@ PARTE 4 DE 7
     for (int i = 0; i < listCamposDetalle.length; i++) {
       if (listCamposDetalle[i].oTipo == EnumTipoCampoAbm.numero) {
         iPrimeraSuma = i;
-        bre
+        break;
+      }
+    }
+    final int iRotulo = (iPrimeraSuma > 0)
+        ? iPrimeraSuma - 1
+        : listCamposDetalle.length - 1;
+
+    // Regla UI/UX: el botón Agregar fila ocupa el ancho de las columnas
+    // previas al rótulo (quedan vacías en la fila de totales) y así se
+    // muestra a la izquierda de la grilla, en la misma fila que TOTALES.
+    double dAnchoIzquierda = ClaseGenLayout.dAnchoNumeroFila;
+    for (int i = 0; i < iRotulo; i++) {
+      dAnchoIzquierda += listAnchos[i];
+    }
+
+    // Regla UI/UX: la suma de las columnas numéricas (Debe, Haber) es un
+    // resultado de suma: se muestra en negritas y con un relleno distinto
+    // al de los datos sumados.
+    final TextStyle oEstilo =
+        ClaseGenEstilosTexto.textoDestacado(oContexto).copyWith(
+            fontWeight: FontWeight.bold);
+
+    return Container(
+      color   : ClaseGenTemas.colorFondoCampoTotal(oContexto),
+      paddin

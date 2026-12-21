@@ -47,7 +47,7 @@ class ClaseEstadoConfiguracion extends State<ClaseConfiguracion> {
     setState(() => listRegistros = List<Map<String, dynamic>>.from(lst));
   }
 
-  Future<List<Map<String, String>>?> _buscarSucursales() async {
+  Future<List<Map<String, String>>?> _buscarSucursales(Map<String, String> mapValores) async {
     final List<Map<String, dynamic>> lst = await _oContaService.listarSucursales();
     if (lst.isEmpty) return null;
     return lst.map((Map<String, dynamic> o) => <String, String>{

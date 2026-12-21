@@ -27,6 +27,7 @@ class ClaseCampoAbm {
     this.bEsTotal               = false,
     this.bMayusculas            = false,
     this.bObligatorio           = false,
+    this.bOculto                = false,
     this.bSiempreDeshabilitado  = false,
     this.bSoloLecturaPorRol     = false,
     this.bTieneDecimales        = false,    
@@ -43,8 +44,12 @@ class ClaseCampoAbm {
     this.sHint,
     this.sMascara,
     this.sValorDefecto,
+    this.sClaveEtiqueta,
+    this.sTituloBuscar,
     this.funcActualizarEstado,
+    this.funcBuscarAsistida,
     this.funcMascara,
+    this.funcValidarAlPerderFoco,
     this.funcValidarCampo,
   });
 
@@ -58,6 +63,7 @@ class ClaseCampoAbm {
   bool              bEsTotal;
   bool              bMayusculas;
   bool              bObligatorio;
+  bool              bOculto;
   bool              bSiempreDeshabilitado;
   bool              bSoloLecturaPorRol;
   bool              bTieneDecimales;
@@ -80,31 +86,25 @@ class ClaseCampoAbm {
   String?           sHint;
   String?           sMascara;
 
-  /// Valor con el que se inicializa el campo al agregar un registro
-  /// (ej: 'S' para los campos que se crean con "Sí").
+  /// Clave adicional donde se guarda la etiqueta visible del campo asistido (ej: 'paisEtiqueta' para 'PRY - Paraguay'). El ID del registro elegido va en sClave. Si es null, el campo 
+  /// no es asistido.
+  String?           sClaveEtiqueta;
+
+  /// Título del diálogo de búsqueda asistida. Default: sEtiqueta.
+  String?           sTituloBuscar;
+
+  /// Valor con el que se inicializa el campo al agregar un registro (ej: 'S' para los campos que se crean con "Sí").
   String?           sValorDefecto;
 
   // ── Funciones de comportamiento ──────────────────────────────────────────
 
-  /// Habilitación dinámica: devuelve true si el campo debe estar habilitado,
-  /// según los valores actuales de todos los campos del formulario.
+  /// Habilitación dinámica: devuelve true si el campo debe estar habilitado, según los valores actuales de todos los campos del formulario.
   final bool Function(Map<String, String> mapValores)? funcActualizarEstado;
 
-  /// Máscara de entrada dinámica, según los valores actuales del formulario
-  /// (ej: el número de documento según el tipo de documento elegido).
-  /// Si devuelve null, se usa sMascara.
+  /// Máscara de entrada dinámica, según los valores actuales del formulario (ej: el número de documento según el tipo de documento elegido). Si devuelve null, se usa sMascara.
   final String? Function(Map<String, String> mapValores)? funcMascara;
 
   /// Validación específica del campo. Recibe el valor y el idioma actual.
   final String? Function(String sValor, String sIdioma)? funcValidarCampo;
 
-  // ── Anchos ────────────────────────────────────────────────────────────────
-
-  /// Ancho real de un carácter del texto de los campos, en píxeles ya
-  /// escalados. Lo fija medirAnchoCaracter() al empezar cada dibujado: se mide
-  /// con TextPainter y el MISMO estilo con el que se dibuja el texto, así que
-  /// contempla la fuente real, las escalas y el entorno. Si vale 0 (antes de
-  /// la primera medición) los anchos usan la estimación de ClaseGenLayout.
-  static double dAnchoCaracterReal = 0;
-
-  /// Mide dAnchoCaracterReal con e
+  /// Validación al perder el foco (o

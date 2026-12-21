@@ -1,0 +1,30 @@
+RUTA ORIGINAL: lib/generales/idiomas/idiomas_cuentas.dart
+PARTE 3 DE 3
+---
+        : 'Ventes exonérées',
+    'ctaVentasGravadas10'             : 'Ventes taxées 10%',
+    'ctaVentasGravadas5'              : 'Ventes taxées 5%',
+    // ── Pantalla Plan de Cuentas (ABM) ───────────────────────────────────
+    'planAlternativo'               : 'Alternatif',
+    'planAsentable'                 : 'Imputable',
+    'planCuentaSuperior'            : 'Compte de niveau supérieur',
+    'planEjercicio'                 : 'Exercice comptable',
+    'planHintCuenta'                : 'Compte N°',
+    'planHintCuentaSuperior'        : 'Le compte parent de ce compte',
+    'planHintNombreCuenta'          : 'Nom du compte comptable',
+    'planHintNombreSubcuenta'       : 'Nom du sous-compte comptable',
+    'planHintSucursal'              : 'Code et nom de la succursale',
+    'planErrAltIncompleto'          : 'Si vous complétez l\'onglet Alternatif, indiquez Numéro du compte et Nom',
+    'planErrCuentaSuperiorNoExiste' : 'Aucun compte de niveau supérieur trouvé pour ce compte',
+    'planErrSubcuentaPadreNoExiste' : 'Créez d\'abord le compte (sous-compte vide) avant d\'ajouter des sous-comptes',    
+    'planNivel'                     : 'Niveau du compte',
+    'planNombre'                    : 'Nom',
+    'planNombreCuenta'              : 'Nom du compte',
+    'planNombreSubcuenta'           : 'Nom du sous-compte',
+    'planNumeroCuenta'              : 'Numéro du compte',
+    'planNumeroSubcuenta'           : 'Numéro du sous-compte',
+    'planPrincipal'                 : 'Principal',
+    'planSucursal'                  : 'Succursale',
+  };
+
+}

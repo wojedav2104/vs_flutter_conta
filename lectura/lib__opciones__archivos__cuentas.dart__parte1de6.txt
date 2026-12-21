@@ -1,0 +1,97 @@
+RUTA ORIGINAL: lib/opciones/archivos/cuentas.dart
+PARTE 1 DE 6
+---
+import 'package:flutter/material.dart';
+import 'package:vs_conta/generales/utilitarios/formatos.dart';
+
+import '../../generales/idiomas/idiomas.dart';
+import '../../generales/modelos/campo_abm.dart';
+import '../../generales/preferencias/preferencias.dart';
+import '../../generales/servicios/auth_service.dart';
+import '../../generales/servicios/conta_service.dart';
+import '../../generales/validaciones/cap_validar.dart';
+import '../../generales/varios/listas.dart';
+import '../../generales/varios/paises.dart';
+import '../../generales/widgets/formulario_abm.dart';
+
+import '../../opciones/tablas/empresa.dart';
+
+/// Pantalla del Plan de Cuentas (ABM multi-registro, dos pestañas: Principal y Alternativo).
+///
+/// Campos comunes arriba de las pestañas: Ejercicio + Sucursal.
+/// La Sucursal se elige por búsqueda asistida (ENTER), patrón de configuracion.dart.
+/// Cada pestaña tiene su propio árbol (padre + nivel) independiente. El backend recalcula nivel, cuentaSuperior y asentable forzado al grabar.
+/// El frontend los muestra precalculados con el mismo algoritmo sobre la lista actual.
+class ClaseCuentas extends StatefulWidget {
+
+  const ClaseCuentas({
+    super.key,
+    required this.oPreferencias,
+  });
+
+  final ClasePreferencias oPreferencias;
+
+  @override
+  State<ClaseCuentas> createState() => ClaseEstadoCuentas();
+}
+
+class ClaseEstadoCuentas extends State<ClaseCuentas> {
+
+  List<ClaseCampoAbm>        listCampos = <ClaseCampoAbm>[];
+  List<Map<String, dynamic>> listRegistros = <Map<String, dynamic>>[];
+
+  final AuthService _oAuthService = AuthService();
+  late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
+
+  int _iEjercicio = DateTime.now().year;
+  int _iSucursal  = 0;
+  List<Map<String, dynamic>> _lstSucursalesCache = <Map<String, dynamic>>[];
+  bool _bCargado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeAsync();
+  }
+
+  Future<void> _initializeAsync() async {
+    _lstSucursalesCache = await _oContaService.listarSucursales();
+    if (_lstSucursalesCache.isNotEmpty && _iSucursal == 0) {
+      _iSucursal = (_lstSucursalesCache.first['identificador'] as int?) ?? 0;
+    }
+    listCampos = crearCampos();
+    await _cargarCuentas();
+    if (mounted) setState(() => _bCargado = true);
+  }
+
+  Future<void> _cargarCuentas() async {
+    if (_iSucursal <= 0) {
+      if (mounted) setState(() => listRegistros = <Map<String, dynamic>>[]);
+      return;
+    }
+    final List<Map<String, dynamic>> lst = await _oContaService.listarCuentas(
+      ejercicio: _iEjercicio,
+      sucursal: _iSucursal,
+    );
+    if (!mounted) return;
+    setState(() => listRegistros = lst.map(_cuentaDesdeApi).toList());
+  }
+
+  Map<String, dynamic> _cuentaDesdeApi(Map<String, dynamic> o) {
+    final String sAltNum  = (o['numeroCuentaAlt']    ?? '').toString().trim();
+    final String sAltSub  = (o['numeroSubcuentaAlt'] ?? '').toString().trim();
+    final String sAltNom  = (o['nombreAlt']          ?? '').toString();
+    final String sAltEtiq = sAltNum.isEmpty ? '' : '$sAltNum - $sAltSub  $sAltNom';
+    return <String, dynamic>{
+      'servidor'                  : o['servidor'],
+      'identificador'             : o['identificador'],
+      'ejercicio'                 : (o['ejercicio']  ?? '').toString(),
+      'sucursal'                  : (o['sucursal']   ?? '').toString(),
+      'sucursalEtiqueta'          : (o['sucursalEtiqueta'] ?? '').toString(),
+      'priNumeroCuenta'           : (o['numeroCuenta']    ?? '').toString().trim(),
+      'priNumeroSubcuenta'        : (o['numeroSubcuenta'] ?? '').toString().trim(),
+      'priNombre'                 : (o['nombre']          ?? '').toString(),
+      'priAsentable'              : (o['asentable']       ?? 'N').toString(),
+      'priNivel'                  : (o['nivel']           ?? '').toString(),
+      'priCuentaSuperiorId'       : (o['cuentaSuperior']  ?? '').toString(),
+    

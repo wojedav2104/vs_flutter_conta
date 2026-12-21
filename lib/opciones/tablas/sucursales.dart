@@ -76,7 +76,7 @@ class ClaseEstadoSucursales extends State<ClaseSucursales> {
     return sError;
   }
 
-  Future<List<Map<String, String>>?> _buscarLocalidades() async {
+  Future<List<Map<String, String>>?> _buscarLocalidades(Map<String, String> mapValores) async {
     _lstLocalidadesCache = await _oContaService.listarLocalidades();
     if (_lstLocalidadesCache.isEmpty) return null;
     return _lstLocalidadesCache.map((Map<String, dynamic> o) => <String, String>{

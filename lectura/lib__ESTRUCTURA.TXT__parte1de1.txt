@@ -1,0 +1,140 @@
+RUTA ORIGINAL: lib/ESTRUCTURA.TXT
+PARTE 1 DE 1
+---
++---generales
+|   +---basesdatos
+|   |       asuncion.fdb
+|   |       comedor.fdb
+|   |       consolidado.fdb
+|   |       conta_master.fdb
+|   |       conta_master.sql
+|   |       conta_master_segunda_parte.sql
+|   |       conta_master_tercera_parte.sql
+|   |       CUENTAS.txt
+|   |       DBComparer.exe
+|   |       IbDb_Cmp.cfg
+|   |       pozocolorado.fdb
+|   |       seguridad.fdb
+|   |       seguridad_master.fdb
+|   |       seguridad_master.sql
+|   |       
+|   +---config
+|   |       app_config.dart
+|   |       
+|   +---errores
+|   +---idiomas
+|   |       idiomas.dart
+|   |       idiomas_asientos.dart
+|   |       idiomas_catalogos.dart
+|   |       idiomas_clientes.dart
+|   |       idiomas_compras.dart
+|   |       idiomas_configuracion.dart
+|   |       idiomas_cuentas.dart
+|   |       idiomas_empresa.dart
+|   |       idiomas_general.dart
+|   |       idiomas_interfaz.dart
+|   |       idiomas_proveedores.dart
+|   |       idiomas_retenciones.dart
+|   |       idiomas_sucursales.dart
+|   |       idiomas_timbrados.dart
+|   |       idiomas_validaciones.dart
+|   |       idiomas_ventas.dart
+|   |       
+|   +---inicio
+|   |       login.dart
+|   |       login_ant.dart
+|   |       menu_lateral.dart
+|   |       pantalla_principal.dart
+|   |       
+|   +---modelos
+|   |       campo_abm.dart
+|   |       documentos.dart
+|   |       opcion_menu.dart
+|   |       permisos.dart
+|   |       sesion.dart
+|   |       sesion_notifier.dart
+|   |       
+|   +---preferencias
+|   |       preferencias.dart
+|   |       
+|   +---servicios
+|   |       auth_service.dart
+|   |       conta_service.dart
+|   |       
+|   +---temas
+|   |       colores.dart
+|   |       espacios.dart
+|   |       estilos_textos.dart
+|   |       layout.dart
+|   |       radios.dart
+|   |       temas.dart
+|   |       
+|   +---utilitarios
+|   |       formatos.dart
+|   |       menu_navegador_movil.dart
+|   |       menu_navegador_web.dart
+|   |       
+|   +---validaciones
+|   |       can_validar.dart
+|   |       cap_validar.dart
+|   |       
+|   +---varios
+|   |       listas.dart
+|   |       paises.dart
+|   |       pantalla_proximamente.dart
+|   |       timbrados_comun.dart
+|   |       
+|   \---widgets
+|           abm_comun.dart
+|           campo_formulario.dart
+|           controles_preferencias.dart
+|           detalle_validar.dart
+|           dialogo_buscar_asistido.dart
+|           formulario_abm.dart
+|           formulario_cabecera_detalle.dart
+|           grilla_detalles.dart
+|           ventana_configuracion.dart
+|           ventana_mensaje.dart
+|           
++---opciones
+|   +---archivos
+|   |       asientos.dart
+|   |       compras.dart
+|   |       compras_campos.dart
+|   |       compras_datos.dart
+|   |       compras_logica.dart
+|   |       cuentas.dart
+|   |       retenciones_clientes.dart
+|   |       retenciones_clientes_campos.dart
+|   |       retenciones_clientes_datos.dart
+|   |       retenciones_clientes_logica.dart
+|   |       retenciones_proveedores.dart
+|   |       retenciones_proveedores_campos.dart
+|   |       retenciones_proveedores_datos.dart
+|   |       retenciones_proveedores_logica.dart
+|   |       ventas.dart
+|   |       ventas_campos.dart
+|   |       ventas_datos.dart
+|   |       ventas_logica.dart
+|   |       
+|   +---consultas
+|   +---graficos
+|   +---impresiones
+|   +---informes
+|   +---procesos
+|   +---sistema
+|   +---tablas
+|   |       clientes.dart
+|   |       configuracion.dart
+|   |       cuentas_asignadas.dart
+|   |       empresa.dart
+|   |       proveedores.dart
+|   |       sucursales.dart
+|   |       timbrados_propios.dart
+|   |       timbrados_proveedores.dart
+|   |       
+|   \---utilitarios
+\---rutas
+        generador_rutas.dart
+        rutas.dart
+        

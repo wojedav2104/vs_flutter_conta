@@ -1,0 +1,110 @@
+RUTA ORIGINAL: lib/opciones/tablas/proveedores.dart
+PARTE 1 DE 4
+---
+import 'package:flutter/material.dart';
+import 'package:vs_conta/generales/utilitarios/formatos.dart';
+
+import '../../generales/idiomas/idiomas.dart';
+import '../../generales/modelos/campo_abm.dart';
+import '../../generales/preferencias/preferencias.dart';
+import '../../generales/servicios/auth_service.dart';
+import '../../generales/servicios/conta_service.dart';
+import '../../generales/validaciones/cap_validar.dart';
+import '../../generales/varios/listas.dart';
+import '../../generales/widgets/formulario_abm.dart';
+
+/// Pantalla de la tabla Proveedores (ABM de múltiples registros).
+///
+/// Reglas propias:
+///   · El borrado del backend intenta DELETE físico; si Firebird lo rechaza por
+///     FK (el proveedor tiene movimientos), hace baja lógica (PRO_ESTADO='I').
+///   · Localidad se elige por búsqueda asistida (ENTER).
+///   · Tipo de documento se elige por combobox (lista de TIPOS_DOC_ID).
+///   · Departamento es derivado de Localidad (solo lectura).
+///   · Código autogenerado por trigger PROVEEDORES_BI (2 letras + secuencial).
+class ClaseProveedores extends StatefulWidget {
+
+  const ClaseProveedores({super.key, required this.oPreferencias});
+
+  final ClasePreferencias oPreferencias;
+
+  @override
+  State<ClaseProveedores> createState() => ClaseEstadoProveedores();
+}
+
+class ClaseEstadoProveedores extends State<ClaseProveedores> {
+
+  List<ClaseCampoAbm>        listCampos    = <ClaseCampoAbm>[];
+  List<Map<String, dynamic>> listRegistros = <Map<String, dynamic>>[];
+
+  final AuthService _oAuthService = AuthService();
+  late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
+
+  List<Map<String, dynamic>> _lstLocalidadesCache = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _lstTiposDocIdCache  = <Map<String, dynamic>>[];
+
+  bool bCargado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeAsync();
+  }
+
+  Future<void> _initializeAsync() async {
+    await Future.wait(<Future<void>>[_cargarTiposDocId(), _cargarLocalidades()]);
+    if (!mounted) return;
+    setState(() {
+      listCampos = crearCampos();
+      bCargado   = true;
+    });
+    await _cargarProveedores();
+  }
+
+  Future<void> _cargarTiposDocId() async {
+    _lstTiposDocIdCache = await _oContaService.listarTiposDocId();
+  }
+
+  Future<void> _cargarLocalidades() async {
+    _lstLocalidadesCache = await _oContaService.listarLocalidades();
+  }
+
+  Future<void> _cargarProveedores() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarProveedores();
+    if (!mounted) return;
+    setState(() => listRegistros = lst.map(_proveedorDesdeApi).toList());
+  }
+
+  Map<String, dynamic> _proveedorDesdeApi(Map<String, dynamic> o) => <String, dynamic>{
+    ...o,
+    'identificacion'     : o['numeroDocumento'],
+    'tipoIdentificacion' : o['tipoDocumento'],
+  };
+
+  String _codigoTipoDocDesdeId(String sId) {
+    final Map<String, dynamic> o = _lstTiposDocIdCache.firstWhere(
+      (Map<String, dynamic> x) => (x['id'] ?? '').toString() == sId,
+      orElse: () => <String, dynamic>{},
+    );
+    return (o['codigo'] ?? '').toString().trim();
+  }
+
+  String _idRucPorDefecto() {
+    final Map<String, dynamic> o = _lstTiposDocIdCache.firstWhere(
+      (Map<String, dynamic> x) => (x['codigo'] ?? '').toString().trim() == '8',
+      orElse: () => <String, dynamic>{},
+    );
+    return (o['id'] ?? '').toString();
+  }
+
+  Future<List<Map<String, String>>?> _buscarLocalidades(Map<String, String> mapValores) async {
+    _lstLocalidadesCache = await _oContaService.listarLocalidades();
+    if (_lstLocalidadesCache.isEmpty) return null;
+    return _lstLocalidadesCache.map((Map<String, dynamic> o) => <String, String>{
+      'id'       : (o['id']       ?? '').toString(),
+      'etiqueta' : (o['etiqueta'] ?? '').toString(),
+    }).toList();
+  }
+
+  Future<String?> _grabarProveedor(Map<String, dynamic> mapValores) async {
+    final 

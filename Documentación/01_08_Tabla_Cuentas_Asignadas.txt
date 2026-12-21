@@ -27,3 +27,12 @@ Los campos de esta tabla son:
 - Resultados del Ejercicio (carácter, 58, "Número de la cuenta Resultados del Ejercicio", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
 
 Lo que está entre comillas debe mostrarse como "hint" del campo.
+
+Nota 4 (20-dic-2026): Implementación vigente con conexión a la Base de Datos (reemplaza la Nota 2 en todo lo relativo a escribir a mano los números de cuenta):
+- El ejercicio y la sucursal identifican al registro: no puede haber dos registros con el mismo ejercicio y la misma sucursal (UQ_CUENTAS_ASIG).
+- La sucursal se elige por búsqueda asistida (ENTER) entre las sucursales de la empresa; se guarda su identificador y se muestra "Código y Nombre de la sucursal".
+- Cada una de las 16 cuentas se elige por búsqueda asistida (ENTER) desde el Plan de Cuentas del ejercicio y la sucursal del registro; solo se ofrecen las cuentas asentables. Se guarda el identificador de la cuenta (0 = sin asignar) y se muestra su número y nombre.
+- Las cuentas se pueden repetir entre sí (por ejemplo, la misma cuenta para Caja y para Debe en Ventas al contado).
+- Debe haber al menos una cuenta asignada para poder grabar el registro.
+- La grilla lateral muestra solo Ejercicio y Sucursal; las 16 cuentas se ven en el formulario.
+- Si el usuario cambia el ejercicio o la sucursal después de elegir cuentas, al grabar se avisa que esas cuentas no pertenecen al Plan del nuevo ejercicio/sucursal (hay que borrarlas con la X y volver a elegirlas).

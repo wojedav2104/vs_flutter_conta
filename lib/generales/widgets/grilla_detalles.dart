@@ -324,29 +324,11 @@ class ClaseGrillaDetalles extends StatelessWidget {
           sValor        : sValor,
         );
       default:
-        return TextField(
-          controller      : listControles[iFila][oCampo.sClave],
-          enabled         : bHabilitado,
-          style           : bHabilitado
-              ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
-                  color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
-              : ClaseGenEstilosTexto.textoCampo(oContexto),
-          inputFormatters : (oCampo.iAnchoCaracteres > 0)
-              ? <TextInputFormatter>[LengthLimitingTextInputFormatter(oCampo.iAnchoCaracteres)]
-              : null,
-          onChanged       : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
-          decoration      : InputDecoration(
-            isDense   : true,
-            filled    : true,
-            fillColor : bHabilitado
-                ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
-                : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
-            contentPadding : const EdgeInsets.symmetric(
-              horizontal : ClaseGenEspacios.dEspacio08,
-              vertical   : ClaseGenEspacios.dEspacio08,
-            ),
-            border    : const OutlineInputBorder(),
-          ),
+        return ClaseCeldaTexto(
+          bHabilitado   : bHabilitado,
+          funcAlCambiar : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
+          oCampo        : oCampo,
+          oControl      : listControles[iFila][oCampo.sClave]!,
         );
     }
   }
@@ -471,6 +453,70 @@ class ClaseGrillaDetalles extends StatelessWidget {
 
 }
 
+/// Celda de texto de la grilla de detalles (columnas Cuenta, Nombre, Concepto, etc.).
+///
+/// Lleva su propio nodo de foco para que ENTER avance al siguiente campo igual que TAB (regla 26 de 00_03_02_ABMs, ver [funcAvanzarFocoComoTab]): al ser un campo de una sola
+/// línea, Flutter desenfoca el campo al confirmar, así que la celda vuelve a pedir el foco y recién entonces avanza.
+class ClaseCeldaTexto extends StatefulWidget {
+  const ClaseCeldaTexto({
+    super.key,
+    required this.bHabilitado,
+    required this.funcAlCambiar,
+    required this.oCampo,
+    required this.oControl,
+  });
+
+  final bool                         bHabilitado;
+  final void Function(String sValor) funcAlCambiar;
+  final ClaseCampoAbm                oCampo;
+  final TextEditingController        oControl;
+
+  @override
+  State<ClaseCeldaTexto> createState() => ClaseEstadoCeldaTexto();
+}
+
+class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
+
+  final FocusNode oFoco = FocusNode();
+
+  @override
+  void dispose() {
+    oFoco.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext oContexto) {
+    return TextField(
+      controller      : widget.oControl,
+      enabled         : widget.bHabilitado,
+      focusNode       : oFoco,
+      style           : widget.bHabilitado
+          ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
+              color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
+          : ClaseGenEstilosTexto.textoCampo(oContexto),
+      inputFormatters : (widget.oCampo.iAnchoCaracteres > 0)
+          ? <TextInputFormatter>[LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres)]
+          : null,
+      onChanged       : widget.funcAlCambiar,
+      onSubmitted     : (_) => funcAvanzarFocoComoTab(oFoco),   // ENTER = TAB (regla 26)
+      decoration      : InputDecoration(
+        isDense   : true,
+        filled    : true,
+        fillColor : widget.bHabilitado
+            ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
+            : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
+        contentPadding : const EdgeInsets.symmetric(
+          horizontal : ClaseGenEspacios.dEspacio08,
+          vertical   : ClaseGenEspacios.dEspacio08,
+        ),
+        border    : const OutlineInputBorder(),
+      ),
+    );
+  }
+}
+
+
 /// Celda numérica de la grilla de detalles: guarda el valor plano y lo
 /// muestra formateado con la máscara cuando pierde el foco (regla 9).
 class ClaseCeldaNumero extends StatefulWidget {
@@ -495,6 +541,10 @@ class ClaseCeldaNumero extends StatefulWidget {
 class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
 
   final FocusNode oFoco = FocusNode();
+
+  /// true si la celda tenía el foco en la última notificación de su FocusNode. Solo se reacciona cuando el foco realmente cambia (gana o pierde): las demás notificaciones del
+  /// FocusNode (ej: canRequestFocus al habilitarse o deshabilitarse la celda) se ignoran.
+  bool _bTeniaFoco = false;
 
   @override
   void initState() {
@@ -522,7 +572,10 @@ class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
   }
 
   void _alCambiarFoco() {
-    if (oFoco.hasFocus) {
+    final bool bTieneFoco = oFoco.hasFocus;
+    if (bTieneFoco == _bTeniaFoco) return;
+    _bTeniaFoco = bTieneFoco;
+    if (bTieneFoco) {
       if (widget.oControl.text != widget.sValor) widget.oControl.text = widget.sValor;
       return;
     }
@@ -570,6 +623,7 @@ class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
           LengthLimitingTextInputFormatter(iLimite),
       ],
       onChanged       : widget.funcAlCambiar,
+      onSubmitted     : (_) => funcAvanzarFocoComoTab(oFoco),   // ENTER = TAB (regla 26)
       decoration      : InputDecoration(
         isDense   : true,
         filled    : true,

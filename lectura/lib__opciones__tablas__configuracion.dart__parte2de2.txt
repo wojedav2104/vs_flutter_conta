@@ -1,0 +1,31 @@
+RUTA ORIGINAL: lib/opciones/tablas/configuracion.dart
+PARTE 2 DE 2
+---
+upo            : 'cfgGrupoEmpresa',
+        sTituloBuscar     : ClaseIdiomas.getTexto('cfgSucursal', sIdioma),
+        funcBuscarAsistida: _buscarSucursales,
+      ),
+      // ── Grupo 2: Backups ─────────────────────────────────────────────
+      ClaseCampoAbm(
+        bObligatorio     : true,
+        iAnchoCaracteres :  5,
+        iAnchoEtiqueta   : 40,
+        oTipo            : EnumTipoCampoAbm.hora,
+        sClave           : 'horaBackup',
+        sEtiqueta        : ClaseIdiomas.getTexto('cfgCrearBackup', sIdioma),
+        sGrupo           : 'cfgGrupoBackups',
+      ),
+      ClaseCampoAbm(
+        bObligatorio     : true,
+        iAnchoCaracteres :  3,
+        iAnchoEtiqueta   : 40,
+        oTipo            : EnumTipoCampoAbm.numero,
+        sClave           : 'cantidadBackups',
+        sEtiqueta        : ClaseIdiomas.getTexto('cfgCantidadBackups', sIdioma),
+        sGrupo           : 'cfgGrupoBackups',
+        sMascara         : '999',
+      ),
+    ];
+  }
+
+}

@@ -1,0 +1,100 @@
+RUTA ORIGINAL: lib/generales/validaciones/cap_validar.dart
+PARTE 7 DE 8
+---
+upos == 1) return null;
+
+    final bool bPadre = listCuentas.any((Map<String, dynamic> o) {
+      final String n = (o['${sPrefijo}NumeroCuenta']    ?? '').toString().trim();
+      final String s = (o['${sPrefijo}NumeroSubcuenta'] ?? '').toString().trim();
+      final String a = (o['${sPrefijo}Asentable']       ?? '').toString().trim();
+      final int   iN = int.tryParse((o['${sPrefijo}Nivel'] ?? '').toString()) ?? 0;
+      return s.isEmpty && a == 'N' && iN < iGrupos && n.compareTo(sCuenta) < 0;
+    });
+
+    if (!bPadre) return ClaseIdiomas.getTexto('planErrCuentaSuperiorNoExiste', sIdioma);
+
+    return null;
+
+  }
+
+  /// El nivel de la cuenta debe estar entre 1 y 5.
+  static String? validarNivelCuenta(String sValor, String sEtiqueta, String sIdioma) {
+    final String? sError = validarSoloEntero(sValor, sEtiqueta, sIdioma);
+    if (sError != null) return sError;
+    final int iNivel = int.tryParse(sValor.trim()) ?? 0;
+    if (iNivel < 1 || iNivel > 5) {
+      return ClaseIdiomas.getTexto('validNivelCuenta', sIdioma).replaceAll('{0}', sEtiqueta);
+    }
+    return null;
+  }
+
+  /// La subcuenta debe tener exactamente 5 dígitos, entre 00001 y 99999.
+  /// El valor tecleado con menos dígitos se completa con ceros a la izquierda antes de validar (regla: 1 → 00001, 123 → 00123).
+  static String? validarNumeroSubcuenta(
+      String sValor, String sEtiqueta, String sIdioma) {
+    final String sTexto = sValor.trim();
+    if (sTexto.isEmpty) return null;
+    if (!RegExp(r'^\d{5}$').hasMatch(sTexto) || int.parse(sTexto) < 1) {
+      return ClaseIdiomas.getTexto('validSubcuentaRango', sIdioma)
+          .replaceAll('{0}', sEtiqueta);
+    }
+    return null;
+  }
+
+  // ── Importes y detalle ────────────────────────────────────────────────
+
+  /// El importe debe ser mayor o igual que cero (se acepta vacío).
+  static String? validarImporteNoNegativo(
+      String sValor, String sEtiqueta, String sIdioma) {
+    final double? dValor = funcParsearNumero(sValor);
+    if (dValor == null || dValor >= 0) return null;
+    return ClaseIdiomas.getTexto('validNoNegativo', sIdioma)
+        .replaceAll('{0}', sEtiqueta);
+  }
+
+  /// La suma del Debe debe ser igual a la suma del Haber.
+  static String? validarSumaDebeHaber(double dDebe, double dHaber, String sIdioma) {
+    if ((dDebe - dHaber).abs() > 0.005) {
+      return ClaseIdiomas.getTexto('validSumaDebeHaber', sIdioma);
+    }
+    return null;
+  }
+
+  // ── Listas ────────────────────────────────────────────────────────────
+
+  /// El valor debe estar entre las opciones permitidas (lista de códigos).
+  static String? validarOpciones(
+      String sValor, String sEtiqueta, List<String> listValoresPermitidos,
+      String sIdioma) {
+    if (sValor.trim().isEmpty) return null;
+    if (!listValoresPermitidos.contains(sValor)) {
+      return ClaseIdiomas.getTexto('validValorLista', sIdioma)
+          .replaceAll('{0}', sEtiqueta);
+    }
+    return null;
+  }
+
+  /// Al menos una opción seleccionada.
+  static String? validarAlMenosUnoSeleccionado(
+      String sValor, String sEtiqueta, String sIdioma) {
+    if (sValor.trim().isEmpty) {
+      return ClaseIdiomas.getTexto('validAlMenosUno', sIdioma)
+          .replaceAll('{0}', sEtiqueta);
+    }
+    return null;
+  }
+
+  // ── Credenciales y correo ─────────────────────────────────────────────
+
+  /// Credenciales iniciales. Más adelante vendrán del ABM de Usuarios y de la BD.
+  /// TODO(prod): eliminar estas credenciales iniciales cuando ya haya conexión a la Base de Datos
+  static const String sContrasenaInicial = '';
+  static const String sEmpresaInicial    = '';
+  static const String sNombreInicial     = '';
+
+  /// Formato básico del e-mail.
+  static bool esCorreoValido(String sCorreo) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(sCorreo);
+
+  // ── Timbrados ─────────────────────────────────────────────────────────
+
+  /// Número de Timbrado: exactamente 8 dígitos,

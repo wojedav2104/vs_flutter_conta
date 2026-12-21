@@ -3,19 +3,19 @@ import 'package:flutter/material.dart';
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
 import '../../generales/preferencias/preferencias.dart';
+import '../../generales/servicios/auth_service.dart';
+import '../../generales/servicios/conta_service.dart';
 import '../../generales/validaciones/cap_validar.dart';
+import '../../generales/varios/listas.dart';
 import '../../generales/widgets/formulario_abm.dart';
 
 /// Pantalla de la tabla Cuentas asignadas (ABM de múltiples registros).
 ///
-/// Estas cuentas se utilizarán cuando la aplicación necesite realizar
-/// procesos sin intervención del usuario (asientos de compra/venta,
-/// cierre del ejercicio, etc.). Cada registro corresponde a un
-/// ejercicio contable y a una sucursal.
+/// Estas cuentas se utilizan cuando la aplicación necesita realizar procesos sin intervención del usuario (asientos de compra/venta, cierre del ejercicio, etc.).
+/// Cada registro corresponde a un ejercicio contable y a una sucursal (no puede haber dos registros con el mismo ejercicio y la misma sucursal).
 ///
-/// Todos los campos de cuentas son opcionales y deben contener números
-/// con el formato 9.99.99.99 (ejemplos: 1, 1.01, 1.01.04, 2.03.05.17).
-/// Al conectar la Base de Datos serán búsquedas desde el Plan de Cuentas.
+/// La sucursal y las 16 cuentas se eligen por búsqueda asistida (ENTER): las cuentas salen del Plan de Cuentas del ejercicio y la sucursal del registro, y solo se ofrecen las
+/// cuentas asentables. Se guarda el identificador de cada cuenta (0 = sin asignar). Al menos una de las 16 cuentas debe estar asignada para poder grabar.
 class ClaseCuentasAsignadas extends StatefulWidget {
 
   const ClaseCuentasAsignadas({
@@ -31,44 +31,194 @@ class ClaseCuentasAsignadas extends StatefulWidget {
 
 class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
 
-  late final List<ClaseCampoAbm>        listCampos;
-  late final List<Map<String, dynamic>> listRegistros;
+  /// Claves de las 16 cuentas asignables, en el orden en que se muestran (una sola columna con scroll).
+  /// Convención de idioma: etiqueta = 'cta' + clave capitalizada ; hint = 'ctaHint' + clave capitalizada.
+  static const List<String> listClavesCuenta = <String>[
+    'caja', 'ivaCredito10', 'ivaCredito5', 'ivaDebito10', 'ivaDebito5',
+    'mercaderiasExentas', 'mercaderiasGravadas10', 'mercaderiasGravadas5',
+    'ventasExentas', 'ventasGravadas10', 'ventasGravadas5',
+    'debeVentaContado', 'debeVentaCredito', 'haberCompraContado', 'haberCompraCredito',
+    'resultadosEjercicio',
+  ];
+
+  List<ClaseCampoAbm>        listCampos    = <ClaseCampoAbm>[];
+  List<Map<String, dynamic>> listRegistros = <Map<String, dynamic>>[];
+
+  final AuthService _oAuthService = AuthService();
+  late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
+
+  int  _iSucursal = 0;
+  bool _bCargado  = false;
+
+  List<Map<String, dynamic>> _lstSucursalesCache = <Map<String, dynamic>>[];
 
   @override
   void initState() {
     super.initState();
-    listCampos    = crearCampos();
-    listRegistros = crearRegistrosPrueba();
+    _initializeAsync();
   }
 
-  @override
-  Widget build(BuildContext oContexto) {
-    return ClaseFormularioAbm(
-      listCampos    : listCampos,
-      listRegistros : listRegistros,
-      oPreferencias : widget.oPreferencias,
-      sTitulo       : ClaseIdiomas.getTexto('menuCuentasAsignadas', getIdioma()),
-    );
+  Future<void> _initializeAsync() async {
+    _lstSucursalesCache = await _oContaService.listarSucursales();
+    if (_lstSucursalesCache.isNotEmpty && _iSucursal == 0) {
+      _iSucursal = (_lstSucursalesCache.first['identificador'] as int?) ?? 0;
+    }
+    listCampos = crearCampos();
+    await _cargarCuentasAsignadas();
+    if (mounted) setState(() => _bCargado = true);
+  }
+
+  Future<void> _cargarCuentasAsignadas() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarCuentasAsignadas();
+    if (!mounted) return;
+    setState(() => listRegistros = lst.map(_cuentaAsignadaDesdeApi).toList());
+  }
+
+  Map<String, dynamic> _cuentaAsignadaDesdeApi(Map<String, dynamic> o) {
+    final Map<String, dynamic> oRegistro = <String, dynamic>{
+      'servidor'        : o['servidor'],
+      'identificador'   : o['identificador'],
+      'ejercicio'       : (o['ejercicio']        ?? '').toString(),
+      'sucursal'        : (o['sucursal']         ?? '').toString(),
+      'sucursalEtiqueta': (o['sucursalEtiqueta'] ?? '').toString(),
+    };
+    for (final String sClave in listClavesCuenta) {
+      final int    iId       = (o[sClave] as num?)?.toInt() ?? 0;
+      final String sEtiqueta = (o['${sClave}Etiqueta'] ?? '').toString();
+      oRegistro[sClave] = iId > 0 ? iId.toString() : '';
+      // Defensivo: si el backend no envía la etiqueta, se muestra el ID para que el campo no parezca vacío.
+      oRegistro['${sClave}Etiqueta'] = iId > 0 ? (sEtiqueta.isEmpty ? iId.toString() : sEtiqueta) : '';
+    }
+    return oRegistro;
   }
 
   String getIdioma() => widget.oPreferencias.getIdioma();
 
-  // ── Utilidades ──────────────────────────────────────────────────────────
+  // ── Búsquedas asistidas ──────────────────────────────────────────────────
 
-  /// Crea un campo de cuenta con validación de formato y hint específico.
-  ClaseCampoAbm crearCampoCuenta(String sClave, String sClaveEtiqueta, String sClaveHint) {
-    return ClaseCampoAbm(
-      iAnchoCaracteres : 58,
-      oTipo            : EnumTipoCampoAbm.texto,
-      sClave           : sClave,
-      sEtiqueta        : ClaseIdiomas.getTexto(sClaveEtiqueta, getIdioma()),
-      sHint            : ClaseIdiomas.getTexto(sClaveHint, getIdioma()),
-      funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarFormatoCuenta(
-          sValor, ClaseIdiomas.getTexto(sClaveEtiqueta, sIdioma), sIdioma),
+  Future<List<Map<String, String>>?> _buscarSucursales(Map<String, String> mapValores) async {
+    if (_lstSucursalesCache.isEmpty) return null;
+    return _lstSucursalesCache.map((Map<String, dynamic> o) => <String, String>{
+      'id'       : (o['identificador'] ?? '').toString(),
+      'etiqueta' : (o['etiqueta']      ?? '').toString(),
+    }).toList();
+  }
+
+  /// Solo las cuentas asentables del Plan del ejercicio y la sucursal que están en el formulario (Nota 2 de la spec 01_08).
+  Future<List<Map<String, String>>?> _buscarCuentas(Map<String, String> mapValores) async {
+    final int iEjercicio = int.tryParse((mapValores['ejercicio'] ?? '').toString().trim()) ?? 0;
+    final int iSucursal  = int.tryParse((mapValores['sucursal']  ?? '').toString().trim()) ?? 0;
+    if (iEjercicio <= 0 || iSucursal <= 0) return null;
+    final List<Map<String, dynamic>> lst = await _oContaService.listarCuentas(ejercicio: iEjercicio, sucursal: iSucursal);
+    final List<Map<String, String>> lstOpciones = lst
+        .where((Map<String, dynamic> o) => (o['asentable'] ?? ClaseSiNo.no).toString().trim() == ClaseSiNo.si)
+        .map((Map<String, dynamic> o) => <String, String>{
+          'id'       : ((o['identificador'] as num?)?.toInt() ?? 0).toString(),
+          'etiqueta' : (o['etiquetaCuenta'] ?? '').toString(),
+        })
+        .where((Map<String, String> o) => o['id'] != '0' && (o['etiqueta'] ?? '').isNotEmpty)
+        .toList();
+    return lstOpciones.isEmpty ? null : lstOpciones;
+  }
+
+  // ── Auto-cálculos ────────────────────────────────────────────────────────
+
+  Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
+    final Map<String, String> mapActualizaciones = <String, String>{};
+    // Resolver la etiqueta de la sucursal cuando hay ID (ej. sValorDefecto al pulsar Agregar) pero no etiqueta.
+    final String sSucId   = (mapValores['sucursal']         ?? '').trim();
+    final String sSucEtiq = (mapValores['sucursalEtiqueta'] ?? '').trim();
+    if (sSucId.isNotEmpty && sSucEtiq.isEmpty) {
+      final Map<String, dynamic> oSuc = _lstSucursalesCache.firstWhere(
+        (Map<String, dynamic> o) => (o['identificador'] ?? '').toString() == sSucId,
+        orElse: () => <String, dynamic>{},
+      );
+      if (oSuc.isNotEmpty) mapActualizaciones['sucursalEtiqueta'] = (oSuc['etiqueta'] ?? '').toString();
+    }
+    return mapActualizaciones.isEmpty ? null : mapActualizaciones;
+  }
+
+  // ── Validación, grabación y borrado ──────────────────────────────────────
+
+  /// Al menos una de las 16 cuentas debe estar asignada (decisión del usuario, 20-dic-2026).
+  String? _validarRegistro(Map<String, dynamic> oRegistro) {
+    int iAsignadas = 0;
+    for (final String sClave in listClavesCuenta) {
+      if ((oRegistro[sClave] ?? '').toString().trim().isNotEmpty) iAsignadas++;
+    }
+    if (iAsignadas == 0) return ClaseIdiomas.getTexto('ctaErrSinCuentas', getIdioma());
+    return null;
+  }
+
+  Future<String?> _grabarCuentaAsignada(Map<String, dynamic> mapValores) async {
+    final String sIdioma    = getIdioma();
+    final int    iEjercicio = int.tryParse((mapValores['ejercicio'] ?? '').toString().trim()) ?? 0;
+    final int    iSucursal  = int.tryParse((mapValores['sucursal']  ?? '').toString().trim()) ?? 0;
+    if (iEjercicio <= 0) return ClaseIdiomas.getTexto('ctaErrEjercicio', sIdioma);
+    if (iSucursal  <= 0) return ClaseIdiomas.getTexto('ctaErrSucursal',  sIdioma);
+
+    final Map<String, dynamic> oDatos = <String, dynamic>{
+      'identificador' : (mapValores['_pk_identificador'] as int?) ?? 0,
+      'ejercicio'     : iEjercicio,
+      'sucursal'      : iSucursal,
+      for (final String sClave in listClavesCuenta) sClave: int.tryParse((mapValores[sClave] ?? '').toString().trim()) ?? 0,
+    };
+
+    // Las cuentas elegidas deben pertenecer al Plan del ejercicio y la sucursal del registro. Es el caso en que el usuario cambió
+    // el ejercicio o la sucursal después de elegir las cuentas: se avisa antes de grabar (el backend también lo valida).
+    final Set<int> setIdsAsignadas = <int>{
+      for (final String sClave in listClavesCuenta)
+        if ((oDatos[sClave] as int) > 0) oDatos[sClave] as int,
+    };
+    if (setIdsAsignadas.isNotEmpty) {
+      final List<Map<String, dynamic>> lstPlan = await _oContaService.listarCuentas(ejercicio: iEjercicio, sucursal: iSucursal);
+      if (lstPlan.isNotEmpty) {
+        final Set<int> setIdsPlan = lstPlan
+            .where((Map<String, dynamic> o) => (o['asentable'] ?? ClaseSiNo.no).toString().trim() == ClaseSiNo.si)
+            .map((Map<String, dynamic> o) => (o['identificador'] as num?)?.toInt() ?? 0)
+            .toSet();
+        if (!setIdsAsignadas.every(setIdsPlan.contains)) return ClaseIdiomas.getTexto('ctaErrCuentaNoPertenece', sIdioma);
+      }
+    }
+
+    final String? sError = await _oContaService.grabarCuentaAsignada(oDatos);
+    if (sError == null) await _cargarCuentasAsignadas();
+    return sError;
+  }
+
+  Future<String?> _borrarCuentaAsignada(Map<String, dynamic> oRegistro) async {
+    final int iServidor      = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
+    final int iIdentificador = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
+    if (iServidor <= 0 || iIdentificador <= 0) return ClaseIdiomas.getTexto('ctaRegistroInvalido', getIdioma());
+    final String? sError = await _oContaService.borrarCuentaAsignada(iServidor, iIdentificador);
+    if (sError == null) await _cargarCuentasAsignadas();
+    return sError;
+  }
+
+  // ── Build ────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext oContexto) {
+    final String sTitulo = ClaseIdiomas.getTexto('menuCuentasAsignadas', getIdioma());
+    if (!_bCargado) {
+      return Scaffold(
+        appBar: AppBar(title: Text(sTitulo)),
+        body  : const Center(child: CircularProgressIndicator()),
+      );
+    }
+    return ClaseFormularioAbm(
+      funcActualizarCampos : _actualizarCampos,
+      funcBorrar           : _borrarCuentaAsignada,
+      funcGrabar           : _grabarCuentaAsignada,
+      funcValidarRegistro  : _validarRegistro,
+      listCampos           : listCampos,
+      listRegistros        : listRegistros,
+      oPreferencias        : widget.oPreferencias,
+      sTitulo              : sTitulo,
     );
   }
 
-  // ── Campos ──────────────────────────────────────────────────────────────
+  // ── Campos ───────────────────────────────────────────────────────────────
 
   List<ClaseCampoAbm> crearCampos() {
 
@@ -81,6 +231,7 @@ class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
         bObligatorio     : true,
         funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarEjercicio(sValor, ClaseIdiomas.getTexto('ctaEjercicio', sIdioma), sIdioma),
         iAnchoCaracteres : 4,
+        oAlineacion      : EnumAlineacion.centro,
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'ejercicio',
         sEtiqueta        : ClaseIdiomas.getTexto('ctaEjercicio', sIdioma),
@@ -89,79 +240,40 @@ class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
       ),
 
       ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 44,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'sucursal',
-        sEtiqueta        : ClaseIdiomas.getTexto('ctaSucursal', sIdioma),
-        sHint            : ClaseIdiomas.getTexto('ctaHintSucursal', sIdioma),
+        bObligatorio      : true,
+        iAnchoCaracteres  : 44,
+        oTipo             : EnumTipoCampoAbm.texto,
+        sClave            : 'sucursal',
+        sClaveEtiqueta    : 'sucursalEtiqueta',
+        sEtiqueta         : ClaseIdiomas.getTexto('ctaSucursal', sIdioma),
+        sHint             : ClaseIdiomas.getTexto('ctaHintSucursal', sIdioma),
+        sTituloBuscar     : ClaseIdiomas.getTexto('ctaSucursal', sIdioma),
+        funcBuscarAsistida: _buscarSucursales,
+        sValorDefecto     : _iSucursal > 0 ? _iSucursal.toString() : '',
       ),
 
-      // ── Cuentas ──────────────────────────────────────────────────────────
-      crearCampoCuenta('caja',                  'ctaCaja',                  'ctaHintCaja'),
-      crearCampoCuenta('ivaCredito10',          'ctaIvaCredito10',          'ctaHintIvaCredito10'),
-      crearCampoCuenta('ivaCredito5',           'ctaIvaCredito5',           'ctaHintIvaCredito5'),
-      crearCampoCuenta('ivaDebito10',           'ctaIvaDebito10',           'ctaHintIvaDebito10'),
-      crearCampoCuenta('ivaDebito5',            'ctaIvaDebito5',            'ctaHintIvaDebito5'),
-      crearCampoCuenta('mercaderiasExentas',    'ctaMercaderiasExentas',    'ctaHintMercExentas'),
-      crearCampoCuenta('mercaderiasGravadas10', 'ctaMercaderiasGravadas10', 'ctaHintMercGravadas10'),
-      crearCampoCuenta('mercaderiasGravadas5',  'ctaMercaderiasGravadas5',  'ctaHintMercGravadas5'),
-      crearCampoCuenta('ventasExentas',         'ctaVentasExentas',         'ctaHintVentasExentas'),
-      crearCampoCuenta('ventasGravadas10',      'ctaVentasGravadas10',      'ctaHintVentasGravadas10'),
-      crearCampoCuenta('ventasGravadas5',       'ctaVentasGravadas5',       'ctaHintVentasGravadas5'),
-      crearCampoCuenta('debeVentaContado',      'ctaDebeVentaContado',      'ctaHintDebeVentaContado'),
-      crearCampoCuenta('debeVentaCredito',      'ctaDebeVentaCredito',      'ctaHintDebeVentaCredito'),
-      crearCampoCuenta('haberCompraContado',    'ctaHaberCompraContado',    'ctaHintHaberCompraContado'),
-      crearCampoCuenta('haberCompraCredito',    'ctaHaberCompraCredito',    'ctaHintHaberCompraCredito'),
-      crearCampoCuenta('resultadosEjercicio',   'ctaResultadosEjercicio',   'ctaHintResultados'),
+      // ── Cuentas (búsqueda asistida en el Plan del ejercicio + sucursal) ──
+      for (final String sClave in listClavesCuenta) crearCampoCuenta(sClave),
     ];
   }
 
-  // ── Datos de prueba (se reemplazarán por Firebird) ──────────────────────
-
-  List<Map<String, dynamic>> crearRegistrosPrueba() {
-    return <Map<String, dynamic>>[
-      <String, dynamic>{
-        'caja'                  : '1.01.01',
-        'debeVentaContado'      : '1.02.01',
-        'debeVentaCredito'      : '1.02.02',
-        'ejercicio'             : '2026',
-        'haberCompraContado'    : '2.01.01',
-        'haberCompraCredito'    : '2.01.02',
-        'ivaCredito10'          : '1.03.01',
-        'ivaCredito5'           : '1.03.02',
-        'ivaDebito10'           : '2.03.01',
-        'ivaDebito5'            : '2.03.02',
-        'mercaderiasExentas'    : '1.04.01',
-        'mercaderiasGravadas10' : '1.04.02',
-        'mercaderiasGravadas5'  : '1.04.03',
-        'resultadosEjercicio'   : '3.01.01',
-        'sucursal'              : '0001 - Sucursal Central',
-        'ventasExentas'         : '4.01.01',
-        'ventasGravadas10'      : '4.01.02',
-        'ventasGravadas5'       : '4.01.03',
-      },
-      <String, dynamic>{
-        'caja'                  : '1.01.01',
-        'debeVentaContado'      : '1.02.01',
-        'debeVentaCredito'      : '1.02.02',
-        'ejercicio'             : '2025',
-        'haberCompraContado'    : '2.01.01',
-        'haberCompraCredito'    : '2.01.02',
-        'ivaCredito10'          : '1.03.01',
-        'ivaCredito5'           : '1.03.02',
-        'ivaDebito10'           : '2.03.01',
-        'ivaDebito5'            : '2.03.02',
-        'mercaderiasExentas'    : '1.04.01',
-        'mercaderiasGravadas10' : '1.04.02',
-        'mercaderiasGravadas5'  : '1.04.03',
-        'resultadosEjercicio'   : '3.01.01',
-        'sucursal'              : '0002 - Sucursal Luque',
-        'ventasExentas'         : '4.01.01',
-        'ventasGravadas10'      : '4.01.02',
-        'ventasGravadas5'       : '4.01.03',
-      },
-    ];
+  /// Campo de cuenta: guarda el ID y muestra la etiqueta del Plan. Claves de idioma derivadas por convención desde sClave.
+  ClaseCampoAbm crearCampoCuenta(String sClave) {
+    final String sIdioma   = getIdioma();
+    final String sSufijo   = sClave[0].toUpperCase() + sClave.substring(1);
+    final String sEtiqueta = ClaseIdiomas.getTexto('cta$sSufijo', sIdioma);
+    return ClaseCampoAbm(
+      bEnGrilla         : false,
+      iAnchoCaracteres  : 58,
+      oTipo             : EnumTipoCampoAbm.texto,
+      sClave            : sClave,
+      sClaveEtiqueta    : '${sClave}Etiqueta',
+      sEtiqueta         : sEtiqueta,
+      sHint             : ClaseIdiomas.getTexto('ctaHint$sSufijo', sIdioma),
+      sTituloBuscar     : sEtiqueta,
+      funcBuscarAsistida: _buscarCuentas,
+    );
   }
 
 }
+

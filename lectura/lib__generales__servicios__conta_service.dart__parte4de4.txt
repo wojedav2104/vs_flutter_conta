@@ -1,0 +1,13 @@
+RUTA ORIGINAL: lib/generales/servicios/conta_service.dart
+PARTE 4 DE 4
+---
+rCase()}.fdb',
+    });
+  }
+
+  String _mensajeError(DioException oError) {
+    final Map<String, dynamic>? oDatos = oError.response?.data as Map<String, dynamic>?;
+    return (oDatos?['error'] as String?) ?? 'Error de comunicación con el servidor';
+  }
+
+}

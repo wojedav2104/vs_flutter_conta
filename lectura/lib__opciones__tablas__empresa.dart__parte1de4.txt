@@ -9,8 +9,10 @@ import '../../generales/preferencias/preferencias.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
 import '../../generales/varios/listas.dart';
-import '../../generales/varios/paises.dart';
+import '../../generales/servicios/auth_service.dart';
+import '../../generales/servicios/conta_service.dart';
 import '../../generales/widgets/formulario_abm.dart';
+
 
 /// Pantalla de la tabla Empresa (primer ABM con pestañas).
 ///
@@ -26,79 +28,74 @@ class ClaseEmpresa extends StatefulWidget {
 
   final ClasePreferencias oPreferencias;
 
-  /// Valor del campo 'pais' en los datos de prueba (es también el valor por
-  /// defecto del campo).
+  /// Valor del campo 'pais' en los datos de prueba (es también el valor por defecto del campo).
   static const String sPaisDefecto = 'PRY';
 
-  /// País del registro único de la Empresa.
-  /// Por ahora devuelve sPaisDefecto; cuando haya conexión con la Base de
-  /// Datos devolverá el país grabado en la tabla Empresa.
+  /// País del registro único de la Empresa. Por ahora devuelve sPaisDefecto; cuando haya conexión con la Base de Datos devolverá el país grabado en la tabla Empresa.
   static String getPaisElegido() {
-    return sPaisDefecto;                                  // ← CAMBIO limpieza sPaisDefecto
+    return sPaisDefecto;
   }
 
   @override
   State<ClaseEmpresa> createState() => ClaseEstadoEmpresa();
+
 }
+
 
 class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
 
   late final List<ClaseCampoAbm>        listCampos;
-  late final List<Map<String, dynamic>> listRegistros;
+  late       List<Map<String, dynamic>> listRegistros;
+
+  final AuthService  _oAuthService  = AuthService();
+  late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
+
+  /// Cache de localidades (id, etiqueta, departamento). Se usa para resolver el departamento al elegir una localidad sin volver a llamar al backend.
+  List<Map<String, dynamic>> _lstLocalidadesCache = <Map<String, dynamic>>[];
 
   @override
   void initState() {
     super.initState();
     listCampos    = crearCampos();
-    listRegistros = crearRegistrosPrueba();
+    listRegistros = <Map<String, dynamic>>[];
+    _cargarEmpresa();
+    _cargarLocalidades();
   }
 
-  @override
-  Widget build(BuildContext oContexto) {
-    return ClaseFormularioAbm(
-      bPermitirEncontrar   : false,
-      bTablaUnSoloRegistro : true,
-      funcAlPerderFoco     : completarRuc,
-      listCampos           : listCampos,
-      listRegistros        : listRegistros,
-      oPreferencias        : widget.oPreferencias,
-      sTitulo              : ClaseIdiomas.getTexto('menuEmpresa', getIdioma()),
-    );
+  Future<void> _cargarLocalidades() async {
+    _lstLocalidadesCache = await _oContaService.listarLocalidades();
   }
 
-  String getIdioma() => widget.oPreferencias.getIdioma();
-
-  // ── Auto-completado al salir del campo ──────────────────────────────────
-
-  /// Completa el guion y el dígito verificador del RUC cuando el usuario
-  /// escribe solo la base ('80012345' → '80012345-0'), al salir del campo.
-  /// Es una ayuda para el usuario: la validación al grabar sigue exigiendo
-  /// el formato completo.
-  String? completarRuc(String sClave, String sValor, Map<String, String> mapValores) {
-    if (sClave != 'ruc') return null;
-    return ClaseCapValidar.funcCompletarRuc(sValor);
+  Future<void> _cargarEmpresa() async {
+    final List<Map<String, dynamic>> lst = await _oContaService.listarEmpresas();
+    if (!mounted) return;
+    setState(() { listRegistros = List<Map<String, dynamic>>.from(lst); });
   }
-  // ── Campos de los tres grupos ───────────────────────────────────────────
 
-  List<ClaseCampoAbm> crearCampos() {
+  Future<String?> _grabarEmpresa(Map<String, dynamic> mapValores) async {
+    final Map<String, dynamic> oDatos = <String, dynamic>{
+      'nombre'                 : mapValores['nombre']    ?? '',
+      'apellidos'              : mapValores['apellidos'] ?? '',
+      'nombres'                : mapValores['nombres']   ?? '',
+      'ramo'                   : mapValores['ramo']      ?? '',
+      'direccion'              : mapValores['direccion'] ?? '',
+      'telefono'               : mapValores['telefono']  ?? '',
+      'pais'                   : int.tryParse(mapValores['pais']      ?? '') ?? 0,
+      'localidad'              : int.tryParse(mapValores['localidad'] ?? '') ?? 0,
+      'email'                  : mapValores['email'] ?? '',
+      'ruc'                    : mapValores['ruc']   ?? '',
+      'ejercicio'              : int.tryParse(mapValores['ejercicio'] ?? '') ?? 0,
+      'emiteFacturaElectronica': mapValores['emiteFacturaElectronica'] ?? 'NO',
+      'iva'                    : mapValores['iva'] ?? 'NPG',
+      'ire'                    : mapValores['ire'] ?? 'NPG',
+      'irp'                    : mapValores['irp'] ?? 'NO',
+    };
+    final String? sError = await _oContaService.grabarEmpresa(oDatos);
+    if (sError == null) await _cargarEmpresa();
+    return sError;
+  }
 
-    final String sIdioma = getIdioma();
-
-    // Códigos internos del tipo de IVA (solo se usan en esta pantalla).
-    final List<String> listIvaOpciones = <String>[
-      ClaseIdiomas.getTexto('empIvaGeneral', sIdioma),
-      ClaseIdiomas.getTexto('empIvaSimplificado', sIdioma),
-      ClaseIdiomas.getTexto('empNoPagaIva', sIdioma),
-    ];
-    const List<String> listIvaValores = <String>['GEN', 'SIM', 'NPG'];
-
-    // Códigos internos del tipo de I.R.E. (solo se usan en esta pantalla).
-    final List<String> listIreOpciones = <String>[
-      ClaseIdiomas.getTexto('empIreGeneral', sIdioma), ClaseIdiomas.getTexto('empIreSimple', sIdioma), ClaseIdiomas.getTexto('empIreResimple', sIdioma), ClaseIdiomas.getTexto('empNoPagaIre', sIdioma),
-    ];
-    const List<String> listIreValores = <String>['GEN', 'SIM', 'RES', 'NPG'];
-
-    // Países que cargan datos (spec 01_01): Paraguay y Perú. Francia solo
-    // visualiza los datos, nunca carga, por eso no figura en esta lista.
-    // Los nombres salen de ClasePaises (assets/datos/paises.json).
-    const List<String> listPaisesValores = <String>['P
+  Future<String?> _borrarEmpresa(Map<String, dynamic> _) async {
+    final String? sError = await _oContaService.borrarEmpresa();
+    if (sError == null) await _cargarEmpresa();
+ 

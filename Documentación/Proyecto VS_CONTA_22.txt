@@ -161,6 +161,9 @@ Endpoints actuales:
   GET  /api/conta/cuentas?ejercicio=YYYY&sucursal=N   ← NUEVO
   POST /api/conta/cuentas                             ← NUEVO
   DELETE /api/conta/cuentas/<servid>/<identi>         ← NUEVO
+  GET  /api/conta/cuentas-asignadas                   ← NUEVO 2026-12-20
+  POST /api/conta/cuentas-asignadas                   ← NUEVO 2026-12-20
+  DELETE /api/conta/cuentas-asignadas/<servid>/<identi> ← NUEVO 2026-12-20
 
 Borrado estándar (clientes, proveedores, timbrados): _borrarFisicoOLogico → intenta DELETE físico; si Firebird rechaza por FK, UPDATE <colEstado>='I'.
 
@@ -840,6 +843,116 @@ REGLA CLAVE para el próximo turno:
   · Verificar con grep/findstr tras cada BUSCA/REEMPLAZA (§1).
   · Si el usuario reporta "sigue igual", primero descartar caché del navegador (Ctrl+Shift+R) antes de buscar bugs en el código (§72).
   · Si algo no está claro, preguntar antes de escribir código.
+
+========================================================================
+
+100. SCHEMA CUENTAS_ASIG (2026-12-20)
+------------------------------------------------------------------------
+Script: D:\Flutter_aplicaciones\vs_api_firebird\documentación\CUENTAS_ASIGNADAS.TXT
+(Aplicar en conta_master.fdb y en las 4 BD del tenant si aún no está.)
+
+CREATE TABLE CUENTAS_ASIG (
+  CUA_SERVID D_SERVIDOR NOT NULL,
+  CUA_IDENTI D_IDENTIFICADOR NOT NULL,
+  CUA_ANOEJE D_ANO NOT NULL,              -- ejercicio
+  CUA_IDESUC D_IDENTIFICADOR NOT NULL,    -- sucursal
+  CUA_IDECAJ D_IDENTIFICADOR NOT NULL,    -- Caja
+  CUA_IDEIC1 D_IDENTIFICADOR,             -- I.V.A. Crédito 10% (nullable)
+  CUA_IDEIC5 D_IDENTIFICADOR NOT NULL,    -- I.V.A. Crédito 5%
+  CUA_IDEID1 D_IDENTIFICADOR NOT NULL,    -- I.V.A. Débito 10%
+  CUA_IDEID5 D_IDENTIFICADOR NOT NULL,    -- I.V.A. Débito 5%
+  CUA_IDEMEX D_IDENTIFICADOR NOT NULL,    -- Mercaderías Exentas
+  CUA_IDEM10 D_IDENTIFICADOR NOT NULL,    -- Mercaderías Gravadas 10%
+  CUA_IDEM05 D_IDENTIFICADOR,             -- Mercaderías Gravadas 5% (nullable)
+  CUA_IDEVEX D_IDENTIFICADOR NOT NULL,    -- Ventas Exentas
+  CUA_IDEV10 D_IDENTIFICADOR NOT NULL,    -- Ventas Gravadas 10%
+  CUA_IDEV05 D_IDENTIFICADOR NOT NULL,    -- Ventas Gravadas 5%
+  CUA_IDEDCO D_IDENTIFICADOR NOT NULL,    -- Debe en Ventas al contado
+  CUA_IDEDCR D_IDENTIFICADOR NOT NULL,    -- Debe en Ventas a crédito
+  CUA_IDEHCO D_IDENTIFICADOR NOT NULL,    -- Haber en Compras al contado
+  CUA_IDEHCR D_IDENTIFICADOR NOT NULL,    -- Haber en Compras a crédito
+  CUA_IDEREJ D_IDENTIFICADOR NOT NULL     -- Resultados del Ejercicio
+).
+PK_CUENTAS_ASIG (CUA_SERVID, CUA_IDENTI); generador CUENTAS_ASIG_CUA_IDENTI_GEN +
+trigger BI_CUENTAS_ASIG_CUA_IDENTI.
+FK_CUENTAS_ASIG (CUA_SERVID, CUA_IDESUC) → SUCURSALES(SUC_SERVID, SUC_IDENTI).
+UQ_CUENTAS_ASIG (CUA_SERVID, CUA_ANOEJE, CUA_IDESUC) → un solo registro por ejercicio + sucursal.
+Convención: 0 = cuenta sin asignar (D_IDENTIFICADOR es INTEGER sin CHECK; las 2 columnas nullable también se graban con 0).
+
+V_CONTA_ABM_CUENTAS_ASIG: columnas de la tabla + CUA_CODSUC, CUA_NOMSUC, CUA_CNSUCU (de V_CONTA_ABM_SUCURSALES) +
+por cada cuenta CUA_NSN<X> = CUE_NUMERO || ' - ' || CUE_NUMSUB || '  ' || CUE_NOMBRE (LEFT JOIN CUENTAS T1..T16 por SERVID + IDENTI).
+⚠️ El LEFT JOIN de cuentas NO filtra por ejercicio/sucursal: la etiqueta se muestra igual; la pertenencia la valida el backend al grabar.
+
+SP_CONTA_GRABAR_CUENTAS_ASIG: 20 parámetros (SERVID, IDENTI, ANOEJE, IDESUC + las 16 cuentas). UPDATE OR INSERT por PK.
+No devuelve el identificador nuevo: el backend lo recupera con SELECT por (SERVID, ANOEJE, IDESUC).
+
+101. BACKEND CUENTAS ASIGNADAS (2026-12-20)
+------------------------------------------------------------------------
+Archivo: D:\Flutter_aplicaciones\vs_api_firebird\lib\routes\conta_routes.dart
+
+Rutas en el Router:
+  r.get('/api/conta/cuentas-asignadas', _listarCuentasAsignadas);
+  r.post('/api/conta/cuentas-asignadas', _grabarCuentaAsignada);
+  r.delete('/api/conta/cuentas-asignadas/<servid|[0-9]+>/<identi|[0-9]+>', _borrarCuentaAsignada);
+
+GET /api/conta/cuentas-asignadas
+  SELECT de V_CONTA_ABM_CUENTAS_ASIG WHERE CUA_SERVID = Config.servidorNro ORDER BY CUA_ANOEJE DESC, CUA_CODSUC.
+  Mapea con _cuentaAsignadaDesdeFila → JSON:
+    servidor, identificador, ejercicio, sucursal, sucursalCodigo, sucursalNombre, sucursalEtiqueta,
+    caja, ivaCredito10, ivaCredito5, ivaDebito10, ivaDebito5,
+    mercaderiasExentas, mercaderiasGravadas10, mercaderiasGravadas5,
+    ventasExentas, ventasGravadas10, ventasGravadas5,
+    debeVentaContado, debeVentaCredito, haberCompraContado, haberCompraCredito, resultadosEjercicio (int; 0 = sin asignar),
+    + <clave>Etiqueta por cada una de las 16 (texto CUA_NSN*, '' si la cuenta es 0/NULL).
+
+POST /api/conta/cuentas-asignadas
+  Body: { identificador, ejercicio, sucursal, + las 16 claves de cuenta (int, 0 = sin asignar) }.
+  Validaciones:
+    · ejercicio 2020..año actual; sucursal > 0 y debe existir en SUCURSALES.
+    · Al menos una de las 16 cuentas > 0 → si no, 400.
+    · Cada cuenta > 0 debe existir en CUENTAS del mismo servidor + ejercicio + sucursal y ser asentable (CUE_ASENTA='T') → si no, 400.
+    · Duplicado por UQ_CUENTAS_ASIG (mismo ejercicio + sucursal con otro identificador) → 400.
+    · EXECUTE PROCEDURE SP_CONTA_GRABAR_CUENTAS_ASIG(...20 params...).
+    · Si identificador == 0: SELECT del nuevo CUA_IDENTI y devuelve { "identificador": id }.
+  Catch FirebirdException: UQ_CUENTAS_ASIG / unique → 400; FK → 400; resto → 500.
+
+DELETE /api/conta/cuentas-asignadas/<servid>/<identi>
+  Valida servidor == Config.servidorNro, id > 0.
+  DELETE FROM CUENTAS_ASIG WHERE CUA_SERVID = X AND CUA_IDENTI = Y. Devuelve 200 con null.
+
+102. CONTASERVICE FLUTTER (2026-12-20)
+------------------------------------------------------------------------
+Archivo: D:\Flutter_aplicaciones\vs_conta\lib\generales\servicios\conta_service.dart
+Métodos nuevos:
+  listarCuentasAsignadas() → GET /conta/cuentas-asignadas ([] si error).
+  grabarCuentaAsignada(mapDatos) → POST /conta/cuentas-asignadas (null OK, string error).
+  borrarCuentaAsignada(iServidor, iIdentificador) → DELETE /conta/cuentas-asignadas/<servid>/<identi>.
+
+103. PANTALLA CUENTAS ASIGNADAS (2026-12-20)
+------------------------------------------------------------------------
+Archivo: D:\Flutter_aplicaciones\vs_conta\lib\opciones\tablas\cuentas_asignadas.dart
+- Se eliminaron crearRegistrosPrueba y los textos libres de sucursal y cuentas (eran prototipo).
+- _initializeAsync: lista sucursales (ContaService) → _iSucursal = primera; crearCampos(); _cargarCuentasAsignadas(); _bCargado = true.
+- listClavesCuenta = las 16 claves en orden de pantalla; etiqueta = 'cta' + clave capitalizada; hint = 'ctaHint' + clave capitalizada.
+- crearCampoCuenta(sClave): sClaveEtiqueta = '<clave>Etiqueta', bEnGrilla: false, funcBuscarAsistida: _buscarCuentas.
+- _buscarCuentas(mapValores): lee ejercicio + sucursal del formulario, listarCuentas(...), filtra asentable == 'S'; devuelve [{id, etiqueta: etiquetaCuenta}].
+- Grilla lateral: Ejercicio + Sucursal (las 16 cuentas con bEnGrilla: false).
+- _validarRegistro: al menos una cuenta asignada (ctaErrSinCuentas).
+- _grabarCuentaAsignada: oDatos con identificador (_pk_identificador), ejercicio, sucursal y las 16 como int (0 si vacío). Antes de enviar valida
+  que las cuentas elegidas pertenezcan al Plan asentable del ejercicio + sucursal actuales (ctaErrCuentaNoPertenece). Tras OK recarga.
+- _borrarCuentaAsignada: valida servidor e identificador > 0 (ctaRegistroInvalido), borra y recarga.
+- sFocoInicial: 'ejercicio'.
+
+CAMBIO COMPARTIDO: funcBuscarAsistida ahora recibe los valores del formulario.
+  lib/generales/modelos/campo_abm.dart: Function(Map<String, String> mapValores)? funcBuscarAsistida.
+  lib/generales/widgets/campo_formulario.dart (_abrirBusquedaAsistida): funcBuscarAsistida!.call(widget.mapValores).
+  Firmas actualizadas en: cuentas.dart, clientes.dart, configuracion.dart, empresa.dart (x2), proveedores.dart, sucursales.dart, timbrados_proveedores.dart.
+
+i18n idiomas_cuentas.dart (es + fr):
+  Nuevas: ctaErrCuentaNoPertenece, ctaErrEjercicio, ctaErrSinCuentas, ctaErrSucursal, ctaRegistroInvalido.
+  Renombradas (claves derivadas por convención): ctaHintMercExentas → ctaHintMercaderiasExentas; ctaHintMercGravadas10 → ctaHintMercaderiasGravadas10;
+  ctaHintMercGravadas5 → ctaHintMercaderiasGravadas5; ctaHintResultados → ctaHintResultadosEjercicio.
+idiomas_validaciones.dart: validFormatoCuenta pasa a "9.99.99.99.99" (es + fr).
 
 ========================================================================
 FIN DEL CONTEXTO

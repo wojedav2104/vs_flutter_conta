@@ -1,0 +1,121 @@
+RUTA ORIGINAL: lib/generales/inicio/login_ant.dart
+PARTE 2 DE 4
+---
+ran "Sin conexión").
+    ClaseSesion.setBaseDatos(oResultado.sBdInicial);
+
+    // País de la BD inicial (lo envía el backend desde PAISES vía BASES_DATOS.BDD_IDEPAI). Si aún no llega, ClaseSesion conserva su valor por defecto; no rompemos la UI mientras se 
+    // migra el esquema.
+    if (oResultado.sPaisInicial.isNotEmpty) {
+      ClaseSesion.setPais(oResultado.sPaisInicial);
+    }
+    if (oResultado.sBdInicial.isEmpty) {
+      if (!mounted) return;
+      await funcMostrarInformacion(
+        context,
+        sIdioma,
+        ClaseIdiomas.getTexto('aplicacion', sIdioma),
+        ClaseIdiomas.getTexto('mensajeSinConexionBd', sIdioma),
+      );
+    }
+
+    Navigator.of(context).pushReplacement(
+
+      MaterialPageRoute<void>(
+        builder: (oContexto) => ClasePantallaPrincipal(
+          funcAlCambiar : widget.funcAlCambiar,
+          oPreferencias : widget.oPreferencias,
+        ),
+      ),
+    );
+
+  }
+
+
+  /// Recuperación de contraseña: pide el e-mail y muestra el aviso estándar.
+  /// TODO: cuando exista conexión con la BD, verificar que el e-mail esté registrado y enviar el mensaje para crear la nueva contraseña.
+  Future<void> recuperarContrasena() async {
+
+    final String sIdioma = widget.oPreferencias.getIdioma();
+
+    if (!mounted) return;
+
+    final String? sCorreo = await funcMostrarPedirTexto(
+      context,
+      sIdioma,
+      ClaseIdiomas.getTexto('olvidasteContrasena', sIdioma),
+      ClaseIdiomas.getTexto('olvidasteMensaje'   , sIdioma),
+      ClaseIdiomas.getTexto('correoElectronico'  , sIdioma),
+    );
+
+    if (sCorreo == null || !mounted) return;
+
+    if (!ClaseCapValidar.esCorreoValido(sCorreo)) {
+      await funcMostrarError(
+        context,
+        sIdioma,
+        ClaseIdiomas.getTexto('aplicacion', sIdioma),
+        ClaseIdiomas.getTexto('correoInvalido', sIdioma),
+      );
+      return;
+    }
+
+    await funcMostrarInformacion(
+      context,
+      sIdioma,
+      ClaseIdiomas.getTexto('aplicacion', sIdioma),
+      ClaseIdiomas.getTexto('olvidasteConfirmacion', sIdioma),
+    );
+
+  }
+
+  // ── Construcción de la interfaz ─────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext oContexto) {
+    return Scaffold(
+      backgroundColor : Theme.of(oContexto).colorScheme.surface,
+      body: Stack(
+        children: <Widget>[
+          Center(
+            child: SingleChildScrollView(
+              padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio24),
+              child   : construirTarjeta(oContexto),
+            ),
+          ),
+          Positioned(
+            top   : ClaseGenEspacios.dEspacio16,
+            right : ClaseGenEspacios.dEspacio16,
+            child : ClaseControlesPreferencias(
+              funcAlCambiar : widget.funcAlCambiar,
+              oPreferencias : widget.oPreferencias,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget construirTarjeta(BuildContext oContexto) {
+    return SizedBox(
+      width : ClaseGenLayout.dAnchoTarjetaLogin,
+      child : Card(
+        elevation : ClaseGenLayout.dElevacionTarjeta,
+        shape     : RoundedRectangleBorder(borderRadius: BorderRadius.circular(ClaseGenRadios.dGrande),),
+        child: Padding(
+          padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio32),
+          child   : Column(
+            mainAxisSize        : MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                ClaseIdiomas.getTexto('aplicacion', widget.oPreferencias.getIdioma()),
+                style : ClaseGenEstilosTexto.tituloGrande(oContexto),
+              ),
+              Container(
+                margin     : const EdgeInsets.only(
+                  top    : ClaseGenEspacios.dEspacio08,
+                  bottom : ClaseGenEspacios.dEspacio32,
+                ),
+                decoration : BoxDecoration(
+         

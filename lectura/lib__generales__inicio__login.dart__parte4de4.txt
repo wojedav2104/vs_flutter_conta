@@ -1,0 +1,53 @@
+RUTA ORIGINAL: lib/generales/inicio/login.dart
+PARTE 4 DE 4
+---
+enRadios.dPequeno),
+        ),
+      ),
+    );
+  }
+
+  Widget construirBotones(BuildContext oContexto) {
+    final String sIdioma   = widget.oPreferencias.getIdioma();
+    final String sCancelar = ClaseIdiomas.getTexto('cancelar', sIdioma);
+    final String sIngresar = ClaseIdiomas.getTexto('ingresar', sIdioma);
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: bCargando ? null : ingresar,
+            style    : FilledButton.styleFrom(
+              minimumSize: const Size(0, ClaseGenLayout.dAltoBoton),
+            ),
+            icon: bCargando
+                ? const SizedBox(
+                    width : 18,
+                    height: 18,
+                    child : CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.login),
+            label: Text(
+              sIngresar,
+              style: ClaseGenEstilosTexto.botonGrande(oContexto),
+            ),
+          ),
+        ),
+        const SizedBox(width: ClaseGenEspacios.dEspacio16),
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: bCargando ? null : cancelar,
+            style    : OutlinedButton.styleFrom(
+              minimumSize: const Size(0, ClaseGenLayout.dAltoBoton),
+            ),
+            icon : const Icon(Icons.cancel_outlined),
+            label: Text(
+              sCancelar,
+              style: ClaseGenEstilosTexto.botonGrande(oContexto),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+}

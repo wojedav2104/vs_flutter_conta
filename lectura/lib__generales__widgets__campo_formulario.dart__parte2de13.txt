@@ -1,0 +1,80 @@
+RUTA ORIGINAL: lib/generales/widgets/campo_formulario.dart
+PARTE 2 DE 13
+---
+ final void Function(String sClave, String sValor)? funcAlCambiarConClave;
+
+  /// Transformación del valor al salir del campo (devuelve el valor nuevo o null si no cambia). Recibe la clave del campo, el valor actual y los valores internos del formulario. 
+  /// Ejemplo: completar el guion y el dígito verificador del RUC ('8003214' → '8003214-5') al salir de la identificación.
+  final String? Function(String sClave, String sValor, Map<String, String> mapValores)? funcAlPerderFoco;
+
+  /// Notificación de pérdida de foco (sin transformar el valor). La usa el formulario padre para mover el foco a otro campo (ej: al salir de Sucursal, enfocar Número de la cuenta). Recibe la clave del campo que perdió foco.
+  final void Function(String sClave)? funcAlPerderFocoCampo;
+
+  final Map<String, String>                  mapValores;
+
+  final ClaseCampoAbm                        oCampo;
+
+  /// Nodo de foco externo (item 14): permite al formulario colocar el foco en este campo cuando el grabado encuentra un error en él.
+  final FocusNode?                           oFocoExterno;
+  final String                               sIdioma;
+  final String                               sValor;
+
+  @override
+  State<ClaseCampoFormulario> createState() => _ClaseEstadoCampoFormulario();
+
+}
+
+
+class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
+
+  late TextEditingController oControl;
+  final FocusNode oFocoInterno = FocusNode();
+  String sMascaraActual = '';
+
+  /// Máscaras de la fecha (99/99/9999) y de la hora (99:99): el usuario teclea solo dígitos y los separadores se insertan solos (spec 00_00_03).
+  static const String _sMascaraFecha = '99/99/9999';
+  static const String _sMascaraHora  = '99:99';
+
+  /// Nodo de foco que usa el campo: el externo (item 14) si el formulario lo provee, o el propio. Se elige una sola vez en initState.
+  late final FocusNode oFoco;
+
+  /// true si el campo tenía el foco en la última notificación de su FocusNode. El nodo notifica también cambios que no son de foco (ej: canRequestFocus al habilitarse o deshabilitarse el
+  /// campo): sin este control, la lógica de "perdió el foco" (formateo, validaciones, funcAlPerderFocoCampo) se disparaba al entrar en modo edición y movía el foco a otro campo.
+  bool _bTeniaFoco = false;
+
+  /// true mientras la ventana del propio campo (búsqueda asistida o aviso de "sin resultados") está abierta: el foco se lo lleva la ventana y eso no es "el usuario salió del
+  /// campo", así que no se avisa al formulario (funcAlPerderFocoCampo) ni se mueve el foco a otro campo (sería mover el foco del formulario mientras la ventana está abierta).
+  bool _bVentanaAbierta = false;
+
+  @override
+  void initState() {
+    super.initState();
+    oFoco = widget.oFocoExterno ?? oFocoInterno;
+    oControl = TextEditingController(text: widget.sValor);
+    oFoco.addListener(_alCambiarFoco);                       // ← CAMBIO item 9
+    // Regla UI/UX: los números con máscara se muestran formateados desde el primer momento (2.200.000 y no 2200000), no solo al salir del campo. Especial para los campos 
+    //deshabilitados, que nunca reciben foco (Ejemplo: Total). Al recibir el foco se muestra el valor plano para teclear.
+    _mostrarNumeroFormateado();
+  }
+
+  @override
+  void didUpdateWidget(covariant ClaseCampoFormulario oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sValor != widget.sValor && oControl.text != widget.sValor) {
+      oControl.text = widget.sValor;
+      if (!oFoco.hasFocus) _mostrarNumeroFormateado();       // ← CAMBIO item 9
+    }
+  }
+
+  @override
+  void dispose() {
+    oFoco.removeListener(_alCambiarFoco);                    // ← CAMBIO item 9
+    oControl.dispose();
+    oFocoInterno.dispose();
+    super.dispose();
+  }
+
+  // ── Máscara dinámica ─────────────────────────────────────────────────────
+
+  String? _getMascara() {
+    final String? sMascara = widget.oCampo.funcMascara?.call(widg

@@ -1,0 +1,101 @@
+RUTA ORIGINAL: lib/opciones/tablas/timbrados_proveedores.dart
+PARTE 2 DE 3
+---
+final String? sError = await _oContaService.borrarTimbradoProveedor(iServidor, iIdenti);
+    if (sError == null) await _cargarTimbrados();
+    return sError;
+  }
+
+  @override
+  Widget build(BuildContext oContexto) {
+    return ClaseFormularioAbm(
+      funcBorrar           : _borrarTimbrado,
+      funcGrabar           : _grabarTimbrado,
+      funcValidarRegistro  : validarRegistro,
+      listCampos           : listCampos,
+      listRegistros        : listRegistros,
+      oPreferencias        : widget.oPreferencias,
+      sTitulo              : ClaseIdiomas.getTexto('menuTimbradosProveedores', getIdioma()),
+    );
+  }
+
+  String getIdioma() => widget.oPreferencias.getIdioma();
+
+  /// Validación cruzada del registro completo.
+  String? validarRegistro(Map<String, dynamic> oRegistro) {
+    final String sIdioma = getIdioma();
+
+    // 1. Proveedor obligatorio.
+    if ((oRegistro['proveedor'] ?? '').toString().trim().isEmpty) {
+      return ClaseIdiomas.getTexto('validObligatorio', sIdioma)
+          .replaceAll('{0}', ClaseIdiomas.getTexto('timProveedor', sIdioma));
+    }
+
+    // 2. Al menos un flag de afectación en "Sí".
+    final List<String> listAfe = <String>[
+      (oRegistro['afectaAutofactura']  ?? 'N').toString(),
+      (oRegistro['afectaFactura']      ?? 'N').toString(),
+      (oRegistro['afectaNotaCredito']  ?? 'N').toString(),
+      (oRegistro['afectaNotaDebito']   ?? 'N').toString(),
+      (oRegistro['afectaNotaRemision'] ?? 'N').toString(),
+      (oRegistro['afectaRetencion']    ?? 'N').toString(),
+    ];
+    if (listAfe.every((String s) => s != ClaseSiNo.si)) {
+      return ClaseIdiomas.getTexto('timErrorSinAfectacion', sIdioma);
+    }
+
+    final String sFechaIni = (oRegistro['fechaInicio'] ?? '').toString();
+    final String sFechaFin = (oRegistro['fechaFin']    ?? '').toString();
+    final String sMedGen   = (oRegistro['medioGeneracion'] ?? '').toString();
+
+    // 3. Si MEDGEN=7 (electrónico), FechaFin debe estar vacía.
+    if (sMedGen == ClaseMedioGeneracion.documentosElectronicos && sFechaFin.isNotEmpty) {
+      return ClaseIdiomas.getTexto('timErrorFechaFinElectronico', sIdioma);
+    }
+
+    // 4. Si ambas fechas existen, FechaFin >= FechaInicio.
+    if (sFechaIni.isNotEmpty && sFechaFin.isNotEmpty) {
+      final DateTime? fIni = funcParsearFecha(sFechaIni);
+      final DateTime? fFin = funcParsearFecha(sFechaFin);
+      if (fIni != null && fFin != null && fFin.isBefore(fIni)) {
+        return ClaseIdiomas.getTexto('timErrorFechaFinAnterior', sIdioma);
+      }
+    }
+
+    return null;
+  }
+
+  List<ClaseCampoAbm> crearCampos() {
+
+    final String sIdioma = getIdioma();
+
+    return <ClaseCampoAbm>[
+      // 1. Proveedor (búsqueda asistida).
+      ClaseCampoAbm(
+        bObligatorio      : true,
+        iAnchoCaracteres  : 40,
+        oTipo             : EnumTipoCampoAbm.texto,
+        sClave            : 'proveedor',
+        sClaveEtiqueta    : 'proveedorEtiqueta',
+        sEtiqueta         : ClaseIdiomas.getTexto('timProveedor', sIdioma),
+        sTituloBuscar     : ClaseIdiomas.getTexto('timProveedor', sIdioma),
+        funcBuscarAsistida: _buscarProveedores,
+      ),
+      // 2. Número de Timbrado.
+      ClaseCampoAbm(
+        bObligatorio     : true,
+        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarNumeroTimbrado(sValor, ClaseIdiomas.getTexto('timNumeroTimbrado', sIdioma), sIdioma),
+        iAnchoCaracteres : 8,
+        oTipo            : EnumTipoCampoAbm.numero,
+        sClave           : 'numero',
+        sEtiqueta        : ClaseIdiomas.getTexto('timNumeroTimbrado', sIdioma),
+      ),
+      // 3. Fecha Inicio.
+      ClaseCampoAbm(
+        bObligatorio     : true,
+        iAnchoCaracteres : 10,
+        oTipo            : EnumTipoCampoAbm.fecha,
+        sClave           : 'fechaInicio',
+        sEtiqueta        : ClaseIdiomas.getTexto('timFechaInicio', sIdioma),
+      ),
+      // 4. Fecha Fin (opci

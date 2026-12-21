@@ -1,0 +1,10 @@
+RUTA ORIGINAL: lib/generales/idiomas/idiomas_validaciones.dart
+PARTE 3 DE 3
+---
+ valide dans la liste',   
+    'validNumeroTimbradoOchoDigitos'  : 'Le champ "{0}" doit avoir exactement 8 chiffres',
+    'validNumeroTimbradoRango'        : 'Le champ "{0}" doit être entre {1} et {2}',
+    'validUltimoDocumentoFormato'     : 'Le champ "{0}" a un format invalide. Doit être 999-999-9999999'
+  };
+
+}

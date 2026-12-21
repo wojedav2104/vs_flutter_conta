@@ -87,9 +87,6 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   /// Registro que se estaba viendo antes de hacer clic en Agregar (-1 si ninguno): al cancelar se vuelve a él y se muestra de nuevo.
   int    iRegistroAnterior = -1;
 
-  /// true después de Agregar/Modificar → mover foco al primer campo.
-  bool   bPedirFoco   = false;
-
   /// Llave del formulario de campos: para colocar el foco en el primer campo con error al fallar el grabado (item 14).
   final GlobalKey<ClaseEstadoFormularioCampos> _oLlaveFormulario =
       GlobalKey<ClaseEstadoFormularioCampos>();
@@ -146,14 +143,8 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       iRegistroAnterior = iRegistro;                    // para Cancelar
       iRegistro    = -1;
       bModoEdicion = true;
-      bPedirFoco   = true;
     });
-    // Foco explícito en el primer campo habilitado (o sFocoInicial si está definido).
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final String? sClave = widget.sFocoInicial ?? _getPrimerCampoHabilitado()?.sClave;
-      if (sClave != null) _oLlaveFormulario.currentState?.enfocarCampo(sClave);
-    });
+    _pedirFocoAlEditar();
   }
 
   void modificar() {
@@ -162,12 +153,23 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       iRegistroAnterior = iRegistro;                    // para Cancelar
       mapValores   = _desdeRegistro(widget.listRegistros[iRegistro]);
       bModoEdicion = true;
-      bPedirFoco   = true;
     });
+    _pedirFocoAlEditar();
+  }
+
+  /// Foco al entrar en edición (regla 25 de 00_03_02_ABMs): el campo sFocoInicial de la pantalla o, por defecto, el primer campo habilitado (los ocultos y los deshabilitados no
+  /// cuentan; si vive en una pestaña, se muestra esa pestaña). Se pide después del cuadro que dibuja el formulario en modo edición.
+  void _pedirFocoAlEditar() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final String? sClave = widget.sFocoInicial ?? _getPrimerCampoHabilitado()?.sClave;
-      if (sClave != null) _oLlaveFormulario.currentState?.enfocarCampo(sClave);
+      final ClaseEstadoFormularioCampos? oFormulario = _oLlaveFormulario.currentState;
+      if (oFormulario == null) return;
+      final String? sClave = widget.sFocoInicial;
+      if (sClave != null) {
+        oFormulario.enfocarCampo(sClave);
+      } else {
+        oFormulario.enfocarPrimerCampoHabilitado();
+      }
     });
   }
 
@@ -318,13 +320,6 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
     };
   }
 
-  ClaseCampoAbm? _getPrimerCampoHabilitado() {
-    for (final ClaseCampoAbm oCampo in widget.listCampos) {
-      if (!oCampo.bOculto && _getHabilitado(oCampo)) return oCampo;
-    }
-    return null;
-  }
-
   void _alCambiarCampo(String sClave, String sValor) {
     setState(() {
       mapValores[sClave] = sValor;
@@ -412,13 +407,6 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   @override
   Widget build(BuildContext oContexto) {
 
-    // Resetear el pedido de foco después de este frame.
-    if (bPedirFoco) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        bPedirFoco = false;
-      });
-    }
-
     return ClaseAndamiajeAbm(
       funcAlClicar    : _alClicarBoton,
       funcSeleccionar : seleccionar,
@@ -428,7 +416,6 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       oFocoGrilla     : _oFocoGrilla,
       oFormulario     : ClaseFormularioCampos (
         key                         : _oLlaveFormulario,
-        bAutoFocus                  : bPedirFoco,
         funcAlCambiarCampo          : _alCambiarCampo,
         funcAlCambiarCampoConClave  : _alCambiarCampo,
         funcAlPerderFoco            : widget.funcAlPerderFoco,

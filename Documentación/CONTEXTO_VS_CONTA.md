@@ -35,3 +35,5 @@
 1. **Completado y conectado al backend real:** Login/Auth, Empresa, Configuración, Sucursales, Clientes, Proveedores, Timbrados Propios, Timbrados Proveedores, y Plan de Cuentas (en fase final de pulido).
 2. **Con UI en datos de prueba (pendiente conectar a endpoints reales):** Cuentas Asignadas, Asientos, Compras, Ventas.
 3. **Pendientes de desarrollo:** Retenciones a Clientes y Proveedores, Procesos (Marangatú `.zip`, Cierre Anual, Reapertura, Reorganizar), Informes (con `data_table_2`), Usuarios y Bases de Datos.
+
+> Para el punto exacto donde quedó el trabajo (plan de Cuentas Asignadas, decisiones del 20-dic-2026 y puntos a confirmar) ver `Documentación/CONTEXTO_PARA_RETOMAR.md`.

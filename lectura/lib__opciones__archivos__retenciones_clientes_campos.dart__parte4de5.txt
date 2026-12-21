@@ -1,0 +1,91 @@
+RUTA ORIGINAL: lib/opciones/archivos/retenciones_clientes_campos.dart
+PARTE 4 DE 5
+---
+   : iAnchoEtiquetasPrimeraColumna,
+        iFila                 : 3,
+        oTipo                 : EnumTipoCampoAbm.numero,
+        sClave                : 'valorTotalTransaccion',
+        sEtiqueta             : ClaseIdiomas.getTexto('retValorTotalTransaccion', sIdioma),
+        sGrupo                : 'retDetalles',
+        sMascara              : '999.999.999.999',
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : 2,
+        iAnchoEtiqueta   : iAnchoEtiquetasPrimeraColumna,
+        iFila            : 4,
+        oTipo            : EnumTipoCampoAbm.numero,
+        sClave           : 'retencionIvaPorcentaje',
+        sEtiqueta        : ClaseIdiomas.getTexto('retRetencionIva', sIdioma),
+        sGrupo           : 'retDetalles',
+        sMascara         : '99',
+        sValorDefecto    : '30',
+      ),
+      ClaseCampoAbm(
+        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('retImporteRetenidoIva', sIdioma), sIdioma),
+        iAnchoCaracteres : 15,
+        iAnchoEtiqueta   : iAnchoEtiquetasPrimeraColumna,
+        iFila            : 5,
+        oTipo            : EnumTipoCampoAbm.numero,
+        sClave           : 'importeRetenidoIva',
+        sEtiqueta        : ClaseIdiomas.getTexto('retImporteRetenidoIva', sIdioma),
+        sGrupo           : 'retDetalles',
+        sMascara         : '999.999.999.999',
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : 2,
+        iAnchoEtiqueta   : iAnchoEtiquetasPrimeraColumna,
+        iFila            : 6,
+        oTipo            : EnumTipoCampoAbm.numero,
+        sClave           : 'retencionRentaPorcentaje',
+        sEtiqueta        : ClaseIdiomas.getTexto('retRetencionRenta', sIdioma),
+        sGrupo           : 'retDetalles',
+        sMascara         : '99',
+      ),
+      ClaseCampoAbm(
+        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('retImporteRetenidoRenta', sIdioma), sIdioma),
+        iAnchoCaracteres : 15,
+        iAnchoEtiqueta   : iAnchoEtiquetasPrimeraColumna,
+        iFila            : 7,
+        oTipo            : EnumTipoCampoAbm.numero,
+        sClave           : 'importeRetenidoRenta',
+        sEtiqueta        : ClaseIdiomas.getTexto('retImporteRetenidoRenta', sIdioma),
+        sGrupo           : 'retDetalles',
+        sMascara         : '999.999.999.999',
+      ),
+      ClaseCampoAbm(
+        bEsTotal              : true,
+        bSiempreDeshabilitado : true,
+        iAnchoCaracteres      : 15,
+        iAnchoEtiqueta        : iAnchoEtiquetasPrimeraColumna,
+        iFila                 : 8,
+        oTipo                 : EnumTipoCampoAbm.numero,
+        sClave                : 'importeTotalRetencion',
+        sEtiqueta             : ClaseIdiomas.getTexto('retImporteTotalRetencion', sIdioma),
+        sGrupo                : 'retDetalles',
+        sMascara              : '999.999.999.999',
+      ),
+    ];
+  }
+
+  // ── Columnas de la grilla de detalles ───────────────────────────────────
+
+  static List<ClaseCampoAbm> crearCamposDetalle(String sIdioma) {
+
+    return <ClaseCampoAbm>[
+      ClaseCampoAbm(
+        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarFormatoCuenta(sValor, ClaseIdiomas.getTexto('detCuenta', sIdioma), sIdioma),
+        iAnchoCaracteres : 16,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'cuenta',
+        sEtiqueta        : ClaseIdiomas.getTexto('detCuenta', sIdioma),
+        sHint            : ClaseIdiomas.getTexto('detHintCuenta', sIdioma),
+      ),
+      ClaseCampoAbm(
+        bCompletarCeros  : true,
+        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarNumeroSubcuenta(sValor, ClaseIdiomas.getTexto('detSubcuenta', sIdioma), sIdioma),
+        iAnchoCaracteres : 5,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'subcuenta',
+        sEtiqueta        : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
+      ),
+  

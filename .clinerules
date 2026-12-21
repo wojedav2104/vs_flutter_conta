@@ -59,4 +59,5 @@ Todo el código, variables, clases, métodos y comentarios van en **español**, 
 
 ## 5. Verificación y Caché
 - Después de modificar archivos `.dart`, ejecuta `flutter analyze` para garantizar 0 errores.
+- **Build web obligatorio:** cada vez que `flutter analyze` finalice **sin errores ni warnings**, ejecuta `flutter build web --release --base-href /vs_conta/` (el resultado queda en `build/web/`).
 - Si se modifican clases de `State` o archivos de idiomas, recuerda que el hot reload no basta (requiere reinicio completo o `flutter clean && flutter pub get`).

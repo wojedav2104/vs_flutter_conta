@@ -249,6 +249,29 @@ class ContaService {
     } on DioException catch (oError) { return _mensajeError(oError); }
   }
 
+  // ── Cuentas Asignadas ──────────────────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarCuentasAsignadas() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/cuentas-asignadas', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarCuentaAsignada(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/cuentas-asignadas', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarCuentaAsignada(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/cuentas-asignadas/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
   // ── Helpers ──────────────────────────────────────────────────
 
   Future<Options> _opcionesConAuth() async {

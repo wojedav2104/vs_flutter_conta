@@ -18,10 +18,11 @@ Ante conflicto entre specs y código, **ganan las specs**; el código se ajusta 
 ```bash
 flutter pub get                 # tras tocar pubspec o si la IDE se pone roja
 flutter analyze                 # verificación principal (gate del proyecto)
+flutter build web --release --base-href /vs_conta/   # build web obligatorio tras analyze limpio
 dart run tool/partir_lectura.dart   # regenera el espejo lectura/ (no editar a mano)
 ```
 
-- Orden habitual: `flutter analyze` → (si hace falta) `flutter run` / `flutter test`.
+- Orden habitual: `flutter analyze` → **si termina sin errores ni warnings, `flutter build web --release --base-href /vs_conta/` (obligatorio, salida en `build/web/`)** → (si hace falta) `flutter run` / `flutter test`.
 - Leer el repo con el scraper: prefijo `https://r.jina.ai/` delante de la URL de `raw.githubusercontent.com`.
 - Después de `flutter clean` correr **siempre** `flutter clean && flutter pub get` (si no, `.dart_tool/package_config.json` queda roto y todo el IDE se pone rojo).
 - `flutter analyze` hoy: 0 errores/warnings, ~7 info preexistentes (lints cosméticos en `lib/generales/widgets/` y `tool/`). No “arreglar” el baseline salvo que se pida.

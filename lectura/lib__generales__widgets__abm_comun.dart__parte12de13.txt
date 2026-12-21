@@ -1,7 +1,66 @@
 RUTA ORIGINAL: lib/generales/widgets/abm_comun.dart
 PARTE 12 DE 13
 ---
-borrar,
+
+                Expanded(child: oFormulario),
+              ],
+            ),
+          ),
+          // ← CAMBIO items 1,2,3,6: botonera al pie, delegada a ClaseBotoneraAbm
+          ClaseBotoneraAbm(
+            esHabilitado : (EnumBotonAbm oBoton) => setHabilitados.contains(oBoton),
+            funcAccion   : funcAlClicar,
+            sIdioma      : sIdioma,
+          ),
+        ],
+      ),
+    );
+  }
+
+}
+
+
+/// Barra de botones ABM al pie del formulario.
+///
+/// Orden visual fijo, tamaño uniforme y colores consistentes: mismo color
+/// para todos los habilitados, mismo color para todos los deshabilitados.
+/// Los colores provienen de ClaseGenTemas (respetan el modo claro/oscuro).
+///
+/// Los botones de edición quedan deshabilitados en los países sin permiso
+/// de edición (Francia: solo visualización). La confirmación de Borrar
+/// vive en el borrar() de cada formulario, no aquí.
+class ClaseBotoneraAbm extends StatelessWidget {
+
+  const ClaseBotoneraAbm({
+    super.key,
+    required this.esHabilitado,
+    required this.funcAccion,
+    required this.sIdioma,
+  });
+
+  /// Devuelve true si el botón debe estar habilitado en el estado actual.
+  final bool Function(EnumBotonAbm oBoton) esHabilitado;
+
+  /// Acción a ejecutar cuando se presiona un botón.
+  final void Function(EnumBotonAbm oBoton) funcAccion;
+
+  final String sIdioma;
+
+  /// Orden visual fijo de los botones (item 1).
+  static const List<EnumBotonAbm> _listOrden = <EnumBotonAbm>[
+    EnumBotonAbm.agregar,
+    EnumBotonAbm.borrar,
+    EnumBotonAbm.modificar,
+    EnumBotonAbm.grabar,
+    EnumBotonAbm.cancelar,
+    EnumBotonAbm.encontrar,
+    EnumBotonAbm.fin,
+  ];
+
+  /// Botones de edición: no operan en países solo visualización.
+  static const Set<EnumBotonAbm> _setBotonesEdicion = <EnumBotonAbm>{
+    EnumBotonAbm.agregar,
+    EnumBotonAbm.borrar,
     EnumBotonAbm.modificar,
     EnumBotonAbm.grabar,
     EnumBotonAbm.cancelar,
@@ -48,42 +107,4 @@ borrar,
         mainAxisAlignment : MainAxisAlignment.center,
         children : <Widget>[
           for (int i = 0; i < _listOrden.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: ClaseGenEspacios.dEspacio08),
-            _construirBoton(_listOrden[i], oContexto),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _construirBoton(EnumBotonAbm oBoton, BuildContext oContexto) {
-    final bool bHabilitado = esHabilitado(oBoton) && _puedeOperar(oBoton);
-    return SizedBox(
-      width  : ClaseGenLayout.dAnchoBotonAbm * ClaseGenLayout.dEscala,  // item 2: mismo ancho
-      height : ClaseGenLayout.dAltoBotonAbm,   // item 2: mismo alto (48 px táctiles, no se escalan)
-      child  : ElevatedButton(
-        onPressed : bHabilitado ? () => funcAccion(oBoton) : null,
-        style     : ElevatedButton.styleFrom(
-          disabledBackgroundColor : ClaseGenTemas.colorBotonDeshabilitado(oContexto),
-          disabledForegroundColor : ClaseGenTemas.colorTextoBotonDeshabilitado(oContexto),
-          shape  : RoundedRectangleBorder(
-            borderRadius : BorderRadius.circular(ClaseGenRadios.dPequeno),
-          ),
-          padding : EdgeInsets.zero,
-        ).copyWith(
-          // Regla UI/UX: el botón con foco de teclado usa un fondo bastante
-          // distinto al de los botones sin foco (amarillo de atención).
-          backgroundColor : WidgetStateProperty.resolveWith<Color>(
-            (Set<WidgetState> setEstados) {
-              if (setEstados.contains(WidgetState.focused)) {
-                return ClaseGenTemas.colorBotonConFoco(oContexto);
-              }
-              return bHabilitado
-                  ? ClaseGenTemas.colorBotonHabilitado(oContexto)          // item 6
-                  : ClaseGenTemas.colorBotonDeshabilitado(oContexto);
-            },
-          ),
-          foregroundColor : WidgetStateProperty.resolveWith<Color>(
-            (Set<WidgetState> setEstados) {
-              if (setEstados.contains(WidgetState.focused)) {
-                return ClaseGenTemas.colorTex
+            if (i > 0) const SizedBox(wid

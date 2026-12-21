@@ -28,12 +28,12 @@ class ClaseMenuLateral extends StatelessWidget {
 
   // ── Opciones del menú ───────────────────────────────────────────────────
   static final List<ClaseOpcionMenu> _listArchivos = <ClaseOpcionMenu>[
-    ClaseOpcionMenu(oIcono: Icons.account_tree_outlined,        sClave: 'menuPlanCuentas',         sRuta: ClaseRutas.rutaCuentas),
-    ClaseOpcionMenu(oIcono: Icons.edit_note,                    sClave: 'menuAsientos',            sRuta: ClaseRutas.rutaAsientos),
-    ClaseOpcionMenu(oIcono: Icons.shopping_cart_outlined,       sClave: 'menuCompras',             sRuta: ClaseRutas.rutaCompras),
-    ClaseOpcionMenu(oIcono: Icons.point_of_sale_outlined,       sClave: 'menuVentas',              sRuta: ClaseRutas.rutaVentas),
-    ClaseOpcionMenu(oIcono: Icons.people_outline,               sClave: 'menuRetencionesClientes', sRuta: ClaseRutas.rutaRetencionesClientes),
+    ClaseOpcionMenu(oIcono: Icons.account_tree_outlined,        sClave: 'menuPlanCuentas',            sRuta: ClaseRutas.rutaCuentas),
+    ClaseOpcionMenu(oIcono: Icons.edit_note,                    sClave: 'menuAsientos',               sRuta: ClaseRutas.rutaAsientos),
+    ClaseOpcionMenu(oIcono: Icons.shopping_cart_outlined,       sClave: 'menuCompras',                sRuta: ClaseRutas.rutaCompras),
     ClaseOpcionMenu(oIcono: Icons.business_outlined,            sClave: 'menuRetencionesProveedores', sRuta: ClaseRutas.rutaRetencionesProveedores),
+    ClaseOpcionMenu(oIcono: Icons.people_outline,               sClave: 'menuRetencionesClientes',    sRuta: ClaseRutas.rutaRetencionesClientes),
+    ClaseOpcionMenu(oIcono: Icons.point_of_sale_outlined,       sClave: 'menuVentas',                 sRuta: ClaseRutas.rutaVentas),
   ];
 
   static final List<ClaseOpcionMenu> _listInformes = <ClaseOpcionMenu>[
@@ -50,11 +50,11 @@ class ClaseMenuLateral extends StatelessWidget {
 
   static final List<ClaseOpcionMenu> _listProcesos = <ClaseOpcionMenu>[
     ClaseOpcionMenu(oIcono: Icons.event_busy_outlined,  sClave: 'menuCierreAnual',         sRuta: ClaseRutas.rutaCierreAnual),
-    ClaseOpcionMenu(oIcono: Icons.download_outlined,    sClave: 'menuImportarSqlConta',    sRuta: ClaseRutas.rutaImportarSqlConta, listPaises: <String>[ClaseSesion.paisParaguay]),
-    ClaseOpcionMenu(oIcono: Icons.upload_file_outlined, sClave: 'menuMarangatu',           sRuta: ClaseRutas.rutaMarangatu, listPaises: <String>[ClaseSesion.paisParaguay]),
+    ClaseOpcionMenu(oIcono: Icons.download_outlined,    sClave: 'menuImportarSqlConta',    sRuta: ClaseRutas.rutaImportarSqlConta, listPaises: <String>[ClaseSesion.sPaisParaguay]),
+    ClaseOpcionMenu(oIcono: Icons.upload_file_outlined, sClave: 'menuMarangatu',           sRuta: ClaseRutas.rutaMarangatu, listPaises: <String>[ClaseSesion.sPaisParaguay]),
     ClaseOpcionMenu(oIcono: Icons.lock_open_outlined,   sClave: 'menuReaperturaCuentas',   sRuta: ClaseRutas.rutaReaperturaCuentas),
     ClaseOpcionMenu(oIcono: Icons.sort,                 sClave: 'menuReorganizarAsientos', sRuta: ClaseRutas.rutaReorganizarAsientos),
   ];
 
   static final List<ClaseOpcionMenu> _listSistema = <ClaseOpcionMenu>[
-    ClaseOpcionMenu(oIcono: Icons.storage_outlined, sClave: 'menuBasesDatos', sRuta: ClaseRut
+    ClaseOpcionMenu(oIcono: Icons.storage_outlined, sClave: 'menuBasesDatos'

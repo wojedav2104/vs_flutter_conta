@@ -1,14 +1,43 @@
 RUTA ORIGINAL: lib/generales/widgets/abm_comun.dart
 PARTE 3 DE 13
 ---
-nce.addPostFrameCallback((_) => _pedirFoco(oCampoFoco));
+
+  }
+
+  /// Coloca el foco en el primer campo habilitado del formulario (regla 25 de 00_03_02_ABMs: al entrar en edición el foco va al primer campo habilitado; los ocultos y los
+  /// deshabilitados no cuentan). Es el ÚNICO punto de cambio de esa regla: lo usan todos los formularios (ClaseFormularioAbm y ClaseFormularioCabeceraDetalle). Si el campo vive en
+  /// una pestaña, la muestra primero. Devuelve false si no hay ningún campo habilitado.
+  bool enfocarPrimerCampoHabilitado() {
+    for (final ClaseCampoAbm oCampo in widget.listCampos) {
+      if (oCampo.bOculto || !widget.funcEsHabilitado(oCampo)) continue;
+      _enfocarEnCampo(oCampo);
+      return true;
+    }
+    return false;
+  }
+
+  /// Pide el foco para un campo puntual. Si vive en una pestaña que no es la activa, la muestra primero.
+  void _enfocarEnCampo(ClaseCampoAbm oCampo) {
+    final int iGrupo = (oCampo.sGrupo == null) ? -1 : _getListGrupos().indexOf(oCampo.sGrupo!);
+    if (iGrupo >= 0 && iGrupo != oControladorPestanas.index) {
+      oControladorPestanas.animateTo(iGrupo);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pedirFoco(oCampo));
     } else {
-      _pedirFoco(oCampoFoco);
+      _pedirFoco(oCampo);
     }
   }
 
-  void _pedirFoco(ClaseCampoAbm? oCampo) {
-    if (mounted && oCampo != null) mapFocos[oCampo]?.requestFocus();
+  /// Pide el foco para el campo indicado y, mientras el nodo no lo acepte, lo reintenta en los cuadros siguientes hasta [iIntentos] veces. Hace falta porque el foco pedido a un campo
+  /// de una pestaña que recién se está mostrando no se aplica en el acto: el contenido de la pestaña se construye durante la animación de las fichas y, hasta que el campo no se
+  /// vuelve a montar habilitado, su nodo de foco no acepta el pedido (queda con canRequestFocus en false, como cuando se dibujó deshabilitado). Si el campo no está montado, el
+  /// FocusManager recuerda el pedido y lo aplica al montarse. Si el formulario queda tapado por una ventana, el pedido no se aplica y los reintentos se agotan sin efecto.
+  void _pedirFoco(ClaseCampoAbm? oCampo, {int iIntentos = 20}) {
+    if (!mounted || oCampo == null) return;
+    final FocusNode? oNodo = mapFocos[oCampo];
+    if (oNodo == null || oNodo.hasFocus) return;
+    if (oNodo.canRequestFocus) oNodo.requestFocus();
+    if (iIntentos <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pedirFoco(oCampo, iIntentos: iIntentos - 1));
   }
 
   List<String> _getListGrupos() {
@@ -20,11 +49,9 @@ nce.addPostFrameCallback((_) => _pedirFoco(oCampoFoco));
     return listSalida;
   }
 
-  /// Ficha de pestaña (regla UI/UX "fácil visualización"): las pestañas se
-  /// distinguen a simple vista como fichas con fondo y borde propios. La
-  /// pestaña activa usa el color primario del contenedor, borde marcado y
-  /// texto en negrita; las inactivas, un fondo neutro con borde suave.
-  /// Toda pestaña futura de la aplicación debe seguir esta misma regla.
+  /// Ficha de pestaña (regla UI/UX "fácil visualización"): las pestañas se distinguen a simple vista como fichas con fondo y borde propios. La pestaña activa usa el color 
+  /// primario del contenedor, borde marcado y texto en negrita; las inactivas, un fondo neutro con borde suave. Toda pestaña futura de la aplicación debe seguir esta misma 
+  /// regla.
   Widget _construirPestana(
     BuildContext oContexto, {
     required String sTexto,
@@ -35,8 +62,9 @@ nce.addPostFrameCallback((_) => _pedirFoco(oCampoFoco));
     return Material(
       type : MaterialType.transparency,
       child: InkWell(
-        borderRadius : BorderRadius.circular(ClaseGenRadios.dPequeno),
-        onTap        : () => oControladorPestanas.animateTo(iIndice),
+        canRequestFocus : false,
+        borderRadius    : BorderRadius.circular(ClaseGenRadios.dPequeno),
+        onTap           : () => oControladorPestanas.animateTo(iIndice),
         child : Container(
           alignment : Alignment.center,
           padding   : const EdgeInsets.symmetric(
@@ -47,65 +75,4 @@ nce.addPostFrameCallback((_) => _pedirFoco(oCampoFoco));
                 ? ClaseGenTemas.colorFondoPestanaActiva(oContexto)
                 : ClaseGenTemas.colorFondoPestanaInactiva(oContexto),
             borderRadius : BorderRadius.circular(ClaseGenRadios.dPequeno),
-            border       : Border.all(
-              color : bActiva ? oEsquema.primary : oEsquema.outline,
-            ),
-          ),
-          child : Text(
-            sTexto,
-            maxLines  : 1,
-            overflow  : TextOverflow.ellipsis,
-            textAlign : TextAlign.center,
-            style     : ClaseGenEstilosTexto.normalMediano(oContexto).copyWith(
-              color      : bActiva ? oEsquema.onPrimaryContainer : oEsquema.onSurfaceVariant,
-              fontWeight : bActiva ? FontWeight.w700 : FontWeight.w400,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext oContexto) {
-
-    // Ancho real de un carácter del texto (medido con el estilo y la escala
-    // con los que se dibuja): se mide antes de calcular los anchos de los
-    // campos (regla UI/UX: el valor del campo nunca se corta).
-    ClaseCampoAbm.medirAnchoCaracter(oContexto);
-
-    // Primer campo habilitado → recibir foco al entrar en edición.
-
-    ClaseCampoAbm? oPrimeroHabilitado;
-    for (final ClaseCampoAbm oCampo in widget.listCampos) {
-      if (widget.funcEsHabilitado(oCampo)) {
-        oPrimeroHabilitado = oCampo;
-        break;
-      }
-    }
-
-    final List<String> listGrupos = _getListGrupos();
-
-    if (listGrupos.isEmpty) {
-      return SingleChildScrollView(
-        padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio16),
-        child   : Column(
-          crossAxisAlignment : CrossAxisAlignment.start,
-          children: _construirCampos(widget.listCampos, oPrimeroHabilitado),
-        ),
-
-      );
-    }
-
-    final List<ClaseCampoAbm> listComunes =
-        widget.listCampos.where((ClaseCampoAbm o) => o.sGrupo == null).toList();
-
-    return Column(
-      crossAxisAlignment : CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (listComunes.isNotEmpty)
-          Padding(
-            padding : const EdgeInsets.symmetric(horizontal: ClaseGenEspacios.dEspacio16),
-            child   : Column(
-              crossAxisAlignment : CrossAxisAlignment.start,
-              children: _construirCampos(lis
+            border       

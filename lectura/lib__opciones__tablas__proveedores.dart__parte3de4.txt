@@ -1,0 +1,99 @@
+RUTA ORIGINAL: lib/opciones/tablas/proveedores.dart
+PARTE 3 DE 4
+---
+);
+  }
+
+  List<ClaseCampoAbm> crearCampos() {
+
+    final String sIdioma = getIdioma();
+
+    final List<String> listTiposDocOpciones = _lstTiposDocIdCache
+        .map((Map<String, dynamic> o) => (o['nombre'] ?? '').toString())
+        .toList();
+    final List<String> listTiposDocValores = _lstTiposDocIdCache
+        .map((Map<String, dynamic> o) => (o['id'] ?? '').toString())
+        .toList();
+
+    return <ClaseCampoAbm>[
+      // Código generado por trigger PROVEEDORES_BI (2 letras del nombre + secuencial). Read-only.
+      ClaseCampoAbm(
+        bSiempreDeshabilitado: true,
+        iAnchoCaracteres : 6,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'codigo',
+        sEtiqueta        : ClaseIdiomas.getTexto('prvCodigo', sIdioma),
+      ),
+      ClaseCampoAbm(
+        bMayusculas      : true,
+        bObligatorio     : true,
+        iAnchoCaracteres : 40,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'nombre',
+        sEtiqueta        : ClaseIdiomas.getTexto('prvNombre', sIdioma),
+        sHint            : ClaseIdiomas.getTexto('prvHintNombre', sIdioma),
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : 60,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'direccion',
+        sEtiqueta        : ClaseIdiomas.getTexto('prvDireccion', sIdioma),
+        sHint            : ClaseIdiomas.getTexto('prvHintDireccion', sIdioma),
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : 15,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'telefono',
+        sEtiqueta        : ClaseIdiomas.getTexto('prvTelefono', sIdioma),
+        sHint            : ClaseIdiomas.getTexto('prvHintTelefono', sIdioma),
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : 15,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'celular',
+        sEtiqueta        : ClaseIdiomas.getTexto('prvCelular', sIdioma),
+        sHint            : ClaseIdiomas.getTexto('prvHintCelular', sIdioma),
+      ),
+      ClaseCampoAbm(
+        bEnGrilla            : false,
+        bSiempreDeshabilitado: true,
+        iAnchoCaracteres     : 22,
+        oTipo                : EnumTipoCampoAbm.texto,
+        sClave               : 'departamento',
+        sEtiqueta            : ClaseIdiomas.getTexto('empDepartamento', sIdioma),
+        sHint                : ClaseIdiomas.getTexto('empHintDepartamento', sIdioma),
+      ),
+      ClaseCampoAbm(
+        bObligatorio      : true,
+        iAnchoCaracteres  : 40,
+        oTipo             : EnumTipoCampoAbm.texto,
+        sClave            : 'localidad',
+        sClaveEtiqueta    : 'localidadEtiqueta',
+        sEtiqueta         : ClaseIdiomas.getTexto('prvLocalidad', sIdioma),
+        sTituloBuscar     : ClaseIdiomas.getTexto('prvLocalidad', sIdioma),
+        funcBuscarAsistida: _buscarLocalidades,
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : 40,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'email',
+        sEtiqueta        : ClaseIdiomas.getTexto('prvEmail', sIdioma),
+        sHint            : ClaseIdiomas.getTexto('prvHintEmail', sIdioma),
+      ),
+      ClaseCampoAbm(
+        bObligatorio     : true,
+        iAnchoCaracteres : funcAnchoOpcion(listTiposDocOpciones),
+        listOpciones     : listTiposDocOpciones,
+        listValores      : listTiposDocValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'tipoIdentificacion',
+        sEtiqueta        : ClaseIdiomas.getTexto('prvTipoIdentificacion', sIdioma),
+        sValorDefecto    : _idRucPorDefecto(),
+      ),
+      ClaseCampoAbm(
+        bMayusculas      : true,
+        bObligatorio     : true,
+        iAnchoCaracteres : 10,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'identificacion',
+        sEtiqueta        : ClaseIdio

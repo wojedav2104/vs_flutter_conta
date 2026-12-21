@@ -1,0 +1,95 @@
+RUTA ORIGINAL: lib/generales/inicio/login_ant.dart
+PARTE 3 DE 4
+---
+         color        : ClaseGenTemas.colorAcento(oContexto),
+                  borderRadius : BorderRadius.circular(ClaseGenRadios.dCompleto),
+                ),
+                height     : ClaseGenEspacios.dEspacio04,
+                width      : ClaseGenEspacios.dEspacio64,
+              ),
+              construirCampoEmpresa(oContexto),
+              const SizedBox(height: ClaseGenEspacios.dEspacio20),
+              construirCampoNombre(oContexto),
+              const SizedBox(height: ClaseGenEspacios.dEspacio20),
+              construirCampoContrasena(oContexto),
+              const SizedBox(height: ClaseGenEspacios.dEspacio08),
+              Align(
+                alignment : Alignment.centerRight,
+                child     : TextButton(
+                  onPressed : recuperarContrasena,
+                  child     : Text(
+                    ClaseIdiomas.getTexto('olvidasteContrasena', widget.oPreferencias.getIdioma()),
+                    style : ClaseGenEstilosTexto.normalChico(oContexto),
+                  ),
+                ),
+              ),
+              const SizedBox(height: ClaseGenEspacios.dEspacio16),
+              construirBotones(oContexto),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget construirCampoEmpresa(BuildContext oContexto) {
+    final String sIdioma = widget.oPreferencias.getIdioma();
+    return TextField(
+      controller      : oControlEmpresa,
+      autofocus       : true,                       // ← foco inicial (decisión 3)
+      style           : ClaseGenEstilosTexto.textoCampo(oContexto),
+      textInputAction : TextInputAction.next,
+      decoration      : InputDecoration(
+        label : Row(
+          mainAxisSize : MainAxisSize.min,
+          children     : <Widget>[
+            Text(ClaseIdiomas.getTexto('empresaOrganizacion', sIdioma), style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
+            Text(' *', style: ClaseGenEstilosTexto.etiquetaCampo(oContexto).copyWith(color: Theme.of(oContexto).colorScheme.error)),
+          ],
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(ClaseGenRadios.dPequeno),
+        ),
+      ),
+    );
+  }
+
+  Widget construirCampoNombre(BuildContext oContexto) {
+    final String sIdioma = widget.oPreferencias.getIdioma();
+    return TextField(
+      controller      : oControlNombre,
+      style           : ClaseGenEstilosTexto.textoCampo(oContexto),
+      textInputAction : TextInputAction.next,
+      decoration      : InputDecoration(
+        label : Row(
+          mainAxisSize : MainAxisSize.min,
+          children     : <Widget>[
+            Text(ClaseIdiomas.getTexto('nombre', sIdioma), style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
+            Text(' *', style: ClaseGenEstilosTexto.etiquetaCampo(oContexto).copyWith(color: Theme.of(oContexto).colorScheme.error)),
+          ],
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(ClaseGenRadios.dPequeno),
+        ),
+      ),
+    );
+  }
+
+  Widget construirCampoContrasena(BuildContext oContexto) {
+    final String sIdioma = widget.oPreferencias.getIdioma();
+    return TextField(
+      controller        : oControlContrasena,
+      obscureText       : !bMostrarContrasena,
+      autocorrect       : false,
+      enableSuggestions : false,
+      style             : ClaseGenEstilosTexto.textoCampo(oContexto),
+      textInputAction   : TextInputAction.done,
+      onSubmitted       : (sValor) => ingresar(),
+      decoration        : InputDecoration(
+        label : Row(
+          mainAxisSize : MainAxisSize.min,
+          children     : <Widget>[
+            Text(ClaseIdiomas.getTexto('contrasena', sIdioma), style: ClaseGenEstilosTexto.etiquetaCampo(oContexto)),
+            Text(' *', style: ClaseGenEstilosTexto.etiquetaCampo(oContexto).copyWith(color: Theme.of(oContexto).colorScheme.error)),
+          ],
+     

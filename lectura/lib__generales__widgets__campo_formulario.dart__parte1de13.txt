@@ -1,0 +1,92 @@
+RUTA ORIGINAL: lib/generales/widgets/campo_formulario.dart
+PARTE 1 DE 13
+---
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../idiomas/idiomas.dart';
+import '../modelos/campo_abm.dart';
+import '../temas/espacios.dart';
+import '../temas/estilos_textos.dart';
+import '../temas/layout.dart';
+import '../temas/temas.dart';
+import '../utilitarios/formatos.dart';
+import '../varios/listas.dart';
+import 'dialogo_buscar_asistido.dart';
+import 'ventana_mensaje.dart';
+
+
+/// Admite dígitos y, como máximo, un separador decimal (',' o '.').
+class ClaseFormateadorImporte extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oViejo, TextEditingValue oNuevo) {
+    final StringBuffer oSalida = StringBuffer();
+    int iSeparadores = 0;
+    for (int i = 0; i < oNuevo.text.length; i++) {
+      final String c = oNuevo.text[i];
+      if (RegExp(r'[0-9]').hasMatch(c)) {
+        oSalida.write(c);
+      } else if ((c == ',' || c == '.') && iSeparadores == 0) {
+        iSeparadores++;
+        oSalida.write(c);
+      }
+    }
+    final String sFinal = oSalida.toString();
+    return TextEditingValue(
+      text      : sFinal,
+      selection : TextSelection.collapsed(offset: sFinal.length),
+    );
+  }
+}
+
+
+/// Avanza el foco al siguiente campo de entrada igual que TAB (regla 26 de 00_03_02_ABMs: el campo a la derecha si lo hay, si no el de abajo): `nextFocus()` sobre el orden de
+/// tabulación del scope. Es el ÚNICO punto de cambio de la regla "ENTER = TAB" para todos los campos de entrada de todos los formularios (campos del ABM y celdas de la grilla de
+/// detalles).
+///
+/// Se pide el foco de este campo y se avanza en una microtarea (después de que el FocusManager aplique ese pedido): el orden de tabulación parte del campo enfocado, así que sin
+/// ese re-foco el siguiente sería otro. Hace falta porque al confirmar con ENTER el TextField desenfoca el campo (blur automático) y el foco queda en el primer focusable del
+/// scope (el botón back del AppBar). No se usa addPostFrameCallback porque no programa un frame: si nada repinta, el foco nunca se movía. Si el campo ya no existe o quedó
+/// deshabilitado, no se avanza.
+void funcAvanzarFocoComoTab(FocusNode oFoco) {
+  oFoco.requestFocus();
+  Future<void>.microtask(() {
+    if (oFoco.hasFocus) oFoco.nextFocus();
+  });
+}
+
+
+/// Campo individual de un formulario ABM: etiqueta + control de entrada.
+///
+/// Cada campo renderiza según su tipo (texto, número, fecha, hora, lista, casillas, comentario, lógico). El texto visible se traduce con ClaseIdiomas; el valor interno es el código 
+/// que se guarda en el registro.
+class ClaseCampoFormulario extends StatefulWidget {
+  const ClaseCampoFormulario({
+    super.key,
+    this.bAnchoFlexible = false,
+    this.bEtiquetaArriba = false,
+    required this.bHabilitado,
+    required this.funcAlCambiar,
+    this.funcAlCambiarConClave,
+    this.funcAlPerderFoco,
+    this.funcAlPerderFocoCampo,
+    required this.mapValores,
+    required this.oCampo,
+    this.oFocoExterno,
+    required this.sIdioma,
+    required this.sValor,
+  });
+
+  /// true para repartir el ancho disponible entre los campos de una misma fila (la etiqueta se angosta y el control conserva su ancho natural); false = ancho fijo mínimo del campo
+  /// solo en su fila.
+  final bool                                bAnchoFlexible;
+  /// true para mostrar la etiqueta arriba del control, en la misma fila que
+  /// el contador de caracteres (campo Comentarios al pie de la grilla), y
+  /// dejar que el control ocupe todo el ancho disponible.
+  final bool                                bEtiquetaArriba;
+  final bool                                bHabilitado;
+  final void Function(String sValor)        funcAlCambiar;
+
+  /// Como funcAlCambiar, pero con la clave explícita. Lo usa el campo asistido para guardar dos claves de una vez (ID + etiqueta). Si es null, el campo asistido cae al modo simple 
+  /// (solo funcAlCambiar con el ID).
+ 

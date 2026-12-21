@@ -1,7 +1,10 @@
 RUTA ORIGINAL: lib/generales/varios/listas.dart
 PARTE 2 DE 2
 ---
-portacion = 'IMP';
+ const String directo     = 'DIR';
+  static const String indistinto  = 'IND';
+  static const String exportacion = 'EXP';
+  static const String importacion = 'IMP';
 
   /// Valores internos, en el orden en que se muestran.
   static const List<String> listValores = <String>[
@@ -23,4 +26,6 @@ portacion = 'IMP';
     return listValores.map((String s) => getEtiqueta(s, sIdioma)).toList();
   }
 
+
 }
+

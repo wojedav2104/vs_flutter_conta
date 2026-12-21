@@ -1,0 +1,41 @@
+RUTA ORIGINAL: lib/opciones/tablas/clientes.dart
+PARTE 4 DE 4
+---
+  : listTiposDocOpciones,
+        listValores      : listTiposDocValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'tipoIdentificacion',
+        sEtiqueta        : ClaseIdiomas.getTexto('cliTipoIdentificacion', sIdioma),
+        sValorDefecto    : _idRucPorDefecto(),
+      ),
+      ClaseCampoAbm(
+        bMayusculas      : true,
+        bObligatorio     : true,
+        iAnchoCaracteres : 10,
+        oTipo            : EnumTipoCampoAbm.texto,
+        sClave           : 'identificacion',
+        sEtiqueta        : ClaseIdiomas.getTexto('cliIdentificacion', sIdioma),
+        sHint            : ClaseIdiomas.getTexto('cliHintIdentificacion', sIdioma),
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : funcAnchoOpcion(ClaseLocalExterior.getListOpciones(sIdioma)),
+        listOpciones     : ClaseLocalExterior.getListOpciones(sIdioma),
+        listValores      : ClaseLocalExterior.listValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'tipoCliente',
+        sEtiqueta        : ClaseIdiomas.getTexto('cliTipoCliente', sIdioma),
+        sValorDefecto    : ClaseLocalExterior.local,
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
+        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
+        listValores      : ClaseSiNo.listValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'esDiplomatico',
+        sEtiqueta        : ClaseIdiomas.getTexto('cliEsDiplomatico', sIdioma),
+        sValorDefecto    : ClaseSiNo.no,
+      ),
+    ];
+  }
+
+}

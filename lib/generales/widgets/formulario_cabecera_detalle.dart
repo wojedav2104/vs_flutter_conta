@@ -43,6 +43,7 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
     this.sClaveDebe  = 'debe',
     this.sClaveHaber = 'haber',
     this.sGrupoConDetalles,
+    this.sFocoInicial,
     required this.sTitulo,
   });
 
@@ -85,6 +86,9 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
   /// 'comDetalles'). Si es null, la grilla se muestra al pie del formulario
   /// (ej: Asientos).
   final String? sGrupoConDetalles;
+  /// Clave del campo de la cabecera que debe recibir el foco al entrar en modo edición (Agregar/Modificar). Si es null, se enfoca el primer campo habilitado según listCamposCabecera
+  /// (comportamiento por defecto, regla 25 de 00_03_02_ABMs).
+  final String? sFocoInicial;
   final String sTitulo;
 
   final String? Function(String sClave, String sValor, Map<String, String> mapValores)? funcAlPerderFoco;
@@ -104,9 +108,6 @@ class ClaseEstadoFormularioCabeceraDetalle
   /// Registro que se estaba viendo antes de hacer clic en Agregar (-1 si
   /// ninguno): al cancelar se vuelve a él y se muestra de nuevo.
   int    iRegistroAnterior = -1;
-
-  /// true después de Agregar/Modificar → mover foco al primer campo.
-  bool   bPedirFoco   = false;                          // ← CAMBIO item 10
 
   /// Llave del formulario de cabecera: para colocar el foco en el primer
   /// campo con error al fallar el grabado (item 14).
@@ -194,8 +195,8 @@ class ClaseEstadoFormularioCabeceraDetalle
       iRegistroAnterior = iRegistro;                    // para Cancelar
       iRegistro    = -1;
       bModoEdicion = true;
-      bPedirFoco   = true;                              // ← CAMBIO item 10
     });
+    _pedirFocoAlEditar();
   }
 
   void modificar() {
@@ -206,7 +207,23 @@ class ClaseEstadoFormularioCabeceraDetalle
       mapValores        = _desdeRegistro(oRegistro);
       _reemplazarDetalles(_desdeDetalles(oRegistro));
       bModoEdicion = true;
-      bPedirFoco   = true;                              // ← CAMBIO item 10
+    });
+    _pedirFocoAlEditar();
+  }
+
+  /// Foco al entrar en edición (regla 25 de 00_03_02_ABMs): el campo sFocoInicial de la pantalla o, por defecto, el primer campo habilitado de la cabecera (los ocultos y los
+  /// deshabilitados no cuentan; si vive en una pestaña, se muestra esa pestaña). Se pide después del cuadro que dibuja la cabecera en modo edición.
+  void _pedirFocoAlEditar() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ClaseEstadoFormularioCampos? oFormulario = _oLlaveFormulario.currentState;
+      if (oFormulario == null) return;
+      final String? sClave = widget.sFocoInicial;
+      if (sClave != null) {
+        oFormulario.enfocarCampo(sClave);
+      } else {
+        oFormulario.enfocarPrimerCampoHabilitado();
+      }
     });
   }
 
@@ -534,12 +551,6 @@ class ClaseEstadoFormularioCabeceraDetalle
         : widget.listCamposCabecera
             .where((ClaseCampoAbm oCampo) => oCampo.sClave != widget.sClaveCampoAlPie)
             .toList();
-    // Resetear el pedido de foco después de este frame.
-    if (bPedirFoco) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        bPedirFoco = false;
-      });
-    }
 
     // Regla UI/UX: sin pestañas la cabecera se ajusta a su contenido y la
     // grilla queda justo debajo del último campo; con pestañas la cabecera
@@ -562,7 +573,6 @@ class ClaseEstadoFormularioCabeceraDetalle
     );
     final Widget oCabecera = ClaseFormularioCampos(
       key                 : _oLlaveFormulario,       // ← CAMBIO item 14
-      bAutoFocus          : bPedirFoco,              // ← CAMBIO item 10
       funcAlCambiarCampo  : _alCambiarCampo,
       funcAlPerderFoco    : widget.funcAlPerderFoco,
       funcEsHabilitado    : _getHabilitado,

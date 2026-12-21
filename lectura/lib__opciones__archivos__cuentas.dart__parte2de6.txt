@@ -1,0 +1,75 @@
+RUTA ORIGINAL: lib/opciones/archivos/cuentas.dart
+PARTE 2 DE 6
+---
+  'priCuentaSuperiorEtiqueta' : (o['cuentaSuperiorEtiqueta'] ?? '').toString(),
+      'priEtiquetaCuenta'         : (o['etiquetaCuenta']  ?? '').toString(),
+      'altNumeroCuenta'           : sAltNum,
+      'altNumeroSubcuenta'        : sAltSub,
+      'altNombre'                 : sAltNom,
+      'altAsentable'              : (o['asentableAlt']    ?? '').toString(),
+      'altNivel'                  : (o['nivelAlt']        ?? '').toString(),
+      'altCuentaSuperiorId'       : (o['cuentaSuperiorAlt'] ?? '').toString(),
+      'altCuentaSuperiorEtiqueta' : (o['cuentaSuperiorAltEtiqueta'] ?? '').toString(),
+      'altEtiquetaCuenta'         : sAltEtiq,
+    };
+  }
+
+  String getIdioma() => widget.oPreferencias.getIdioma();
+
+  // ── Sucursal por búsqueda asistida (ENTER) ──────────────────────────────
+
+  Future<List<Map<String, String>>?> _buscarSucursales(Map<String, String> mapValores) async {
+    if (_lstSucursalesCache.isEmpty) return null;
+    return _lstSucursalesCache.map((Map<String, dynamic> o) => <String, String>{
+      'id'       : (o['identificador'] ?? '').toString(),
+      'etiqueta' : (o['etiqueta']      ?? '').toString(),
+    }).toList();
+  }
+
+  // ── Auto-cálculo de campos dependientes ─────────────────────────────────
+
+  Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
+    final Map<String, String> mapActualizaciones = <String, String>{};
+
+    // Resolver etiqueta de sucursal si hay ID pero no etiqueta.
+    final String sSucId   = (mapValores['sucursal']         ?? '').trim();
+    final String sSucEtiq = (mapValores['sucursalEtiqueta'] ?? '').trim();
+    if (sSucId.isNotEmpty && sSucEtiq.isEmpty) {
+      final Map<String, dynamic> oSuc = _lstSucursalesCache.firstWhere(
+        (Map<String, dynamic> o) => (o['identificador'] ?? '').toString() == sSucId,
+        orElse: () => <String, dynamic>{},
+      );
+      if (oSuc.isNotEmpty) {
+        mapActualizaciones['sucursalEtiqueta'] = (oSuc['etiqueta'] ?? '').toString();
+      }
+    }
+
+    // Nivel, asentable forzado y etiqueta de cuenta superior para pri/alt.
+    // OJO: NO se toca mapValores['priNumeroCuenta'] (respeta lo tecleado por el usuario). El backend normaliza al grabar ('1' → ' 1', '01' → ' 1', '10' → '10').
+    for (final String sPrefijo in <String>['pri', 'alt']) {
+      final String sCuentaRaw = (mapValores['${sPrefijo}NumeroCuenta']    ?? '').trim();
+      final String sSub       = (mapValores['${sPrefijo}NumeroSubcuenta'] ?? '').trim();
+      if (!ClaseCapValidar.esFormatoCuenta(sCuentaRaw)) continue;
+      final int iGrupos = ClaseCapValidar.contarGruposCuenta(sCuentaRaw);
+      final int iNivel  = iGrupos + (sSub.isNotEmpty ? 1 : 0);
+      mapActualizaciones['${sPrefijo}Nivel'] = iNivel.toString();
+      if (sSub.isNotEmpty) {
+        mapActualizaciones['${sPrefijo}Asentable'] = ClaseSiNo.si;
+      }
+      final Map<String, String> oPadre = _calcularPadre(sCuentaRaw, sSub, sPrefijo == 'pri');
+      mapActualizaciones['${sPrefijo}CuentaSuperiorId']       = oPadre['id']       ?? '';
+      mapActualizaciones['${sPrefijo}CuentaSuperiorEtiqueta'] = oPadre['etiqueta'] ?? '';
+    }
+
+    return mapActualizaciones.isEmpty ? null : mapActualizaciones;
+
+  }
+
+
+  /// Etiqueta visible de la cuenta padre. Mismo algoritmo que el backend:
+  ///   · Subcuenta: padre = fila con mismo numeroCuenta y numsSub=''.
+  ///   · Cuenta nivel > 1: padre = no asentable, subcuenta vacía, nivel menor, número menor más cercano (mayor por orden).
+  /// Busca la cuenta padre en la lista en memoria y devuelve { id, etiqueta }.
+  /// El ID es lo que viaja al backend (regla: la existencia de un registro siempre se valida por identificador, jamás por nombre).
+  /// Mismo algoritmo que antes: subcuenta → padre con mismo numero y sub vacía; cuenta nivel>1 → no asentable, sub vacía, nivel menor, número menor más cercano.
+  Map<String, String> _calcularPadre(String sCuenta, String sSub, bool bPrincipa
