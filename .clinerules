@@ -8,6 +8,7 @@
 - **Formato de entrega de cambios:** Muestra siempre lo que hay que **BUSCAR** y, en un bloque separado, lo que **REEMPLAZA POR** (o el archivo completo si son muchos cambios), aplicando ediciones quirúrgicas para ahorrar tokens.
 - **Ancho de línea:** En código nuevo y comentarios en Flutter usa hasta **176 caracteres** por fila (no reformatees lo que ya está escrito si no hace falta).
 - **Nunca edites `lectura/`:** Ese directorio es solo un espejo fragmentado generado por script; edita siempre los archivos `.dart` reales en `lib/`.
+- **Lectura selectiva en `Documentación/`:** Lee archivos dentro de la carpeta `Documentación/` **solamente** si su nombre comienza con un dígito entre `0` y `9` (ej. `01_...`, `02_...`). Ignora por completo cualquier otro archivo de esa carpeta.
 
 ## 2. Convenciones de Nomenclatura (Estrictas)
 Todo el código, variables, clases, métodos y comentarios van en **español**, usando palabras completas y prefijos húngaros obligatorios:

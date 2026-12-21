@@ -84,10 +84,9 @@ PARTE 3 DE 4
     } on DioException catch (oError) { return _mensajeError(oError); }
   }
 
-  // ── Helpers ──────────────────────────────────────────────────
+  // ── Asientos (Cabecera + Detalle) ──────────────────────────────────────
 
-  Future<Options> _opcionesConAuth() async {
-    final String? sToken = await oAuth.leerAccessToken();
-    return Options(headers: <String, dynamic>{
-      'Authorization' : 'Bearer ${sToken ?? ''}',
-      'X-BaseDatos'   : '${ClaseSesion.getBaseDatos().toLowe
+  Future<List<Map<String, dynamic>>> listarAsientos() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/asientos', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map

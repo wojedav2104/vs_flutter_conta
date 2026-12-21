@@ -4,3 +4,6 @@ ios/Pods/
 android/.gradle/
 *.g.dart
 *.freezed.dart
+lectura/
+Documentación/*
+!Documentación/[0-9]*

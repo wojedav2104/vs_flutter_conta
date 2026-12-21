@@ -34,6 +34,8 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
     this.funcActualizarCampos,
     this.funcActualizarFila,
     this.funcAlPerderFoco,
+    this.funcBorrar,
+    this.funcGrabar,
     this.funcValidarRegistro,
     required this.listCamposCabecera,
     required this.listCamposDetalle,
@@ -92,6 +94,12 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
   final String sTitulo;
 
   final String? Function(String sClave, String sValor, Map<String, String> mapValores)? funcAlPerderFoco;
+
+  /// Callback de grabación al backend. Recibe el registro completo (campos de la cabecera + la clave [sClaveDetalles] con las filas + _pk_servidor/_pk_identificador). Devuelve null si OK, string si falló. Si es null, graba solo en listRegistros (modo sin persistencia).
+  final Future<String?> Function(Map<String, dynamic> oRegistro)? funcGrabar;
+
+  /// Callback de borrado al backend. Recibe el registro a borrar (cabecera + 'detalles'). Devuelve null si OK, string si falló. Si es null, borra solo de listRegistros.
+  final Future<String?> Function(Map<String, dynamic> oRegistro)? funcBorrar;
 
   @override
   State<ClaseFormularioCabeceraDetalle> createState() =>
@@ -237,6 +245,15 @@ class ClaseEstadoFormularioCabeceraDetalle
       bMostrarCancelar : false,
     );
     if (oRespuesta != EnumRespuestaConfirmacion.si || !mounted) return;
+
+    // Borrado contra el backend (si funcBorrar está definido): mismo patrón que
+    // ClaseFormularioAbm. Si falla, error y NO se toca el estado local.
+    if (widget.funcBorrar != null) {
+      final String? sErrorBackend = await widget.funcBorrar!(widget.listRegistros[iRegistro]);
+      if (sErrorBackend != null) { await _mostrarError(sErrorBackend); return; }
+      if (!mounted) return;
+    }
+
     setState(() {
       widget.listRegistros.removeAt(iRegistro);
       mapValores   = <String, String>{};
@@ -328,12 +345,32 @@ class ClaseEstadoFormularioCabeceraDetalle
       return;
     }
 
-    // 4) Grabación (los ceros ya se aplicaron en el paso 0).
+    // 4) Grabación contra el backend (si funcGrabar está definido): se envía el
+    //    registro completo (cabecera + 'detalles') con la PK compuesta del
+    //    registro actual (mismo patrón que ClaseFormularioAbm). Si falla, error
+    //    y NO se toca el estado local.
+    final Map<String, dynamic> oNuevo = Map<String, dynamic>.from(mapValores)
+      ..[ClaseFormularioCabeceraDetalle.sClaveDetalles] =
+          ClaseDetalleValidar.clonarDetalles(listLimpias);
+    if (widget.funcGrabar != null) {
+      final Map<String, dynamic> mapGrabar = Map<String, dynamic>.from(oNuevo);
+      if (iRegistro >= 0) {
+        final Map<String, dynamic> oActual = widget.listRegistros[iRegistro];
+        if (oActual.containsKey('servidor'))      mapGrabar['_pk_servidor']      = oActual['servidor'];
+        if (oActual.containsKey('identificador')) mapGrabar['_pk_identificador'] = oActual['identificador'];
+      } else {
+        mapGrabar['_pk_servidor']      = 1;
+        mapGrabar['_pk_identificador'] = 0;
+      }
+      final String? sErrorBackend = await widget.funcGrabar!(mapGrabar);
+      if (sErrorBackend != null) { await _mostrarError(sErrorBackend); return; }
+      if (!mounted) return;
+    }
+
+    // 5) Estado local: cerrar la edición y reflejar el registro grabado (los
+    //    ceros ya se aplicaron en el paso 0).
     setState(() {
       _reemplazarDetalles(ClaseDetalleValidar.clonarDetalles(listLimpias));
-      final Map<String, dynamic> oNuevo = Map<String, dynamic>.from(mapValores)
-        ..[ClaseFormularioCabeceraDetalle.sClaveDetalles] =
-            ClaseDetalleValidar.clonarDetalles(listLimpias);
       if (iRegistro < 0) {
         widget.listRegistros.add(oNuevo);
         iRegistro = widget.listRegistros.length - 1;
@@ -567,6 +604,7 @@ class ClaseEstadoFormularioCabeceraDetalle
       listCamposDetalle : widget.listCamposDetalle,
       listControles     : listControles,
       listDetalles      : listDetalles,
+      mapValores        : mapValores,
       oPie              : _construirCampoAlPie(oContexto),
       sFormatoNumeros   : widget.oPreferencias.getFormatoNumeros(),
       sIdioma           : getIdioma(),

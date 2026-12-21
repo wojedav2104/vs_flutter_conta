@@ -10,6 +10,8 @@ import '../temas/radios.dart';
 import '../temas/temas.dart';
 import '../utilitarios/formatos.dart';
 import '../widgets/campo_formulario.dart';
+import 'dialogo_buscar_asistido.dart';
+import 'ventana_mensaje.dart';
 
 
 /// Grilla editable de detalles de ClaseFormularioCabeceraDetalle: encabezado
@@ -33,6 +35,7 @@ class ClaseGrillaDetalles extends StatelessWidget {
     required this.listCamposDetalle,
     required this.listControles,
     required this.listDetalles,
+    this.mapValores = const <String, String>{},
     this.oPie,
     required this.sFormatoNumeros,
     required this.sIdioma,
@@ -57,6 +60,10 @@ class ClaseGrillaDetalles extends StatelessWidget {
 
   /// Filas de detalle que se están editando (valores internos).
   final List<Map<String, String>> listDetalles;
+
+  /// Valores internos del formulario (cabecera): contexto que recibe el
+  /// callback funcBuscarAsistida de las celdas asistidas.
+  final Map<String, String> mapValores;
 
   /// Campo de la cabecera que se muestra debajo de la fila de totales (ej:
   /// el Comentarios); null si el formulario no tiene campo al pie.
@@ -279,6 +286,11 @@ class ClaseGrillaDetalles extends StatelessWidget {
     final bool bHabilitado = bModoEdicion
         && !oCampo.bSiempreDeshabilitado
         && !oCampo.bSoloLecturaPorRol;
+    // Si el campo tiene funcBuscarAsistida, la celda se dibuja como asistida
+    // sin importar su oTipo (mismo criterio que ClaseCampoFormulario).
+    if (oCampo.funcBuscarAsistida != null) {
+      return _construirCeldaAsistida(oContexto, iFila, oCampo, bHabilitado);
+    }
     switch (oCampo.oTipo) {
       case EnumTipoCampoAbm.lista:
         final List<String> listOpciones = oCampo.listOpciones ?? <String>[];
@@ -331,6 +343,31 @@ class ClaseGrillaDetalles extends StatelessWidget {
           oControl      : listControles[iFila][oCampo.sClave]!,
         );
     }
+  }
+
+  /// Celda asistida (búsqueda con ENTER sobre la celda vacía): la etiqueta vive
+  /// en la columna sClaveEtiqueta de la misma fila si esa columna existe en la
+  /// grilla; si no existe, la celda muestra su propio valor.
+  Widget _construirCeldaAsistida(BuildContext oContexto, int iFila, ClaseCampoAbm oCampo, bool bHabilitado) {
+    final String sClaveEtiqueta  = oCampo.sClaveEtiqueta ?? '${oCampo.sClave}_etiqueta';
+    final bool   bEtiquetaEnGrilla = listCamposDetalle.any((ClaseCampoAbm oColumna) => oColumna.sClave == sClaveEtiqueta);
+    final String sValor    = listDetalles[iFila][oCampo.sClave] ?? '';
+    final String sEtiqueta = bEtiquetaEnGrilla ? (listDetalles[iFila][sClaveEtiqueta] ?? '') : sValor;
+    // La búsqueda recibe los valores internos de la cabecera y de la fila que se
+    // está editando (la fila pisa a la cabecera si comparten una clave).
+    final Map<String, String> mapBusqueda = <String, String>{
+      ...mapValores,
+      ...listDetalles[iFila],
+    };
+    return ClaseCeldaAsistida(
+      bHabilitado    : bHabilitado,
+      funcAlCambiar  : (String sClave, String sValor) => funcAlCambiarFila(iFila, sClave, sValor),
+      mapValores     : mapBusqueda,
+      oCampo         : oCampo,
+      sClaveEtiqueta : bEtiquetaEnGrilla ? sClaveEtiqueta : null,
+      sIdioma        : sIdioma,
+      sTexto         : sEtiqueta,
+    );
   }
 
   Widget _construirFilaTotales(BuildContext oContexto, List<double> listAnchos) {
@@ -635,6 +672,185 @@ class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
           vertical   : ClaseGenEspacios.dEspacio08,
         ),
         border    : const OutlineInputBorder(),
+      ),
+    );
+  }
+}
+
+
+/// Celda asistida de la grilla de detalles: columnas con funcBuscarAsistida.
+///
+/// Sigue el mismo patrón que el campo asistido de campo_formulario.dart:
+/// control de solo lectura que muestra la etiqueta elegida y abre la búsqueda
+/// asistida con ENTER (o ENTER del teclado numérico) o con un toque cuando la
+/// celda está vacía; la "X" limpia la celda.
+class ClaseCeldaAsistida extends StatefulWidget {
+  const ClaseCeldaAsistida({
+    super.key,
+    required this.bHabilitado,
+    required this.funcAlCambiar,
+    required this.mapValores,
+    required this.oCampo,
+    required this.sClaveEtiqueta,
+    required this.sIdioma,
+    required this.sTexto,
+  });
+
+  final bool bHabilitado;
+
+  /// Cambia el valor de una clave de la fila (el id o la etiqueta elegidos).
+  final void Function(String sClave, String sValor) funcAlCambiar;
+
+  /// Valores internos del formulario (cabecera + fila): contexto de la búsqueda.
+  final Map<String, String> mapValores;
+
+  final ClaseCampoAbm oCampo;
+
+  /// Clave de la columna de la grilla que guarda la etiqueta (null si la grilla
+  /// no tiene esa columna: en ese caso la celda muestra su propio valor).
+  final String? sClaveEtiqueta;
+
+  final String sIdioma;
+
+  /// Texto visible de la celda (la etiqueta elegida o el propio valor).
+  final String sTexto;
+
+  @override
+  State<ClaseCeldaAsistida> createState() => ClaseEstadoCeldaAsistida();
+}
+
+
+class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
+
+  final FocusNode oFoco = FocusNode();
+
+  @override
+  void dispose() {
+    oFoco.dispose();
+    super.dispose();
+  }
+
+  /// El diálogo solo se abre con la celda vacía: si ya hay un valor, el usuario
+  /// debe limpiarlo primero con la "X" (mismo criterio que ClaseCampoFormulario).
+  bool _getPuedeBuscar() => widget.bHabilitado && widget.sTexto.isEmpty;
+
+  /// ENTER sobre la celda asistida: vacía → abre la búsqueda; con valor → pasa
+  /// el foco a la celda siguiente igual que TAB (regla 26, ver [funcAvanzarFocoComoTab]).
+  void _alEnterAsistido() {
+    if (_getPuedeBuscar()) {
+      _abrirBusquedaAsistida();
+      return;
+    }
+    funcAvanzarFocoComoTab(oFoco);
+  }
+
+  Future<void> _abrirBusquedaAsistida() async {
+    final List<Map<String, String>>? listOpciones =
+        await widget.oCampo.funcBuscarAsistida!.call(widget.mapValores);
+    if (!mounted) return;
+    if (listOpciones == null || listOpciones.isEmpty) {
+      await funcMostrarInformacion(
+        context,
+        widget.sIdioma,
+        ClaseIdiomas.getTexto('aplicacion', widget.sIdioma),
+        ClaseIdiomas.getTexto('abmNoEncontrado', widget.sIdioma),
+      );
+      return;
+    }
+    final Map<String, String>? oElegido = await funcMostrarDialogoBuscarAsistido(
+      context,
+      widget.sIdioma,
+      widget.oCampo.sTituloBuscar ?? widget.oCampo.sEtiqueta,
+      listOpciones,
+    );
+    if (!mounted || oElegido == null) return;
+    widget.funcAlCambiar(widget.oCampo.sClave, oElegido['id'] ?? '');
+    if (widget.sClaveEtiqueta != null) {
+      widget.funcAlCambiar(widget.sClaveEtiqueta!, oElegido['etiqueta'] ?? '');
+    }
+    // Foco a la celda siguiente tras elegir, con la misma regla que ENTER/TAB
+    // (ver [funcAvanzarFocoComoTab]): la ventana ya terminó de cerrarse y el
+    // foco volvió a esta celda.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) funcAvanzarFocoComoTab(oFoco);
+    });
+  }
+
+  /// Limpia la celda: el id y, si la grilla tiene la columna de etiqueta, la etiqueta.
+  void _borrar() {
+    widget.funcAlCambiar(widget.oCampo.sClave, '');
+    if (widget.sClaveEtiqueta != null) widget.funcAlCambiar(widget.sClaveEtiqueta!, '');
+  }
+
+  @override
+  Widget build(BuildContext oContexto) {
+    final bool bPuedeBuscar = _getPuedeBuscar();
+    // ENTER se maneja con un atajo de teclado y NO con onFieldSubmitted: la
+    // celda es de solo lectura (mismo patrón que el campo asistido de
+    // campo_formulario.dart). onEditingComplete vacío: el navegador manda la
+    // acción "done" al presionar ENTER y, sin este callback, el foco se perdía.
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.enter)       : _alEnterAsistido,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter) : _alEnterAsistido,
+      },
+      child: TextFormField(
+        key               : ValueKey<String>('asistido_${widget.oCampo.sClave}_${widget.sTexto}'),
+        initialValue      : widget.sTexto,
+        readOnly          : true,
+        enabled           : widget.bHabilitado,
+        focusNode         : oFoco,
+        onEditingComplete : () {},
+        style             : widget.bHabilitado
+            ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
+                color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
+            : ClaseGenEstilosTexto.textoCampo(oContexto),
+        onTap             : bPuedeBuscar ? () => _abrirBusquedaAsistida() : null,
+        decoration        : _getDecoracion(oContexto),
+      ),
+    );
+  }
+
+
+  InputDecoration _getDecoracion(BuildContext oContexto) {
+    return InputDecoration(
+      isDense   : true,
+      filled    : true,
+      hintText  : widget.oCampo.sHint ?? ClaseIdiomas.getTexto('campoPresioneEnter', widget.sIdioma),
+      hintStyle : ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
+          color: ClaseGenTemas.colorTextoHintCampo(oContexto)),
+      fillColor : widget.bHabilitado
+          ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
+          : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
+      suffixIcon : (widget.bHabilitado && widget.sTexto.isNotEmpty)
+          ? _construirBotonBorrar()
+          : null,
+      suffixIconConstraints : const BoxConstraints(
+        minWidth : ClaseGenLayout.dAnchoSuffixBorrar,
+        maxWidth : ClaseGenLayout.dAnchoSuffixBorrar,
+      ),
+      contentPadding : const EdgeInsets.symmetric(
+        horizontal : ClaseGenEspacios.dEspacio08,
+        vertical   : ClaseGenEspacios.dEspacio08,
+      ),
+      border : const OutlineInputBorder(),
+    );
+  }
+
+  /// "X" para limpiar la celda (id + etiqueta), igual que el campo asistido.
+  Widget _construirBotonBorrar() {
+    return ExcludeFocus(
+      excluding : true,
+      child     : Tooltip(
+        message : ClaseIdiomas.getTexto('borrarCampo', widget.sIdioma),
+        child   : GestureDetector(
+          onTap    : _borrar,
+          behavior : HitTestBehavior.opaque,
+          child    : const Padding(
+            padding : EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child   : Icon(Icons.close, size: 16),
+          ),
+        ),
       ),
     );
   }
