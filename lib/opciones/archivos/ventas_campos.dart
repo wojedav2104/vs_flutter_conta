@@ -41,7 +41,7 @@ abstract final class ClaseVentasCampos {
       ),
       ClaseCampoAbm(
         bObligatorio     : true,
-        iAnchoCaracteres : 44,
+        iAnchoCaracteres : 47,
         iAnchoEtiqueta   : 13,
         iFila            : 1,
         oTipo            : EnumTipoCampoAbm.texto,

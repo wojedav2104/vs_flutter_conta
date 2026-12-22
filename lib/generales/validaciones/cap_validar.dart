@@ -1,12 +1,15 @@
 import '../idiomas/idiomas.dart';
-import '../utilitarios/formatos.dart';
+import '../modelos/campo_abm.dart';
 import '../modelos/documentos.dart';
+import '../utilitarios/formatos.dart';
+import '../varios/listas.dart';
 
 
-/// Validaciones de los distintos tipos de datos, con mensajes en el idioma del usuario. Todas devuelven null si el valor es válido, o un mensaje de error traducido. 
-/// Las cadenas de error admiten {0}, {1} (cuando el texto traducido se construye por partes).
+/// ÚNICO punto de cambio de las validaciones en memoria (sin Base de Datos): validaciones por campo y reglas cruzadas del registro completo.
+/// Todas devuelven null si el valor es válido, o un mensaje de error traducido. Las cadenas de error admiten {0}, {1} (cuando el texto traducido se construye por partes).
+/// Las validaciones que consultan la Base de Datos viven en can_validar.dart (ClaseCanValidar).
 ///
-/// Los textos de error (valid*) se definen en idiomas_validaciones y se usan con ClaseIdiomas.getTexto + replaceAll.
+/// Los textos de error (valid*, det*, plan*, cta*, asi*, tim*, ...) se usan con ClaseIdiomas.getTexto + replaceAll.
 class ClaseCapValidar {
 
   // ── Texto ─────────────────────────────────────────────────────────────
@@ -626,6 +629,14 @@ class ClaseCapValidar {
   /// Formato básico del e-mail.
   static bool esCorreoValido(String sCorreo) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(sCorreo);
 
+  /// Campos obligatorios del inicio de sesión: empresa, usuario y contraseña.
+  static String? validarCredencialesLogin(String sEmpresa, String sNombre, String sContrasena, String sIdioma) {
+    if (sEmpresa.trim().isEmpty || sNombre.trim().isEmpty || sContrasena.isEmpty) {
+      return ClaseIdiomas.getTexto('campoObligatorio', sIdioma);
+    }
+    return null;
+  }
+
   // ── Timbrados ─────────────────────────────────────────────────────────
 
   /// Número de Timbrado: exactamente 8 dígitos, entre 10000001 y 99999998
@@ -667,6 +678,146 @@ class ClaseCapValidar {
     if (g1 < 1 || g1 > 999)     return sError;
     if (g2 < 1 || g2 > 999)     return sError;
     if (g3 < 1 || g3 > 9999999) return sError;
+    return null;
+  }
+
+  /// Al menos uno de los valores (afectaciones de un timbrado) debe ser "Sí".
+  static String? validarAlMenosUnSi(List<String> listValores, String sIdioma) {
+    if (listValores.every((String s) => s != ClaseSiNo.si)) {
+      return ClaseIdiomas.getTexto('timErrorSinAfectacion', sIdioma);
+    }
+    return null;
+  }
+
+  /// Un timbrado de Documentos Electrónicos no debe tener Fecha de Fin.
+  static String? validarFechaFinVaciaSiElectronico(String sFechaFin, bool bEsElectronico, String sIdioma) {
+    if (bEsElectronico && sFechaFin.trim().isNotEmpty) {
+      return ClaseIdiomas.getTexto('timErrorFechaFinElectronico', sIdioma);
+    }
+    return null;
+  }
+
+  // ── Registro completo de Compras y Ventas ─────────────────────────────
+
+  /// Cantidad de cuotas: se escribe solo en Factura Crédito (de 1 a 240). En los demás tipos el campo está deshabilitado y vale 0.
+  static String? validarCuotasCredito(String sCuotas, bool bFacturaCredito, String sEtiqueta, String sIdioma) {
+    if (!bFacturaCredito) return null;
+    final String sValor = sCuotas.trim();
+    if (sValor.isEmpty) {
+      return ClaseIdiomas.getTexto('validObligatorio', sIdioma).replaceAll('{0}', sEtiqueta);
+    }
+    return validarRangoEntero(sValor, sEtiqueta, 1, 240, sIdioma);
+  }
+
+  /// Timbrado: obligatorio de 8 dígitos cuando el Tipo de documento lleva la máscara 999-999-9999999; en los demás tipos no se valida.
+  static String? validarTimbradoConMascara(String sTimbrado, bool bConMascara, String sEtiqueta, String sIdioma) {
+    if (!bConMascara) return null;
+    final String sValor = sTimbrado.trim();
+    if (sValor.isEmpty) {
+      return ClaseIdiomas.getTexto('validObligatorio', sIdioma).replaceAll('{0}', sEtiqueta);
+    }
+    return validarDigitosExactos(sValor, sEtiqueta, 8, sIdioma);
+  }
+
+  /// Marangatú: el Total del comprobante debe ser igual a la suma del Debe del detalle.
+  static String? validarTotalIgualDebe(double dTotal, double dDebe, String sIdioma) {
+    if ((dTotal - dDebe).abs() > 0.005) {
+      return ClaseIdiomas.getTexto('validTotalIgualDebe', sIdioma);
+    }
+    return null;
+  }
+
+  // ── Registro completo del Plan de Cuentas y de Cuentas Asignadas ──────
+
+  /// Pestaña Alternativo del Plan de Cuentas: es opcional, pero si se cargó algún dato, el Número de cuenta y el Nombre son obligatorios.
+  static String? validarAlternativoCompleto(
+      String sNumeroCuenta, String sNumeroSubcuenta, String sNombre, String sAsentable, String sIdioma) {
+    final bool bTieneDatos = sNumeroCuenta.trim().isNotEmpty
+                           || sNumeroSubcuenta.trim().isNotEmpty
+                           || sNombre.trim().isNotEmpty
+                           || sAsentable.trim() == ClaseSiNo.si;
+    if (bTieneDatos && (sNumeroCuenta.trim().isEmpty || sNombre.trim().isEmpty)) {
+      return ClaseIdiomas.getTexto('planErrAltIncompleto', sIdioma);
+    }
+    return null;
+  }
+
+  /// Cuentas Asignadas: al menos una de las cuentas debe estar asignada.
+  static String? validarAlMenosUnaCuentaAsignada(List<String> listCuentas, String sIdioma) {
+    if (listCuentas.every((String s) => s.trim().isEmpty)) {
+      return ClaseIdiomas.getTexto('ctaErrSinCuentas', sIdioma);
+    }
+    return null;
+  }
+
+  // ── Detalle de comprobantes y asientos ────────────────────────────────
+
+  /// Al menos una fila del detalle debe tener contenido.
+  static String? validarDetalleConFilas(List<Map<String, String>> listDetalles, String sIdioma) {
+    final bool bAlgunaFila = listDetalles.any((Map<String, String> mapFila) =>
+        mapFila.values.any((String s) => s.trim().isNotEmpty));
+    if (!bAlgunaFila) return ClaseIdiomas.getTexto('detDetalleVacio', sIdioma);
+    return null;
+  }
+
+  /// Cada fila del detalle lleva el Debe o el Haber: nunca los dos ni ninguno. Se comparan los importes, no el texto: un lado en cero cuenta como vacío ('1000' en el Debe
+  /// con '0' en el Haber es válido, porque el cero no es un importe).
+  static String? validarDebeOHaber(String sDebe, String sHaber, String sIdioma) {
+    final double dDebe  = funcParsearNumero(sDebe)  ?? 0;
+    final double dHaber = funcParsearNumero(sHaber) ?? 0;
+    if ((dDebe != 0) == (dHaber != 0)) {
+      return ClaseIdiomas.getTexto('detErrorDebeHaber', sIdioma);
+    }
+    return null;
+  }
+
+  /// Mensaje de error de una fila de detalle con el formato "Fila N: …" (clave detErrorFila).
+  static String funcMensajeFila(String sIdioma, int iFila, String sError) {
+    return ClaseIdiomas.getTexto('detErrorFila', sIdioma)
+        .replaceAll('{0}', '$iFila')
+        .replaceAll('{1}', sError);
+  }
+
+  /// Valida el valor de un campo ABM: obligatorio, longitud máxima (según iAnchoCaracteres para texto y números) y la validación propia del campo.
+  static String? validarCampoAbm(ClaseCampoAbm oCampo, String sValor, String sIdioma) {
+    String? sError;
+    if (oCampo.bObligatorio) {
+      sError = validarObligatorio(sValor, oCampo.sEtiqueta, sIdioma);
+    }
+    if (sError == null && (oCampo.oTipo == EnumTipoCampoAbm.texto || oCampo.oTipo == EnumTipoCampoAbm.numero)) {
+      sError = validarLongitudMaxima(sValor, oCampo.sEtiqueta, oCampo.iAnchoCaracteres, sIdioma);
+    }
+    return sError ?? oCampo.funcValidarCampo?.call(sValor, sIdioma);
+  }
+
+  /// Como validarDigitosExactos, pero el valor vacío es válido (campo opcional).
+  static String? validarDigitosExactosOpcional(String sValor, String sEtiqueta, int iCantidad, String sIdioma) {
+    if (sValor.trim().isEmpty) return null;
+    return validarDigitosExactos(sValor, sEtiqueta, iCantidad, sIdioma);
+  }
+
+  /// Como validarLongitudMinima, pero el valor vacío es válido (campo opcional).
+  static String? validarLongitudMinimaOpcional(String sValor, String sEtiqueta, int iMinimo, String sIdioma) {
+    if (sValor.trim().isEmpty) return null;
+    return validarLongitudMinima(sValor, sEtiqueta, iMinimo, sIdioma);
+  }
+
+  // ── Defensas previas a la grabación y al borrado ──────────────────────
+
+  /// El valor debe ser un número entero mayor que cero (ej: ejercicio y sucursal antes de grabar).
+  static String? validarEnteroPositivo(String sValor, String sEtiqueta, String sIdioma) {
+    final int iValor = int.tryParse(sValor.trim()) ?? 0;
+    if (iValor <= 0) {
+      return ClaseIdiomas.getTexto('validNumeroPositivo', sIdioma).replaceAll('{0}', sEtiqueta);
+    }
+    return null;
+  }
+
+  /// El registro a borrar debe tener servidor e identificador válidos (clave primaria compuesta).
+  static String? validarRegistroParaBorrar(int iServidor, int iIdentificador, String sIdioma) {
+    if (iServidor <= 0 || iIdentificador <= 0) {
+      return ClaseIdiomas.getTexto('validRegistroParaBorrar', sIdioma);
+    }
     return null;
   }
 

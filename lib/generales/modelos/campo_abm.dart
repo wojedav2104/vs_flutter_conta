@@ -22,6 +22,7 @@ class ClaseCampoAbm {
     this.bCompletarCeros        = false,
     this.bEnGrilla              = true,
     this.bEsTotal               = false,
+    this.bEtiquetaArriba        = false,
     this.bMayusculas            = false,
     this.bObligatorio           = false,
     this.bOculto                = false,
@@ -34,6 +35,7 @@ class ClaseCampoAbm {
     this.iAnchoVisible          = 0,
     this.iFila                  = 0,
     this.iMaxComentario         = 500,
+    this.listClavesLimpieza     = const <String>[],
     this.listOpciones,
     this.listValores,
     this.oAlineacion,
@@ -46,6 +48,7 @@ class ClaseCampoAbm {
     this.funcActualizarEstado,
     this.funcBuscarAsistida,
     this.funcMascara,
+    this.funcResolverAsistida,
     this.funcValidarAlPerderFoco,
     this.funcValidarCampo,
   });
@@ -58,6 +61,11 @@ class ClaseCampoAbm {
   bool              bCompletarCeros;
   bool              bEnGrilla;
   bool              bEsTotal;
+
+  /// true para mostrar la etiqueta arriba del control en lugar de a su izquierda (campos que comparten fila, ej: la fila 1 de la cabecera de Asientos). Con la etiqueta
+  /// arriba, el ancho natural del campo es el MAYOR entre el del control y el de la etiqueta (se apilan), la etiqueta se alinea a la derecha en los campos numéricos (regla 20
+  /// de 00_03_01) y a la izquierda en el resto, y el control conserva su ancho natural.
+  bool              bEtiquetaArriba;
   bool              bMayusculas;
   bool              bObligatorio;
   bool              bOculto;
@@ -70,6 +78,10 @@ class ClaseCampoAbm {
   int               iAnchoVisible;
   int               iFila;
   int               iMaxComentario;
+
+  /// Claves de la fila (además de sClave y de sClaveEtiqueta) que la celda asistida limpia con la "X" (ej: al limpiar la cuenta se limpian la subcuenta, el nombre de la cuenta y el
+  /// ID). Solo aplica a las celdas asistidas de la grilla editable de detalles.
+  List<String>      listClavesLimpieza;
 
   List<String>?     listOpciones;
   List<String>?     listValores;
@@ -108,9 +120,16 @@ class ClaseCampoAbm {
   final String? Function(String sValor, String sIdioma)? funcValidarAlPerderFoco;
 
   /// Búsqueda asistida (ENTER sobre campo vacío → lista). Recibe los valores actuales del formulario (mapValores) para filtrar las opciones (ej: las cuentas del ejercicio y la
-  /// sucursal elegidos). Devuelve [{id, etiqueta}, ...] o null si no hay opciones. Al elegir, el widget guarda el id en sClave y la etiqueta en sClaveEtiqueta. Si es null, el
-  /// campo se comporta como texto normal.
+  /// sucursal elegidos). Devuelve [{id, etiqueta}, ...] o null si no hay opciones. Al elegir, el widget guarda el id en sClave y la etiqueta en sClaveEtiqueta; en la grilla editable
+  /// de detalles, además, cada clave adicional de la opción elegida (ej: subcuenta, nombreCuenta) se guarda en la fila con ese mismo nombre. Si es null, el campo se comporta como
+  /// texto normal.
   final Future<List<Map<String, String>>?> Function(Map<String, String> mapValores)? funcBuscarAsistida;
+
+  /// Resolución silenciosa del texto escrito en la celda asistida escribible de la grilla editable de detalles, al salir de la celda (sin ventana). Recibe los valores del formulario
+  /// (cabecera + fila) y el texto escrito; devuelve las claves de la fila a actualizar (ej: {cuenta: '1.01', subcuenta: '00001', nombreCuenta: 'Caja', cuentaId: '2'}) o null si no
+  /// hubo cambios. Si está definida, la celda se dibuja escribible (el usuario escribe el código) en lugar de solo lectura con búsqueda. Los errores de resolución no se muestran
+  /// aquí: se informan al grabar.
+  final Future<Map<String, String>?> Function(Map<String, String> mapValores, String sTexto)? funcResolverAsistida;
 
   // ── Anchos ────────────────────────────────────────────────────────────────
 

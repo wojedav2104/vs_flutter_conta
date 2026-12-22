@@ -45,7 +45,7 @@ class ContaService {
     }
   }
 
-  /// Devuelve null si OK, string con mensaje si falló (modelo FoxPro: null=OK).
+  /// Devuelve null si OK; si falló, el mensaje del servidor o una clave de ClaseIdiomas (idiomas_servicios.dart) para traducir al mostrar (modelo FoxPro: null=OK).
   Future<String?> grabarEmpresa(Map<String, dynamic> mapDatos) async {
     try {
       await _oDio.post<void>('/conta/empresa', data: mapDatos, options: await _opcionesConAuth());
@@ -305,9 +305,11 @@ class ContaService {
     });
   }
 
+  /// Devuelve el mensaje de error del servidor o la clave de ClaseIdiomas 'srvErrorComunicacion' si no vino ninguno (idiomas_servicios.dart);
+  /// la pantalla la traduce al mostrar con ClaseIdiomas.getTexto().
   String _mensajeError(DioException oError) {
     final Map<String, dynamic>? oDatos = oError.response?.data as Map<String, dynamic>?;
-    return (oDatos?['error'] as String?) ?? 'Error de comunicación con el servidor';
+    return (oDatos?['error'] as String?) ?? 'srvErrorComunicacion';
   }
 
 }

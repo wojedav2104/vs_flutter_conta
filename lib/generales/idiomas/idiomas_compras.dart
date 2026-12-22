@@ -71,7 +71,6 @@ abstract final class ClaseIdiomasCompras {
     'comTipoDoc18'            : 'Entrada a espectáculos públicos',
     // ── Validaciones cruzadas ────────────────────────────────────────────
     'comErrorNumeroFormato'   : 'El formato del N° de documento no es válido para el Tipo de documento seleccionado',
-    'comErrorMarangatu'       : 'El Total del comprobante debe ser igual a la suma del Debe para enviar a Marangatú',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -144,7 +143,6 @@ abstract final class ClaseIdiomasCompras {
     'comTipoDoc18'            : 'Entrée à des spectacles publics',
     // ── Validations croisées ─────────────────────────────────────────────
     'comErrorNumeroFormato'   : 'Le format du N° de document n\'est pas valide pour le type de document sélectionné',
-    'comErrorMarangatu'       : 'Le Total du document doit être égal à la somme du Doit pour envoyer à Marangatú',
   };
 
 }

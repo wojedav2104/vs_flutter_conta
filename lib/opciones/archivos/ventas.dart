@@ -6,7 +6,6 @@ import '../../generales/preferencias/preferencias.dart';
 import '../../generales/widgets/formulario_cabecera_detalle.dart';
 
 import 'ventas_campos.dart';
-import 'ventas_datos.dart';
 import 'ventas_logica.dart';
 
 /// Pantalla de la tabla Libro Ventas (cabecera + grilla editable de detalles).
@@ -17,9 +16,10 @@ import 'ventas_logica.dart';
 /// 90/2021, como referencia. Las filas del asiento generado quedan en la
 /// clave 'detalles'.
 ///
-/// La especificación de los campos vive en ventas_campos.dart, los
-/// auto-cálculos y las validaciones cruzadas en ventas_logica.dart y los
-/// datos de prueba en ventas_datos.dart.
+/// La especificación de los campos vive en ventas_campos.dart y los
+/// auto-cálculos y las validaciones cruzadas en ventas_logica.dart. La
+/// pantalla todavía no tiene endpoints en ContaService: la lista arranca vacía
+/// hasta conectar con la Base de Datos.
 class ClaseVentas extends StatefulWidget {
 
   const ClaseVentas({
@@ -37,14 +37,13 @@ class ClaseEstadoVentas extends State<ClaseVentas> {
 
   late final List<ClaseCampoAbm>        listCamposCabecera;
   late final List<ClaseCampoAbm>        listCamposDetalle;
-  late final List<Map<String, dynamic>> listRegistros;
+  List<Map<String, dynamic>>           listRegistros = <Map<String, dynamic>>[];
 
   @override
   void initState() {
     super.initState();
     listCamposCabecera = ClaseVentasCampos.crearCamposCabecera(getIdioma());
     listCamposDetalle  = ClaseVentasCampos.crearCamposDetalle(getIdioma());
-    listRegistros      = ClaseVentasDatos.crearRegistrosPrueba();
   }
 
   @override

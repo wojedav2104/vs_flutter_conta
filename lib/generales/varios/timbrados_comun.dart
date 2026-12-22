@@ -68,14 +68,32 @@ abstract final class ClaseTimbradosComun {
     ];
   }
 
-  /// La fecha de fin de vigencia debe ser estrictamente posterior a la
-  /// fecha de inicio (si la de fin está vacía, no se valida).
-  static String? validarVigencia(Map<String, dynamic> oRegistro, String sIdioma) {
-    return ClaseCapValidar.validarFechaFinPosterior(
-      (oRegistro['fechaInicio'] ?? '').toString(),
-      (oRegistro['fechaFin']   ?? '').toString(),
-      sIdioma,
-    );
+  /// Validación cruzada del registro completo, común a Timbrados Propios y Timbrados de Proveedores.
+  /// Las reglas están en ClaseCapValidar:
+  ///   · Al menos un flag de afectación en "Sí".
+  ///   · Con MEDGEN=7 (Documentos Electrónicos) la Fecha de Fin debe estar vacía.
+  ///   · La Fecha de Fin no puede ser anterior a la Fecha de Inicio.
+  static String? validarRegistro(Map<String, dynamic> oRegistro, String sIdioma) {
+    final List<String> listAfecta = <String>[
+      (oRegistro['afectaAutofactura']  ?? ClaseSiNo.no).toString(),
+      (oRegistro['afectaFactura']      ?? ClaseSiNo.no).toString(),
+      (oRegistro['afectaNotaCredito']  ?? ClaseSiNo.no).toString(),
+      (oRegistro['afectaNotaDebito']   ?? ClaseSiNo.no).toString(),
+      (oRegistro['afectaNotaRemision'] ?? ClaseSiNo.no).toString(),
+      (oRegistro['afectaRetencion']    ?? ClaseSiNo.no).toString(),
+    ];
+    final String? sErrorAfecta = ClaseCapValidar.validarAlMenosUnSi(listAfecta, sIdioma);
+    if (sErrorAfecta != null) return sErrorAfecta;
+
+    final String sFechaIni = (oRegistro['fechaInicio']     ?? '').toString();
+    final String sFechaFin = (oRegistro['fechaFin']        ?? '').toString();
+    final String sMedGen   = (oRegistro['medioGeneracion'] ?? '').toString();
+
+    final String? sErrorElectronico = ClaseCapValidar.validarFechaFinVaciaSiElectronico(
+        sFechaFin, sMedGen == ClaseMedioGeneracion.documentosElectronicos, sIdioma);
+    if (sErrorElectronico != null) return sErrorElectronico;
+
+    return ClaseCapValidar.validarFechaFinPosterior(sFechaIni, sFechaFin, sIdioma);
   }
 
   /// Sugiere la Fecha de fin cuando está vacía y el Medio de generación es

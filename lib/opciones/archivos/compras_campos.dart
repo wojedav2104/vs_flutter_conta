@@ -37,7 +37,7 @@ abstract final class ClaseComprasCampos {
       ),
       ClaseCampoAbm(
         bObligatorio     : true,
-        iAnchoCaracteres : 44,
+        iAnchoCaracteres : 47,
         iAnchoEtiqueta   : 15,
         iFila            :  1,
         oTipo            : EnumTipoCampoAbm.texto,

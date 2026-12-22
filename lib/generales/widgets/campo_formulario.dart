@@ -8,6 +8,7 @@ import '../temas/estilos_textos.dart';
 import '../temas/layout.dart';
 import '../temas/temas.dart';
 import '../utilitarios/formatos.dart';
+import '../validaciones/cap_validar.dart';
 import '../varios/listas.dart';
 import 'dialogo_buscar_asistido.dart';
 import 'ventana_mensaje.dart';
@@ -206,13 +207,14 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       _validarFechaHora();
     });
 
-    // Transformación del campo al salir del foco (ej: completar el RUC).
+    // Transformación del campo al salir del foco (ej: completar el RUC, llevar el Ejercicio de 2 dígitos a 4). El número se vuelve a formatear con el valor transformado.
 
     final String? sNuevo = widget.funcAlPerderFoco
         ?.call(widget.oCampo.sClave, widget.sValor, widget.mapValores);
     if (sNuevo != null && sNuevo != widget.sValor) {
       oControl.text = sNuevo;
       widget.funcAlCambiar(sNuevo);
+      _mostrarNumeroFormateado(sNuevo);
     }
 
     // Notificar al form que este campo perdió foco (para mover foco a otro campo). No aplica cuando el foco se lo llevó la ventana del propio campo.
@@ -233,12 +235,13 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     }
   }
 
-  /// Muestra el número formateado según la máscara. Solo cambia el texto visible: el valor interno queda plano.
-  void _mostrarNumeroFormateado() {
+  /// Muestra el número formateado según la máscara. Solo cambia el texto visible: el valor interno queda plano. [sValor] permite formatear un valor recién transformado
+  /// (funcAlPerderFoco) sin esperar a que el formulario reconstruya el campo; sin él se usa el valor actual del campo.
+  void _mostrarNumeroFormateado([String? sValor]) {
     if (widget.oCampo.oTipo != EnumTipoCampoAbm.numero) return;
     final String? sMascara = _getMascara();
     if (sMascara == null) return;
-    final String sFormato = _formatearNumeroParaMostrar(widget.sValor, sMascara);
+    final String sFormato = _formatearNumeroParaMostrar(sValor ?? widget.sValor, sMascara);
     if (sFormato != oControl.text) oControl.text = sFormato;
   }
 
@@ -327,12 +330,13 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   // ── Etiqueta del campo ──────────────────────────────────────────────────
 
-  /// Etiqueta a la derecha, con asterisco rojo si el campo es obligatorio (item 4).
-  Widget _construirEtiqueta(BuildContext oContexto) {
+  /// Etiqueta del campo, con asterisco rojo si el campo es obligatorio (item 4). bAlinearDerecha=false la alinea a la izquierda, para la etiqueta arriba de los campos que no
+  /// son numéricos (regla 4 de 00_03_01: la etiqueta acompaña la alineación del valor del control).
+  Widget _construirEtiqueta(BuildContext oContexto, {bool bAlinearDerecha = true}) {
     // Regla UI/UX: el texto de la etiqueta se alinea al borde DERECHO de su columna, sin importar cuánto ocupe. El Align garantiza la alineación aunque el texto sea más corto
     // que el ancho reservado (getAnchoEtiqueta): Text.rich con textAlign: right no expande al ancho del padre por sí solo.
     return Align(
-      alignment : Alignment.topRight,
+      alignment : bAlinearDerecha ? Alignment.topRight : Alignment.topLeft,
       child     : Text.rich(
         TextSpan(
           style : ClaseGenEstilosTexto.etiquetaCampo(oContexto),
@@ -345,7 +349,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
               ),
           ],
         ),
-        textAlign : TextAlign.right,
+        textAlign : bAlinearDerecha ? TextAlign.right : TextAlign.left,
       ),
     );
   }
@@ -487,17 +491,15 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     final bool bFecha = (widget.oCampo.oTipo == EnumTipoCampoAbm.fecha);
     final bool bHora  = (widget.oCampo.oTipo == EnumTipoCampoAbm.hora);
     if (!bFecha && !bHora) return true;
-    final bool bValida = bFecha
-        ? (funcParsearFecha(sValor) != null)
-        : (funcParsearHora(sValor) != null);
-    if (bValida) return true;
+    final String? sError = bFecha
+        ? ClaseCapValidar.validarFechaValida(sValor, widget.oCampo.sEtiqueta, widget.sIdioma)
+        : ClaseCapValidar.validarHoraValida(sValor, widget.oCampo.sEtiqueta, widget.sIdioma);
+    if (sError == null) return true;
     await funcMostrarError(
       context,
       widget.sIdioma,
       ClaseIdiomas.getTexto('aplicacion', widget.sIdioma),
-      ClaseIdiomas.getTexto(
-          bFecha ? 'validFechaInvalida' : 'validHoraInvalida', widget.sIdioma)
-          .replaceAll('{0}', widget.oCampo.sEtiqueta),
+      sError,
     );
     if (mounted) oFoco.requestFocus();
     return false;
@@ -584,25 +586,39 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
   // ── Construcción de la interfaz ──────────────────────────────────────────
   @override
   Widget build(BuildContext oContexto) {
-    // Etiqueta arriba (campo Comentarios al pie de la grilla): la etiqueta
-    // comparte la fila del contador de caracteres y el control ocupa todo el
-    // ancho disponible (regla UI/UX).
+    // Etiqueta arriba del control. Dos usos: el campo Comentarios al pie de la grilla (la etiqueta comparte la fila del contador de caracteres y el control ocupa todo el ancho
+    // disponible) y los campos que comparten fila con ClaseCampoAbm.bEtiquetaArriba (ej: la fila 1 de la cabecera de Asientos): la etiqueta se alinea a la derecha en los campos
+    // numéricos (regla 20 de 00_03_01) y a la izquierda en el resto, y el control conserva su ancho natural.
     if (widget.bEtiquetaArriba) {
+      final bool bAlinearDerecha = (widget.oCampo.oTipo == EnumTipoCampoAbm.numero);
+      final bool bComentario     = (widget.oCampo.oTipo == EnumTipoCampoAbm.comentario);
       return Padding(
         padding : EdgeInsets.only(
             bottom: ClaseGenLayout.dSeparacionCampo * ClaseGenLayout.dEscala),
         child   : Column(
           crossAxisAlignment : CrossAxisAlignment.stretch,
           children: <Widget>[
-            Row(
-              mainAxisAlignment : MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                _construirEtiqueta(oContexto),
-                _construirContador(oContexto),
-              ],
-            ),
+            if (bComentario)
+              Row(
+                mainAxisAlignment : MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  _construirEtiqueta(oContexto),
+                  _construirContador(oContexto),
+                ],
+              )
+            else
+              _construirEtiqueta(oContexto, bAlinearDerecha: bAlinearDerecha),
             const SizedBox(height: ClaseGenEspacios.dEspacio04),
-            _construirControl(oContexto),
+            if (bComentario)
+              _construirControl(oContexto)
+            else
+              Align(
+                alignment : bAlinearDerecha ? Alignment.centerRight : Alignment.centerLeft,
+                child : SizedBox(
+                  width : _getAnchoCampo(),
+                  child : _construirControl(oContexto),
+                ),
+              ),
           ],
         ),
       );

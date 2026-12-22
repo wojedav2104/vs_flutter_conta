@@ -5,6 +5,7 @@ import '../../generales/modelos/campo_abm.dart';
 import '../../generales/preferencias/preferencias.dart';
 import '../../generales/servicios/auth_service.dart';
 import '../../generales/servicios/conta_service.dart';
+import '../../generales/validaciones/cap_validar.dart';
 import '../../generales/widgets/formulario_abm.dart';
 
 
@@ -70,7 +71,8 @@ class ClaseEstadoSucursales extends State<ClaseSucursales> {
   Future<String?> _borrarSucursal(Map<String, dynamic> oRegistro) async {
     final int iServidor      = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
     final int iIdentificador = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
-    if (iServidor <= 0 || iIdentificador <= 0) return 'Registro inválido para borrar';
+    final String? sErrorRegistro = ClaseCapValidar.validarRegistroParaBorrar(iServidor, iIdentificador, getIdioma());
+    if (sErrorRegistro != null) return sErrorRegistro;
     final String? sError = await _oContaService.borrarSucursal(iServidor, iIdentificador);
     if (sError == null) await _cargarSucursales();
     return sError;
@@ -141,7 +143,7 @@ class ClaseEstadoSucursales extends State<ClaseSucursales> {
         oTipo                : EnumTipoCampoAbm.texto,
         sClave               : 'departamento',
         sEtiqueta            : ClaseIdiomas.getTexto('sucDepartamento', sIdioma),
-        sHint                : ClaseIdiomas.getTexto('sucHintDepartamento', sIdioma),
+        sHint                : ClaseIdiomas.getTexto('catHintDepartamento', sIdioma),
       ),
       ClaseCampoAbm(
         bObligatorio      : true,

@@ -8,6 +8,7 @@ import '../../generales/servicios/auth_service.dart';
 import '../../generales/servicios/conta_service.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/varios/listas.dart';
+import '../../generales/varios/timbrados_comun.dart';
 import '../../generales/widgets/formulario_abm.dart';
 
 /// Pantalla de la tabla Timbrados Propios (ABM multi-registro).
@@ -71,7 +72,8 @@ class ClaseEstadoTimbradosPropios extends State<ClaseTimbradosPropios> {
   Future<String?> _borrarTimbrado(Map<String, dynamic> oRegistro) async {
     final int iServidor = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
     final int iIdenti   = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
-    if (iServidor <= 0 || iIdenti <= 0) return ClaseIdiomas.getTexto('timRegistroInvalido', getIdioma());
+    final String? sErrorRegistro = ClaseCapValidar.validarRegistroParaBorrar(iServidor, iIdenti, getIdioma());
+    if (sErrorRegistro != null) return sErrorRegistro;
     final String? sError = await _oContaService.borrarTimbradoPropio(iServidor, iIdenti);
     if (sError == null) await _cargarTimbrados();
     return sError;
@@ -92,42 +94,9 @@ class ClaseEstadoTimbradosPropios extends State<ClaseTimbradosPropios> {
 
   String getIdioma() => widget.oPreferencias.getIdioma();
 
-  /// Validación cruzada del registro completo.
+  /// Validación cruzada del registro completo (las reglas comunes viven en ClaseTimbradosComun y ClaseCapValidar).
   String? validarRegistro(Map<String, dynamic> oRegistro) {
-    final String sIdioma = getIdioma();
-
-    // 1. Al menos un flag de afectación en "Sí".
-    final List<String> listAfe = <String>[
-      (oRegistro['afectaAutofactura']  ?? 'N').toString(),
-      (oRegistro['afectaFactura']      ?? 'N').toString(),
-      (oRegistro['afectaNotaCredito']  ?? 'N').toString(),
-      (oRegistro['afectaNotaDebito']   ?? 'N').toString(),
-      (oRegistro['afectaNotaRemision'] ?? 'N').toString(),
-      (oRegistro['afectaRetencion']    ?? 'N').toString(),
-    ];
-    if (listAfe.every((String s) => s != ClaseSiNo.si)) {
-      return ClaseIdiomas.getTexto('timErrorSinAfectacion', sIdioma);
-    }
-
-    final String sFechaIni = (oRegistro['fechaInicio'] ?? '').toString();
-    final String sFechaFin = (oRegistro['fechaFin']    ?? '').toString();
-    final String sMedGen   = (oRegistro['medioGeneracion'] ?? '').toString();
-
-    // 2. Si MEDGEN=7 (electrónico), FechaFin debe estar vacía.
-    if (sMedGen == ClaseMedioGeneracion.documentosElectronicos && sFechaFin.isNotEmpty) {
-      return ClaseIdiomas.getTexto('timErrorFechaFinElectronico', sIdioma);
-    }
-
-    // 3. Si ambas fechas existen, FechaFin >= FechaInicio.
-    if (sFechaIni.isNotEmpty && sFechaFin.isNotEmpty) {
-      final DateTime? fIni = funcParsearFecha(sFechaIni);
-      final DateTime? fFin = funcParsearFecha(sFechaFin);
-      if (fIni != null && fFin != null && fFin.isBefore(fIni)) {
-        return ClaseIdiomas.getTexto('timErrorFechaFinAnterior', sIdioma);
-      }
-    }
-
-    return null;
+    return ClaseTimbradosComun.validarRegistro(oRegistro, getIdioma());
   }
 
   List<ClaseCampoAbm> crearCampos() {

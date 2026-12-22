@@ -42,7 +42,7 @@ abstract final class ClaseRetencionesClientesCampos {
       ),
       ClaseCampoAbm(
         bObligatorio     : true,
-        iAnchoCaracteres : 44,
+        iAnchoCaracteres : 47,
         iAnchoEtiqueta   : 13,
         iFila            : 1,
         oTipo            : EnumTipoCampoAbm.texto,
@@ -120,7 +120,7 @@ abstract final class ClaseRetencionesClientesCampos {
         sMascara         : '999-999-9999999',
       ),
       ClaseCampoAbm(
-        funcValidarCampo : (sValor, sIdioma) => sValor.trim().isEmpty ? null : ClaseCapValidar.validarDigitosExactos(sValor, ClaseIdiomas.getTexto('retTimbrado', sIdioma), 8, sIdioma),
+        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarDigitosExactosOpcional(sValor, ClaseIdiomas.getTexto('retTimbrado', sIdioma), 8, sIdioma),
         iAnchoCaracteres : 8,
         iAnchoEtiqueta   : 12,
         iFila            : 4,

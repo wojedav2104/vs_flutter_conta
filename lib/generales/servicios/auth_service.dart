@@ -31,6 +31,8 @@ class ResultadoLogin {
         sPaisInicial  = '';
 
   final bool   bExito;
+
+  /// Mensaje de error para mostrar: el texto que envía el backend o una clave de ClaseIdiomas (idiomas_servicios.dart), que la pantalla traduce al mostrar.
   final String sMensajeError;
 
   final String accessToken;
@@ -100,7 +102,7 @@ class AuthService {
 
       final Map<String, dynamic>? oDatos = oRespuesta.data;
       if (oDatos == null) {
-        return const ResultadoLogin.error('Respuesta vacía del servidor');
+        return const ResultadoLogin.error('srvRespuestaVacia');
       }
 
       final ResultadoLogin oResultado = ResultadoLogin.exito(
@@ -123,7 +125,7 @@ class AuthService {
     } on DioException catch (oError) {
       return ResultadoLogin.error(_mensajeDesdeError(oError));
     } catch (_) {
-      return const ResultadoLogin.error('Error inesperado al conectar con el servidor');
+      return const ResultadoLogin.error('srvErrorInesperado');
     }
   }
 
@@ -208,26 +210,28 @@ class AuthService {
   Future<String?> leerAccessToken()  => _oAlmacen.read(key: _sClaveAccess);
   Future<String?> leerRefreshToken() => _oAlmacen.read(key: _sClaveRefresh);
 
+  /// Devuelve el mensaje de error del servidor o, si no vino, la clave de ClaseIdiomas correspondiente (idiomas_servicios.dart),
+  /// que la pantalla traduce al mostrar con ClaseIdiomas.getTexto().
   String _mensajeDesdeError(DioException oError) {
 
     final int? iCodigo = oError.response?.statusCode;
     final Map<String, dynamic>? oDatos = oError.response?.data as Map<String, dynamic>?;
     final String? sErrorServidor = oDatos?['error'] as String?;
 
-    if (iCodigo == 401) return sErrorServidor ?? 'Credenciales inválidas';
+    if (iCodigo == 401) return sErrorServidor ?? 'srvCredencialesInvalidas';
 
-    if (iCodigo == 400) return sErrorServidor ?? 'Datos incompletos';
+    if (iCodigo == 400) return sErrorServidor ?? 'srvDatosIncompletos';
 
     if (oError.type == DioExceptionType.connectionTimeout ||
         oError.type == DioExceptionType.receiveTimeout) {
-      return 'Tiempo de espera agotado al conectar con el servidor';
+      return 'srvTiempoEsperaAgotado';
     }
     
     if (oError.type == DioExceptionType.connectionError) {
-      return 'No se pudo conectar con el servidor';
+      return 'srvSinConexion';
     }
 
-    return sErrorServidor ?? 'Error de comunicación con el servidor';
+    return sErrorServidor ?? 'srvErrorComunicacion';
 
   }
 

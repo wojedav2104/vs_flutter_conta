@@ -8,11 +8,15 @@
 //    · Extraer datos relacionados de la BD para validar
 //    · Verificar que no haya asientos que referencien una cuenta antes de borrarla
 //
-//  NOTA: Estos métodos serán async porque deben consultar Firebird.
-//  Se implementarán cuando tengamos la conexión a la Base de Datos.
+//  NOTA: Estos métodos son async porque consultan Firebird (hoy reciben la lista
+//  ya cargada por el servicio; cuando la BD esté conectada, la consultan ellos).
+//  Las validaciones en memoria (sin BD) viven en cap_validar.dart (ClaseCapValidar).
 // ============================================================================
 
-/// Validaciones que requieren consultar la Base de Datos (Firebird).
+import '../idiomas/idiomas.dart';
+import '../varios/listas.dart';
+
+/// Validaciones que requieren datos de la Base de Datos (Firebird).
 ///
 /// Hoy devuelven null (sin error) porque no hay BD conectada; cuando se
 /// implemente cada query, se reemplaza el cuerpo de la función.
@@ -136,6 +140,56 @@ abstract final class ClaseCanValidar {
     // TODO: SELECT 1 FROM TIMBRADOS_PROPIOS WHERE TIMBRADO_NUMERO = ?
     //          AND FECHA_INICIO <= ? AND (FECHA_FIN IS NULL OR FECHA_FIN >= ?)
     return null;
+  }
+
+  // ── Cuentas contra el Plan asentable del ejercicio y la sucursal ─────────
+
+  /// Valida que las cuentas elegidas en Cuentas Asignadas pertenezcan al Plan de Cuentas asentable del ejercicio y la sucursal del registro.
+  ///
+  /// [listIdsAsignadas]: identificadores (> 0) de las cuentas elegidas.
+  /// [listCuentasPlan]: filas del Plan ya cargadas (ContaService.listarCuentas del ejercicio y la sucursal).
+  static Future<String?> validarCuentasAsignadasEnPlan(
+    List<int> listIdsAsignadas,
+    List<Map<String, dynamic>> listCuentasPlan,
+    String sIdioma,
+  ) async {
+    if (listIdsAsignadas.isEmpty || listCuentasPlan.isEmpty) return null;
+    final Set<int> setIdsPlan = listCuentasPlan
+        .where((Map<String, dynamic> o) => (o['asentable'] ?? ClaseSiNo.no).toString().trim() == ClaseSiNo.si)
+        .map((Map<String, dynamic> o) => (o['identificador'] as num?)?.toInt() ?? 0)
+        .toSet();
+    if (!listIdsAsignadas.every(setIdsPlan.contains)) {
+      return ClaseIdiomas.getTexto('ctaErrCuentaNoPertenece', sIdioma);
+    }
+    return null;
+  }
+
+  /// Valida que la cuenta (y la subcuenta, si se indicó) de una fila del asiento exista en el Plan asentable del ejercicio y la sucursal.
+  ///
+  /// [oCuenta]: fila del Plan que devuelve ClaseAsientosLogica.buscarCuentaEnPlan (null si no existe o si es ambigua en el Plan).
+  /// [bCuentaEnPlan]: true si el número de cuenta existe en el Plan asentable con alguna subcuenta (permite distinguir la subcuenta inexistente de la cuenta inexistente).
+  /// [sNumeroCuenta] y [sNumeroSubcuenta]: lo escrito en la fila, solo para el texto del mensaje.
+  /// Devuelve el texto del error o null: cuenta inexistente o no asentable (asiErrCuentaNoExiste), subcuenta que no está en esa cuenta (asiErrSubcNoValida) o cuenta con varias
+  /// subcuentas sin indicar cuál (asiErrCuentaAmbigua).
+  static Future<String?> validarCuentaEnPlan(
+    Map<String, dynamic>? oCuenta,
+    String sIdioma, {
+    bool   bCuentaEnPlan     = false,
+    String sNumeroCuenta     = '',
+    String sNumeroSubcuenta  = '',
+  }) async {
+    if (oCuenta != null) return null;
+    final String sCuenta = sNumeroCuenta.trim();
+    if (!bCuentaEnPlan) {
+      return ClaseIdiomas.getTexto('asiErrCuentaNoExiste', sIdioma).replaceAll('{0}', sCuenta);
+    }
+    final String sSub = sNumeroSubcuenta.trim();
+    if (sSub.isNotEmpty) {
+      return ClaseIdiomas.getTexto('asiErrSubcNoValida', sIdioma)
+          .replaceAll('{0}', sSub)
+          .replaceAll('{1}', sCuenta);
+    }
+    return ClaseIdiomas.getTexto('asiErrCuentaAmbigua', sIdioma).replaceAll('{0}', sCuenta);
   }
 
 }

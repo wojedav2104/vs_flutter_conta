@@ -116,6 +116,9 @@ Future<EnumRespuestaConfirmacion> funcMostrarConfirmacion(
 
 // ── Ventana error ───────────────────────────────────────────────────────────
 
+/// Ventana de error. sTexto puede ser un texto ya traducido, un mensaje del servidor
+/// o una clave de ClaseIdiomas (por ejemplo las de los servicios, idiomas_servicios.dart):
+/// getTexto devuelve el mismo sTexto cuando no es una clave.
 Future<void> funcMostrarError(
   BuildContext oContexto,
   String        sIdioma,
@@ -130,7 +133,7 @@ Future<void> funcMostrarError(
         oContexto    : oContextoVentana,
         sIdioma      : sIdioma,
         sTitulo      : sTitulo,
-        sTexto       : sTexto,
+        sTexto       : ClaseIdiomas.getTexto(sTexto, sIdioma),
         oIcono       : Icons.error_outline,
         colorIcono   : Theme.of(oContextoVentana).colorScheme.error,
         listAcciones : <Widget>[funcConstruirBotonAceptar(oContextoVentana, sIdioma)],

@@ -23,17 +23,9 @@ enum EnumBotonAbm { agregar, borrar, cancelar, encontrar, fin, grabar, modificar
 
 /// Valida el valor de un campo: obligatorio, longitud máxima (según
 /// iAnchoCaracteres) y la validación específica del campo.
+/// La regla vive en ClaseCapValidar.validarCampoAbm; esta función es el puente que usan los formularios ABM.
 String? funcValidarCampoAbm(ClaseCampoAbm oCampo, String sValor, String sIdioma) {
-  String? sError;
-  if (oCampo.bObligatorio) {
-    sError = ClaseCapValidar.validarObligatorio(sValor, oCampo.sEtiqueta, sIdioma);
-  }
-  if (sError == null
-      && (oCampo.oTipo == EnumTipoCampoAbm.texto || oCampo.oTipo == EnumTipoCampoAbm.numero)) {
-    sError = ClaseCapValidar.validarLongitudMaxima(
-        sValor, oCampo.sEtiqueta, oCampo.iAnchoCaracteres, sIdioma);
-  }
-  return sError ?? oCampo.funcValidarCampo?.call(sValor, sIdioma);
+  return ClaseCapValidar.validarCampoAbm(oCampo, sValor, sIdioma);
 }
 
 
@@ -386,12 +378,10 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
           if (i > 0) const SizedBox(width: ClaseGenEspacios.dEspacio16),
           Flexible(
             fit  : FlexFit.loose,
-            flex : math.max(1, (listFila[i].getAnchoCampo()
-                   + listFila[i].getAnchoEtiqueta()).round()),
+            flex : math.max(1, _getAnchoFila(listFila[i]).round()),
             child : ConstrainedBox(
               constraints : BoxConstraints(
-                maxWidth : listFila[i].getAnchoCampo()
-                    + listFila[i].getAnchoEtiqueta(),
+                maxWidth : _getAnchoFila(listFila[i]),
               ),
               child : _construirCampo(listFila[i], bAnchoFlexible: true),
             ),
@@ -399,6 +389,14 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
         ],
       ],
     );
+  }
+
+  /// Ancho natural de un campo dentro de una fila: con la etiqueta a la izquierda es la etiqueta más el control; con la etiqueta arriba (bEtiquetaArriba) es el MAYOR de los
+  /// dos, porque la etiqueta y el control se apilan.
+  double _getAnchoFila(ClaseCampoAbm oCampo) {
+    final double dCampo    = oCampo.getAnchoCampo();
+    final double dEtiqueta = oCampo.getAnchoEtiqueta();
+    return oCampo.bEtiquetaArriba ? math.max(dCampo, dEtiqueta) : dCampo + dEtiqueta;
   }
 
   /// Contenido de una pestaña: los campos del grupo y, si el grupo tiene contenido extra, ese contenido debajo de los campos ocupando el alto que sobra (los campos se 
@@ -439,6 +437,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
   Widget _construirCampo(ClaseCampoAbm oCampo, {bool bAnchoFlexible = false}) {
     return ClaseCampoFormulario(
       bAnchoFlexible        : bAnchoFlexible,
+      bEtiquetaArriba       : oCampo.bEtiquetaArriba,
       bHabilitado           : widget.funcEsHabilitado(oCampo),
       funcAlCambiar         : (String sValor) => widget.funcAlCambiarCampo(oCampo.sClave, sValor),
       funcAlCambiarConClave : widget.funcAlCambiarCampoConClave,

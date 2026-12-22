@@ -80,9 +80,13 @@ class ClaseGrillaDetalles extends StatelessWidget {
 
   // ── Grilla editable de detalles ──────────────────────────────────────────
 
+  /// Columnas visibles de la grilla: los campos de detalle ocultos (bOculto) no se dibujan (ej: el ID de la cuenta que viaja al backend).
+  List<ClaseCampoAbm> get _listCamposVisibles =>
+      listCamposDetalle.where((ClaseCampoAbm oCampo) => !oCampo.bOculto).toList();
+
   double _getAnchoDetalle() {
     double dAncho = ClaseGenLayout.dAnchoNumeroFila + ClaseGenLayout.dAnchoAccionesFila;
-    for (final ClaseCampoAbm oCampo in listCamposDetalle) {
+    for (final ClaseCampoAbm oCampo in _listCamposVisibles) {
       dAncho += oCampo.getAnchoColumna();
     }
     return dAncho;
@@ -93,16 +97,17 @@ class ClaseGrillaDetalles extends StatelessWidget {
   /// columnas expansibles (ej: Concepto). Así, al contraer la grilla lateral,
   /// la columna Concepto se ensancha y se ven más caracteres (regla UI/UX).
   List<double> _listAnchosColumnas(BoxConstraints oLimites) {
+    final List<ClaseCampoAbm> listVisibles = _listCamposVisibles;
     final List<double> listAnchos = <double>[
-      for (final ClaseCampoAbm oCampo in listCamposDetalle)
+      for (final ClaseCampoAbm oCampo in listVisibles)
         oCampo.getAnchoColumna(),
     ];
     final double dSobrante = oLimites.maxWidth
         - (_getAnchoDetalle() + ClaseGenEspacios.dEspacio08 * 2);
     if (dSobrante <= 0) return listAnchos;
     final List<int> listExpansible = <int>[
-      for (int i = 0; i < listCamposDetalle.length; i++)
-        if (listCamposDetalle[i].bColumnaExpansible) i,
+      for (int i = 0; i < listVisibles.length; i++)
+        if (listVisibles[i].bColumnaExpansible) i,
     ];
     if (listExpansible.isEmpty) return listAnchos;
     final double dExtra = dSobrante / listExpansible.length;
@@ -190,6 +195,7 @@ class ClaseGrillaDetalles extends StatelessWidget {
   }
 
   Widget _construirFilaEncabezado(BuildContext oContexto, List<double> listAnchos) {
+    final List<ClaseCampoAbm> listVisibles = _listCamposVisibles;
     // Regla UI/UX: mismos colores de encabezado que la grilla lateral de
     // los ABM (backcolor del tema + texto en negritas).
     return Container(
@@ -206,15 +212,15 @@ class ClaseGrillaDetalles extends StatelessWidget {
                 style: ClaseGenEstilosTexto.encabezadoGrillaDetalle(oContexto).copyWith(
                     color: ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto))),
           ),
-          for (int i = 0; i < listCamposDetalle.length; i++)
+          for (int i = 0; i < listVisibles.length; i++)
             SizedBox(
               width : listAnchos[i],
               child : Padding(
                 padding : _getPaddingColumna(),
-                child   : Text(listCamposDetalle[i].sEtiqueta,
+                child   : Text(listVisibles[i].sEtiqueta,
                     style    : ClaseGenEstilosTexto.encabezadoGrillaDetalle(oContexto).copyWith(
                                  color: ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto)),
-                    textAlign: _getTextAlignColumna(listCamposDetalle[i]),
+                    textAlign: _getTextAlignColumna(listVisibles[i]),
                     maxLines : 1,
                     overflow : TextOverflow.ellipsis),
               ),
@@ -226,6 +232,7 @@ class ClaseGrillaDetalles extends StatelessWidget {
   }
 
   Widget _construirFilaDetalle(BuildContext oContexto, int iFila, List<double> listAnchos) {
+    final List<ClaseCampoAbm> listVisibles = _listCamposVisibles;
     return Padding(
       padding : const EdgeInsets.symmetric(
         horizontal : ClaseGenEspacios.dEspacio08,
@@ -238,42 +245,46 @@ class ClaseGrillaDetalles extends StatelessWidget {
             child : Text('${iFila + 1}',
                 style: ClaseGenEstilosTexto.normalChico(oContexto)),
           ),
-          for (int i = 0; i < listCamposDetalle.length; i++)
+          for (int i = 0; i < listVisibles.length; i++)
             SizedBox(
               width : listAnchos[i],
               child : Padding(
                 padding : const EdgeInsets.only(right: ClaseGenEspacios.dEspacio04),
-                child   : _construirCelda(oContexto, iFila, listCamposDetalle[i]),
+                child   : _construirCelda(oContexto, iFila, listVisibles[i]),
               ),
             ),
           SizedBox(
             width : ClaseGenLayout.dAnchoAccionesFila,
-            child : Row(
-              mainAxisSize : MainAxisSize.min,
-              children     : <Widget>[
-                IconButton(
-                  visualDensity : VisualDensity.compact,
-                  tooltip   : ClaseIdiomas.getTexto('menuSubirFila', sIdioma),
-                  icon      : const Icon(Icons.keyboard_arrow_up, size: 18),
-                  onPressed : (bModoEdicion && iFila > 0)
-                      ? () => funcSubirFila(iFila)
-                      : null,
-                ),
-                IconButton(
-                  visualDensity : VisualDensity.compact,
-                  tooltip   : ClaseIdiomas.getTexto('menuBajarFila', sIdioma),
-                  icon      : const Icon(Icons.keyboard_arrow_down, size: 18),
-                  onPressed : (bModoEdicion && iFila < listDetalles.length - 1)
-                      ? () => funcBajarFila(iFila)
-                      : null,
-                ),
-                IconButton(
-                  visualDensity : VisualDensity.compact,
-                  tooltip   : ClaseIdiomas.getTexto('detBorrarFila', sIdioma),
-                  icon      : const Icon(Icons.delete_outline, size: 18),
-                  onPressed : bModoEdicion ? () => funcBorrarFila(iFila) : null,
-                ),
-              ],
+            // Regla 26: las acciones de la fila no entran en el recorrido del Tab (el Tab pasa de Concepto a la Cuenta N° de la fila siguiente). Se activan con clic o toque.
+            child : ExcludeFocus(
+              excluding : true,
+              child     : Row(
+                mainAxisSize : MainAxisSize.min,
+                children     : <Widget>[
+                  IconButton(
+                    visualDensity : VisualDensity.compact,
+                    tooltip   : ClaseIdiomas.getTexto('menuSubirFila', sIdioma),
+                    icon      : const Icon(Icons.keyboard_arrow_up, size: 18),
+                    onPressed : (bModoEdicion && iFila > 0)
+                        ? () => funcSubirFila(iFila)
+                        : null,
+                  ),
+                  IconButton(
+                    visualDensity : VisualDensity.compact,
+                    tooltip   : ClaseIdiomas.getTexto('menuBajarFila', sIdioma),
+                    icon      : const Icon(Icons.keyboard_arrow_down, size: 18),
+                    onPressed : (bModoEdicion && iFila < listDetalles.length - 1)
+                        ? () => funcBajarFila(iFila)
+                        : null,
+                  ),
+                  IconButton(
+                    visualDensity : VisualDensity.compact,
+                    tooltip   : ClaseIdiomas.getTexto('detBorrarFila', sIdioma),
+                    icon      : const Icon(Icons.delete_outline, size: 18),
+                    onPressed : bModoEdicion ? () => funcBorrarFila(iFila) : null,
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -287,8 +298,13 @@ class ClaseGrillaDetalles extends StatelessWidget {
         && !oCampo.bSiempreDeshabilitado
         && !oCampo.bSoloLecturaPorRol;
     // Si el campo tiene funcBuscarAsistida, la celda se dibuja como asistida
-    // sin importar su oTipo (mismo criterio que ClaseCampoFormulario).
+    // sin importar su oTipo (mismo criterio que ClaseCampoFormulario); si además
+    // tiene funcResolverAsistida, se dibuja escribible (el usuario escribe el
+    // código y la celda lo resuelve al salir, sin ventana).
     if (oCampo.funcBuscarAsistida != null) {
+      if (oCampo.funcResolverAsistida != null) {
+        return _construirCeldaAsistidaEscribible(oContexto, iFila, oCampo, bHabilitado);
+      }
       return _construirCeldaAsistida(oContexto, iFila, oCampo, bHabilitado);
     }
     switch (oCampo.oTipo) {
@@ -350,7 +366,7 @@ class ClaseGrillaDetalles extends StatelessWidget {
   /// grilla; si no existe, la celda muestra su propio valor.
   Widget _construirCeldaAsistida(BuildContext oContexto, int iFila, ClaseCampoAbm oCampo, bool bHabilitado) {
     final String sClaveEtiqueta  = oCampo.sClaveEtiqueta ?? '${oCampo.sClave}_etiqueta';
-    final bool   bEtiquetaEnGrilla = listCamposDetalle.any((ClaseCampoAbm oColumna) => oColumna.sClave == sClaveEtiqueta);
+    final bool   bEtiquetaEnGrilla = _listCamposVisibles.any((ClaseCampoAbm oColumna) => oColumna.sClave == sClaveEtiqueta);
     final String sValor    = listDetalles[iFila][oCampo.sClave] ?? '';
     final String sEtiqueta = bEtiquetaEnGrilla ? (listDetalles[iFila][sClaveEtiqueta] ?? '') : sValor;
     // La búsqueda recibe los valores internos de la cabecera y de la fila que se
@@ -370,11 +386,30 @@ class ClaseGrillaDetalles extends StatelessWidget {
     );
   }
 
+  /// Celda asistida escribible (campos con funcBuscarAsistida y funcResolverAsistida): el usuario escribe el código (ej: el número de cuenta), la celda lo resuelve al salir
+  /// (sin ventana, con funcResolverAsistida) y, si la celda está vacía, ENTER o un toque abren la búsqueda asistida. Mismo contexto de valores que las celdas asistidas de solo lectura.
+  Widget _construirCeldaAsistidaEscribible(BuildContext oContexto, int iFila, ClaseCampoAbm oCampo, bool bHabilitado) {
+    final Map<String, String> mapBusqueda = <String, String>{
+      ...mapValores,
+      ...listDetalles[iFila],
+    };
+    return ClaseCeldaAsistidaEscribible(
+      bHabilitado   : bHabilitado,
+      funcAlCambiar : (String sClave, String sValor) => funcAlCambiarFila(iFila, sClave, sValor),
+      mapValores    : mapBusqueda,
+      oCampo        : oCampo,
+      oControl      : listControles[iFila][oCampo.sClave]!,
+      sIdioma       : sIdioma,
+      sValor        : listDetalles[iFila][oCampo.sClave] ?? '',
+    );
+  }
+
   Widget _construirFilaTotales(BuildContext oContexto, List<double> listAnchos) {
+    final List<ClaseCampoAbm> listVisibles = _listCamposVisibles;
 
     // Sumas de las columnas numéricas.
     final Map<String, double> mapSumas = <String, double>{};
-    for (final ClaseCampoAbm oCampo in listCamposDetalle) {
+    for (final ClaseCampoAbm oCampo in listVisibles) {
       if (oCampo.oTipo != EnumTipoCampoAbm.numero) continue;
       double dSuma = 0;
       for (final Map<String, String> mapFila in listDetalles) {
@@ -385,15 +420,15 @@ class ClaseGrillaDetalles extends StatelessWidget {
 
     // El rótulo TOTALES va en la columna previa a la primera numérica.
     int iPrimeraSuma = -1;
-    for (int i = 0; i < listCamposDetalle.length; i++) {
-      if (listCamposDetalle[i].oTipo == EnumTipoCampoAbm.numero) {
+    for (int i = 0; i < listVisibles.length; i++) {
+      if (listVisibles[i].oTipo == EnumTipoCampoAbm.numero) {
         iPrimeraSuma = i;
         break;
       }
     }
     final int iRotulo = (iPrimeraSuma > 0)
         ? iPrimeraSuma - 1
-        : listCamposDetalle.length - 1;
+        : listVisibles.length - 1;
 
     // Regla UI/UX: el botón Agregar fila ocupa el ancho de las columnas
     // previas al rótulo (quedan vacías en la fila de totales) y así se
@@ -464,7 +499,7 @@ class ClaseGrillaDetalles extends StatelessWidget {
               ),
             ),
           ),
-          for (int i = iRotulo; i < listCamposDetalle.length; i++)
+          for (int i = iRotulo; i < listVisibles.length; i++)
             SizedBox(
               width : listAnchos[i],
               child : Padding(
@@ -473,9 +508,9 @@ class ClaseGrillaDetalles extends StatelessWidget {
                   (i == iRotulo)
                       ? ClaseIdiomas.getTexto('detTotales', sIdioma)
                       : ((i == iPrimeraSuma || mapSumas
-                              .containsKey(listCamposDetalle[i].sClave))
+                              .containsKey(listVisibles[i].sClave))
                           ? funcFormatearImporte(
-                              mapSumas[listCamposDetalle[i].sClave] ?? 0, sFormatoNumeros)
+                              mapSumas[listVisibles[i].sClave] ?? 0, sFormatoNumeros)
                           : ''),
                   style     : oEstilo,
                   textAlign : TextAlign.right,
@@ -768,6 +803,7 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
     if (widget.sClaveEtiqueta != null) {
       widget.funcAlCambiar(widget.sClaveEtiqueta!, oElegido['etiqueta'] ?? '');
     }
+    _aplicarClavesAdicionales(oElegido);
     // Foco a la celda siguiente tras elegir, con la misma regla que ENTER/TAB
     // (ver [funcAvanzarFocoComoTab]): la ventana ya terminó de cerrarse y el
     // foco volvió a esta celda.
@@ -776,10 +812,21 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
     });
   }
 
-  /// Limpia la celda: el id y, si la grilla tiene la columna de etiqueta, la etiqueta.
+  /// Aplica a la fila las claves adicionales que trae la opción elegida además de id y etiqueta (ej: subcuenta, nombreCuenta, cuentaId).
+  void _aplicarClavesAdicionales(Map<String, String> oElegido) {
+    for (final MapEntry<String, String> oEntrada in oElegido.entries) {
+      if (oEntrada.key == 'id' || oEntrada.key == 'etiqueta') continue;
+      widget.funcAlCambiar(oEntrada.key, oEntrada.value);
+    }
+  }
+
+  /// Limpia la celda: el id, la etiqueta (si la grilla tiene la columna) y las claves de limpieza del campo (listClavesLimpieza).
   void _borrar() {
     widget.funcAlCambiar(widget.oCampo.sClave, '');
     if (widget.sClaveEtiqueta != null) widget.funcAlCambiar(widget.sClaveEtiqueta!, '');
+    for (final String sClave in widget.oCampo.listClavesLimpieza) {
+      widget.funcAlCambiar(sClave, '');
+    }
   }
 
   @override
@@ -855,4 +902,234 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
     );
   }
 }
+
+
+/// Celda asistida escribible de la grilla de detalles: columnas con funcBuscarAsistida y funcResolverAsistida (ej: Cuenta N° de Asientos).
+///
+/// El usuario escribe el código libremente; al salir de la celda se resuelve en silencio (funcResolverAsistida, sin ventana) y se aplican a la fila las claves que devuelva
+/// (ej: subcuenta, nombreCuenta, cuentaId). Con la celda vacía, ENTER o un toque abren la búsqueda asistida; con texto, ENTER avanza a la celda siguiente como TAB (regla 26) y la
+/// "X" limpia la celda junto con las claves de limpieza del campo (listClavesLimpieza).
+class ClaseCeldaAsistidaEscribible extends StatefulWidget {
+  const ClaseCeldaAsistidaEscribible({
+    super.key,
+    required this.bHabilitado,
+    required this.funcAlCambiar,
+    required this.mapValores,
+    required this.oCampo,
+    required this.oControl,
+    required this.sIdioma,
+    required this.sValor,
+  });
+
+  final bool bHabilitado;
+
+  /// Cambia el valor de una clave de la fila (el código escrito o las claves resueltas).
+  final void Function(String sClave, String sValor) funcAlCambiar;
+
+  /// Valores internos del formulario (cabecera + fila): contexto de la búsqueda y de la resolución.
+  final Map<String, String> mapValores;
+
+  final ClaseCampoAbm oCampo;
+
+  final TextEditingController oControl;
+
+  final String sIdioma;
+
+  /// Valor guardado de la celda en la fila (para mostrar la "X").
+  final String sValor;
+
+  @override
+  State<ClaseCeldaAsistidaEscribible> createState() => ClaseEstadoCeldaAsistidaEscribible();
+}
+
+class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribible> {
+
+  final FocusNode oFoco = FocusNode();
+
+  /// true si la celda tenía el foco en la última notificación de su FocusNode: solo se reacciona cuando el foco realmente cambia (gana o pierde).
+  bool _bTeniaFoco = false;
+
+  /// true mientras hay una resolución en curso (evita resoluciones encadenadas por los cambios que aplica).
+  bool _bResolviendo = false;
+
+  @override
+  void initState() {
+    super.initState();
+    oFoco.addListener(_alCambiarFoco);
+  }
+
+  @override
+  void dispose() {
+    oFoco.removeListener(_alCambiarFoco);
+    oFoco.dispose();
+    super.dispose();
+  }
+
+  /// La búsqueda asistida solo se abre con la celda vacía: si ya hay un código escrito, el usuario debe limpiarlo con la "X".
+  bool _getPuedeBuscar() => widget.bHabilitado && widget.oControl.text.trim().isEmpty;
+
+  void _alCambiarFoco() {
+    final bool bTieneFoco = oFoco.hasFocus;
+    if (bTieneFoco == _bTeniaFoco) return;
+    _bTeniaFoco = bTieneFoco;
+    if (!bTieneFoco) {
+      _completarCeros();
+      _resolver();
+    }
+  }
+
+  /// Completa con ceros a la izquierda al salir de la celda (regla de las subcuentas, igual que ClaseCampoFormulario: '1' → '00001'): la fila y el control quedan con los 5 dígitos.
+  void _completarCeros() {
+    if (!widget.oCampo.bCompletarCeros || !widget.bHabilitado || !mounted) return;
+    final String sTexto = widget.oControl.text.trim();
+    if (sTexto.isEmpty) return;
+    final String sCompletado = funcCompletarCeros(sTexto, widget.oCampo.iAnchoCaracteres);
+    if (sCompletado != widget.oControl.text) widget.funcAlCambiar(widget.oCampo.sClave, sCompletado);
+  }
+
+  /// Resolución silenciosa al salir de la celda: si hay texto, se pide la resolución al campo y se aplican las claves que devuelva. No muestra ventanas: los errores de
+  /// resolución se informan al grabar (en la validación del registro).
+  Future<void> _resolver() async {
+    final Future<Map<String, String>?> Function(Map<String, String>, String)? funcResolver = widget.oCampo.funcResolverAsistida;
+    if (funcResolver == null || _bResolviendo || !widget.bHabilitado || !mounted) return;
+    final String sTexto = widget.oControl.text.trim();
+    if (sTexto.isEmpty) return;
+    // El contexto lleva el texto recién escrito en la celda (puede no estar todavía en mapValores si el cuadro no se redibujó).
+    final Map<String, String> mapContexto = <String, String>{
+      ...widget.mapValores,
+      widget.oCampo.sClave: sTexto,
+    };
+    _bResolviendo = true;
+    try {
+      final Map<String, String>? mapCambios = await funcResolver(mapContexto, sTexto);
+      if (!mounted || mapCambios == null) return;
+      for (final MapEntry<String, String> oEntrada in mapCambios.entries) {
+        widget.funcAlCambiar(oEntrada.key, oEntrada.value);
+      }
+    } finally {
+      _bResolviendo = false;
+    }
+  }
+  /// ENTER: con la celda vacía abre la búsqueda asistida; con texto pasa el foco a la celda siguiente igual que TAB (regla 26, ver [funcAvanzarFocoComoTab]).
+  void _alEnter() {
+    if (_getPuedeBuscar()) {
+      _abrirBusquedaAsistida();
+      return;
+    }
+    funcAvanzarFocoComoTab(oFoco);
+  }
+
+  Future<void> _abrirBusquedaAsistida() async {
+    final List<Map<String, String>>? listOpciones = await widget.oCampo.funcBuscarAsistida!.call(widget.mapValores);
+    if (!mounted) return;
+    if (listOpciones == null || listOpciones.isEmpty) {
+      await funcMostrarInformacion(
+        context,
+        widget.sIdioma,
+        ClaseIdiomas.getTexto('aplicacion', widget.sIdioma),
+        ClaseIdiomas.getTexto('abmNoEncontrado', widget.sIdioma),
+      );
+      return;
+    }
+    final Map<String, String>? oElegido = await funcMostrarDialogoBuscarAsistido(
+      context,
+      widget.sIdioma,
+      widget.oCampo.sTituloBuscar ?? widget.oCampo.sEtiqueta,
+      listOpciones,
+    );
+    if (!mounted || oElegido == null) return;
+    _bResolviendo = true;                             // la opción elegida ya trae las claves resueltas: no hay que volver a resolver al salir
+    try {
+      widget.funcAlCambiar(widget.oCampo.sClave, oElegido['id'] ?? '');
+      for (final MapEntry<String, String> oEntrada in oElegido.entries) {
+        if (oEntrada.key == 'id') continue;
+        widget.funcAlCambiar(oEntrada.key, oEntrada.value);
+      }
+    } finally {
+      _bResolviendo = false;
+    }
+    // Foco a la celda siguiente tras elegir, con la misma regla que ENTER/TAB (la ventana ya terminó de cerrarse y el foco volvió a esta celda).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) funcAvanzarFocoComoTab(oFoco);
+    });
+  }
+
+  /// Limpia la celda: la clave del campo y las claves de limpieza (ej: subcuenta, nombreCuenta y cuentaId al limpiar la cuenta).
+  void _borrar() {
+    widget.funcAlCambiar(widget.oCampo.sClave, '');
+    for (final String sClave in widget.oCampo.listClavesLimpieza) {
+      widget.funcAlCambiar(sClave, '');
+    }
+  }
+
+  @override
+  Widget build(BuildContext oContexto) {
+    final bool bPuedeBuscar = _getPuedeBuscar();
+    return TextField(
+      controller      : widget.oControl,
+      enabled         : widget.bHabilitado,
+      focusNode       : oFoco,
+      style           : widget.bHabilitado
+          ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
+              color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
+          : ClaseGenEstilosTexto.textoCampo(oContexto),
+      inputFormatters : _getFormateadores(),
+      onChanged       : (String sValor) => widget.funcAlCambiar(widget.oCampo.sClave, sValor),
+      onSubmitted     : (_) => _alEnter(),
+      onTap           : bPuedeBuscar ? () => _abrirBusquedaAsistida() : null,
+      decoration      : InputDecoration(
+        isDense   : true,
+        filled    : true,
+        hintText  : widget.oCampo.sHint ?? ClaseIdiomas.getTexto('campoPresioneEnter', widget.sIdioma),
+        hintStyle : ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
+            color: ClaseGenTemas.colorTextoHintCampo(oContexto)),
+        fillColor : widget.bHabilitado
+            ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
+            : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
+        suffixIcon : (widget.bHabilitado && widget.sValor.isNotEmpty)
+            ? _construirBotonBorrar()
+            : null,
+        suffixIconConstraints : const BoxConstraints(
+          minWidth : ClaseGenLayout.dAnchoSuffixBorrar,
+          maxWidth : ClaseGenLayout.dAnchoSuffixBorrar,
+        ),
+        contentPadding : const EdgeInsets.symmetric(
+          horizontal : ClaseGenEspacios.dEspacio08,
+          vertical   : ClaseGenEspacios.dEspacio08,
+        ),
+        border : const OutlineInputBorder(),
+      ),
+    );
+  }
+
+  /// Formateadores de entrada (regla de ClaseCampoFormulario): los campos numéricos sin decimales aceptan solo dígitos; todos se limitan a su ancho en caracteres.
+  List<TextInputFormatter> _getFormateadores() {
+    return <TextInputFormatter>[
+      if (widget.oCampo.oTipo == EnumTipoCampoAbm.numero && !widget.oCampo.bTieneDecimales)
+        FilteringTextInputFormatter.digitsOnly,
+      if (widget.oCampo.iAnchoCaracteres > 0)
+        LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres),
+    ];
+  }
+
+  /// "X" para limpiar la celda, igual que en la celda asistida de solo lectura.
+  Widget _construirBotonBorrar() {
+    return ExcludeFocus(
+      excluding : true,
+      child     : Tooltip(
+        message : ClaseIdiomas.getTexto('borrarCampo', widget.sIdioma),
+        child   : GestureDetector(
+          onTap    : _borrar,
+          behavior : HitTestBehavior.opaque,
+          child    : const Padding(
+            padding : EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child   : Icon(Icons.close, size: 16),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
 

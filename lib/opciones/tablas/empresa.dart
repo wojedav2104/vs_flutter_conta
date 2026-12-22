@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
+import '../../generales/modelos/sesion.dart';
 import '../../generales/preferencias/preferencias.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
@@ -25,12 +26,14 @@ class ClaseEmpresa extends StatefulWidget {
 
   final ClasePreferencias oPreferencias;
 
-  /// Valor del campo 'pais' en los datos de prueba (es también el valor por defecto del campo).
+  /// País (código de paises.json) que se usa mientras la sesión todavía no informó el país de la Base de Datos conectada.
   static const String sPaisDefecto = 'PRY';
 
-  /// País del registro único de la Empresa. Por ahora devuelve sPaisDefecto; cuando haya conexión con la Base de Datos devolverá el país grabado en la tabla Empresa.
+  /// País de la Base de Datos conectada: lo envía el backend en el login y es el país al que pertenece el plan de cuentas que se muestra. Si la sesión todavía tiene su valor
+  /// predefinido (arranque previo al login) devuelve sPaisDefecto.
   static String getPaisElegido() {
-    return sPaisDefecto;
+    final String sPais = ClaseSesion.getPais();
+    return sPais.isEmpty ? sPaisDefecto : sPais;
   }
 
   @override
@@ -245,7 +248,7 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
         sClave             : 'departamento',
         sEtiqueta          : ClaseIdiomas.getTexto('empDepartamento', sIdioma),
         sGrupo             : 'empGrupoGenerales',
-        sHint              : 'Se completa al elegir la Localidad',
+        sHint              : ClaseIdiomas.getTexto('catHintDepartamento', sIdioma),
       ),
       ClaseCampoAbm(
         bObligatorio      : true,

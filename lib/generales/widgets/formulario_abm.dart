@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../idiomas/idiomas.dart';
@@ -5,6 +7,7 @@ import '../modelos/campo_abm.dart';
 import '../preferencias/preferencias.dart';
 import '../utilitarios/formatos.dart';
 import 'abm_comun.dart';
+import 'registro_grabado.dart';
 import 'ventana_mensaje.dart';
 
 
@@ -51,8 +54,8 @@ class ClaseFormularioAbm extends StatefulWidget {
   /// Etiqueta personalizada de cada pestaña de grupo (opcional). Recibe la clave del grupo; si no se provee, se usa el texto traducido de la clave.
   final String Function(String sClaveGrupo)? funcEtiquetaGrupo;
 
-  /// Validación cruzada del registro completo (o null si es válido).
-  final String? Function(Map<String, dynamic> oRegistro)? funcValidarRegistro;
+  /// Validación cruzada del registro completo (o null si es válido). Devuelve FutureOr porque las pantallas que consultan la Base de Datos deben llamar a ClaseCanValidar (async).
+  final FutureOr<String?> Function(Map<String, dynamic> oRegistro)? funcValidarRegistro;
 
   /// Al perder el foco de un campo, devuelve la clave del campo al que hay que mover el foco (o null si no hay que moverlo). Recibe la clave del campo que perdió el foco y los valores actuales del formulario.
   final String? Function(String sClave, Map<String, String> mapValores)? funcSiguienteFoco;
@@ -96,6 +99,10 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
 
   Map<String, String> mapValores = <String, String>{};
 
+  /// Registro enviado al backend mientras la grabación está en curso: evita que didUpdateWidget re-seleccione el primer registro cuando el padre recarga la lista
+  /// (el registro grabado lo selecciona grabar() al volver del backend).
+  Map<String, dynamic>? _oGrabadoPendiente;
+
   @override
   void initState() {
     super.initState();
@@ -109,6 +116,7 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   void didUpdateWidget(covariant ClaseFormularioAbm oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!bModoEdicion && !identical(widget.listRegistros, oldWidget.listRegistros)) {
+      if (_oGrabadoPendiente != null) return;         // lo resuelve grabar() al volver del backend
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() {
@@ -187,14 +195,20 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
 
     if (oRespuesta != EnumRespuestaConfirmacion.si || !mounted) return;
 
+    // Si el padre recargó la lista desde el backend, la fila ya no está: no se quita también acá (se quitaría una fila de más).
+    bool bListaRecargada = false;
     if (widget.funcBorrar != null) {
+      final List<Map<String, dynamic>> listAntes = widget.listRegistros;
       final String? sErrorBackend = await widget.funcBorrar!(widget.listRegistros[iRegistro]);
       if (sErrorBackend != null) { await _mostrarError(sErrorBackend); return; }
       if (!mounted) return;
+      await WidgetsBinding.instance.endOfFrame;       // deja que el padre aplique la lista recargada
+      if (!mounted) return;
+      bListaRecargada = !identical(widget.listRegistros, listAntes);
     }
 
     setState(() {
-      widget.listRegistros.removeAt(iRegistro);
+      if (!bListaRecargada) widget.listRegistros.removeAt(iRegistro);
       mapValores   = <String, String>{};
       iRegistro    = -1;
       iRegistroAnterior = -1;
@@ -247,8 +261,8 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       }
     }
 
-    // 2) Validación cruzada del registro.
-    final String? sError = widget.funcValidarRegistro
+    // 2) Validación cruzada del registro (puede ser async: validaciones con BD).
+    final String? sError = await widget.funcValidarRegistro
         ?.call(Map<String, dynamic>.from(mapValores));
     if (sError != null) {
       await _mostrarError(sError);
@@ -268,10 +282,16 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
         mapGrabar['_pk_servidor']      = 1;
         mapGrabar['_pk_identificador'] = 0;
       }
+      final Set<String> setPksAntes = ClaseRegistroGrabado.clavesPks(widget.listRegistros);
+      _oGrabadoPendiente = mapGrabar;
       final String? sErrorBackend = await widget.funcGrabar!(mapGrabar);
-      if (sErrorBackend != null) { await _mostrarError(sErrorBackend); return; }
+      if (sErrorBackend != null) { _oGrabadoPendiente = null; await _mostrarError(sErrorBackend); return; }
       if (!mounted) return;
-      setState(() { iRegistroAnterior = -1; bModoEdicion = false; iRegistro = -1; mapValores = <String, String>{}; });
+      // El padre pudo recargar la lista: se espera el fin del cuadro para ver la lista nueva y se deja seleccionado el registro que se grabó (regla UI/UX).
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      setState(() => _seleccionarGrabado(mapGrabar, setPksAntes));
+      _oGrabadoPendiente = null;
     } else {
       // Sin backend: agregar localmente (modo prueba).
       setState(() {
@@ -309,6 +329,18 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       mapValores   = _desdeRegistro(widget.listRegistros[iIndice]);
       bModoEdicion = false;
     });
+  }
+
+  /// Deja seleccionado el registro recién grabado dentro de la lista que recargó el padre (regla UI/UX: tras grabar se muestra el registro agregado o modificado, no el
+  /// primero). Si no se encuentra (ej: la recarga de la lista falló), se cierra la edición sin selección, como antes.
+  void _seleccionarGrabado(Map<String, dynamic> mapGrabar, Set<String> setPksAntes) {
+    final int iIndice = ClaseRegistroGrabado.indiceGrabado(widget.listRegistros, mapGrabar, setPksAntes);
+    iRegistroAnterior = -1;
+    bModoEdicion      = false;
+    iRegistro         = iIndice;
+    mapValores        = (iIndice >= 0)
+        ? _desdeRegistro(widget.listRegistros[iIndice])
+        : <String, String>{};
   }
 
   Map<String, String> _desdeRegistro(Map<String, dynamic> oRegistro) {

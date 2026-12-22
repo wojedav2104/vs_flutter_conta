@@ -6,6 +6,7 @@ import '../../generales/preferencias/preferencias.dart';
 import '../../generales/servicios/auth_service.dart';
 import '../../generales/servicios/conta_service.dart';
 import '../../generales/validaciones/cap_validar.dart';
+import '../../generales/validaciones/can_validar.dart';
 import '../../generales/varios/listas.dart';
 import '../../generales/widgets/formulario_abm.dart';
 
@@ -140,22 +141,27 @@ class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
 
   // ── Validación, grabación y borrado ──────────────────────────────────────
 
-  /// Al menos una de las 16 cuentas debe estar asignada (decisión del usuario, 20-dic-2026).
+  /// Al menos una de las 16 cuentas debe estar asignada (decisión del usuario, 20-dic-2026); la regla está en ClaseCapValidar.
   String? _validarRegistro(Map<String, dynamic> oRegistro) {
-    int iAsignadas = 0;
-    for (final String sClave in listClavesCuenta) {
-      if ((oRegistro[sClave] ?? '').toString().trim().isNotEmpty) iAsignadas++;
-    }
-    if (iAsignadas == 0) return ClaseIdiomas.getTexto('ctaErrSinCuentas', getIdioma());
-    return null;
+    final List<String> listCuentas = <String>[
+      for (final String sClave in listClavesCuenta) (oRegistro[sClave] ?? '').toString(),
+    ];
+    return ClaseCapValidar.validarAlMenosUnaCuentaAsignada(listCuentas, getIdioma());
   }
 
   Future<String?> _grabarCuentaAsignada(Map<String, dynamic> mapValores) async {
-    final String sIdioma    = getIdioma();
-    final int    iEjercicio = int.tryParse((mapValores['ejercicio'] ?? '').toString().trim()) ?? 0;
-    final int    iSucursal  = int.tryParse((mapValores['sucursal']  ?? '').toString().trim()) ?? 0;
-    if (iEjercicio <= 0) return ClaseIdiomas.getTexto('ctaErrEjercicio', sIdioma);
-    if (iSucursal  <= 0) return ClaseIdiomas.getTexto('ctaErrSucursal',  sIdioma);
+    final String sIdioma = getIdioma();
+
+    final String? sErrorEjercicio = ClaseCapValidar.validarEnteroPositivo(
+      (mapValores['ejercicio'] ?? '').toString(), ClaseIdiomas.getTexto('ctaEjercicio', sIdioma), sIdioma);
+    if (sErrorEjercicio != null) return sErrorEjercicio;
+
+    final String? sErrorSucursal = ClaseCapValidar.validarEnteroPositivo(
+      (mapValores['sucursal'] ?? '').toString(), ClaseIdiomas.getTexto('ctaSucursal', sIdioma), sIdioma);
+    if (sErrorSucursal != null) return sErrorSucursal;
+
+    final int iEjercicio = int.tryParse((mapValores['ejercicio'] ?? '').toString().trim()) ?? 0;
+    final int iSucursal  = int.tryParse((mapValores['sucursal']  ?? '').toString().trim()) ?? 0;
 
     final Map<String, dynamic> oDatos = <String, dynamic>{
       'identificador' : (mapValores['_pk_identificador'] as int?) ?? 0,
@@ -164,21 +170,16 @@ class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
       for (final String sClave in listClavesCuenta) sClave: int.tryParse((mapValores[sClave] ?? '').toString().trim()) ?? 0,
     };
 
-    // Las cuentas elegidas deben pertenecer al Plan del ejercicio y la sucursal del registro. Es el caso en que el usuario cambió
-    // el ejercicio o la sucursal después de elegir las cuentas: se avisa antes de grabar (el backend también lo valida).
-    final Set<int> setIdsAsignadas = <int>{
+    // Las cuentas elegidas deben pertenecer al Plan del ejercicio y la sucursal del registro (validación con BD: ClaseCanValidar). Es el caso en que el usuario
+    // cambió el ejercicio o la sucursal después de elegir las cuentas: se avisa antes de grabar (el backend también lo valida).
+    final List<int> listIdsAsignadas = <int>[
       for (final String sClave in listClavesCuenta)
         if ((oDatos[sClave] as int) > 0) oDatos[sClave] as int,
-    };
-    if (setIdsAsignadas.isNotEmpty) {
+    ];
+    if (listIdsAsignadas.isNotEmpty) {
       final List<Map<String, dynamic>> lstPlan = await _oContaService.listarCuentas(ejercicio: iEjercicio, sucursal: iSucursal);
-      if (lstPlan.isNotEmpty) {
-        final Set<int> setIdsPlan = lstPlan
-            .where((Map<String, dynamic> o) => (o['asentable'] ?? ClaseSiNo.no).toString().trim() == ClaseSiNo.si)
-            .map((Map<String, dynamic> o) => (o['identificador'] as num?)?.toInt() ?? 0)
-            .toSet();
-        if (!setIdsAsignadas.every(setIdsPlan.contains)) return ClaseIdiomas.getTexto('ctaErrCuentaNoPertenece', sIdioma);
-      }
+      final String? sErrorPlan = await ClaseCanValidar.validarCuentasAsignadasEnPlan(listIdsAsignadas, lstPlan, sIdioma);
+      if (sErrorPlan != null) return sErrorPlan;
     }
 
     final String? sError = await _oContaService.grabarCuentaAsignada(oDatos);
@@ -189,7 +190,8 @@ class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
   Future<String?> _borrarCuentaAsignada(Map<String, dynamic> oRegistro) async {
     final int iServidor      = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
     final int iIdentificador = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
-    if (iServidor <= 0 || iIdentificador <= 0) return ClaseIdiomas.getTexto('ctaRegistroInvalido', getIdioma());
+    final String? sErrorRegistro = ClaseCapValidar.validarRegistroParaBorrar(iServidor, iIdentificador, getIdioma());
+    if (sErrorRegistro != null) return sErrorRegistro;
     final String? sError = await _oContaService.borrarCuentaAsignada(iServidor, iIdentificador);
     if (sError == null) await _cargarCuentasAsignadas();
     return sError;
@@ -241,7 +243,7 @@ class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
 
       ClaseCampoAbm(
         bObligatorio      : true,
-        iAnchoCaracteres  : 44,
+        iAnchoCaracteres  : 47,
         oTipo             : EnumTipoCampoAbm.texto,
         sClave            : 'sucursal',
         sClaveEtiqueta    : 'sucursalEtiqueta',

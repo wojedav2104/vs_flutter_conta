@@ -6,7 +6,6 @@ import '../../generales/preferencias/preferencias.dart';
 import '../../generales/widgets/formulario_cabecera_detalle.dart';
 
 import 'retenciones_clientes_campos.dart';
-import 'retenciones_clientes_datos.dart';
 import 'retenciones_clientes_logica.dart';
 
 /// Pantalla de Retenciones a Clientes (cabecera + grilla editable de detalles).
@@ -15,10 +14,10 @@ import 'retenciones_clientes_logica.dart';
 /// detalles se muestra en la pestaña Detalles, debajo de los importes, y las
 /// filas del asiento generado quedan en la clave 'detalles'.
 ///
-/// La especificación de los campos vive en retenciones_clientes_campos.dart,
+/// La especificación de los campos vive en retenciones_clientes_campos.dart y
 /// los auto-cálculos y las validaciones cruzadas en
-/// retenciones_clientes_logica.dart y los datos de prueba en
-/// retenciones_clientes_datos.dart.
+/// retenciones_clientes_logica.dart. La pantalla todavía no tiene endpoints en
+/// ContaService: la lista arranca vacía hasta conectar con la Base de Datos.
 class ClaseRetencionesClientes extends StatefulWidget {
 
   const ClaseRetencionesClientes({
@@ -36,14 +35,13 @@ class ClaseEstadoRetencionesClientes extends State<ClaseRetencionesClientes> {
 
   late final List<ClaseCampoAbm>        listCamposCabecera;
   late final List<ClaseCampoAbm>        listCamposDetalle;
-  late final List<Map<String, dynamic>> listRegistros;
+  List<Map<String, dynamic>>           listRegistros = <Map<String, dynamic>>[];
 
   @override
   void initState() {
     super.initState();
     listCamposCabecera = ClaseRetencionesClientesCampos.crearCamposCabecera(getIdioma());
     listCamposDetalle  = ClaseRetencionesClientesCampos.crearCamposDetalle(getIdioma());
-    listRegistros      = ClaseRetencionesClientesDatos.crearRegistrosPrueba();
   }
 
   @override

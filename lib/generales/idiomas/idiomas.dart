@@ -9,6 +9,7 @@ import 'idiomas_general.dart';
 import 'idiomas_interfaz.dart';
 import 'idiomas_proveedores.dart';
 import 'idiomas_retenciones.dart';
+import 'idiomas_servicios.dart';
 import 'idiomas_sucursales.dart';
 import 'idiomas_timbrados.dart';
 import 'idiomas_validaciones.dart';
@@ -24,6 +25,7 @@ abstract final class ClaseIdiomas {
     ...ClaseIdiomasGeneral.mapEs,
     ...ClaseIdiomasInterfaz.mapEs,
     ...ClaseIdiomasValidaciones.mapEs,
+    ...ClaseIdiomasServicios.mapEs,
     ...ClaseIdiomasCatalogos.mapEs,
     ...ClaseIdiomasAsientos.mapEs,
     ...ClaseIdiomasEmpresa.mapEs,
@@ -42,6 +44,7 @@ abstract final class ClaseIdiomas {
     ...ClaseIdiomasGeneral.mapFr,
     ...ClaseIdiomasInterfaz.mapFr,
     ...ClaseIdiomasValidaciones.mapFr,
+    ...ClaseIdiomasServicios.mapFr,
     ...ClaseIdiomasCatalogos.mapFr,
     ...ClaseIdiomasAsientos.mapFr,
     ...ClaseIdiomasEmpresa.mapFr,

@@ -57,7 +57,6 @@ abstract final class ClaseIdiomasVentas {
     'venTipoDoc13'            : 'Boleto o Ticket de Transporte Aéreo',
     'venTipoDoc14'            : 'Entrada a espectáculos públicos',
     // ── Validaciones cruzadas ────────────────────────────────────────────
-    'venErrorMarangatu'       : 'El Total del comprobante debe ser igual a la suma del Debe para enviar a Marangatú',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -116,7 +115,6 @@ abstract final class ClaseIdiomasVentas {
     'venTipoDoc13'            : 'Billet ou ticket de transport aérien',
     'venTipoDoc14'            : 'Billet d\'entrée à des spectacles publics',
     // ── Validations croisées ─────────────────────────────────────────────
-    'venErrorMarangatu'       : 'Le Total du document doit être égal à la somme du Doit pour envoyer à Marangatú',
   };
 
 }

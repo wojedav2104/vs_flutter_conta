@@ -1,9 +1,0 @@
-RUTA ORIGINAL: assets/datos/paises.json
-PARTE 1 DE 1
----
-[
-  { "codigo": "FRA", "clave": "paisFrancia" },
-  { "codigo": "PRY", "clave": "paisParaguay" },
-  { "codigo": "PER", "clave": "paisPeru" }
-]
-

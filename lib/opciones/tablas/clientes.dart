@@ -133,7 +133,8 @@ class ClaseEstadoClientes extends State<ClaseClientes> {
   Future<String?> _borrarCliente(Map<String, dynamic> oRegistro) async {
     final int iServidor = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
     final int iIdenti   = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
-    if (iServidor <= 0 || iIdenti <= 0) return ClaseIdiomas.getTexto('cliRegistroInvalido', getIdioma());
+    final String? sErrorRegistro = ClaseCapValidar.validarRegistroParaBorrar(iServidor, iIdenti, getIdioma());
+    if (sErrorRegistro != null) return sErrorRegistro;
     final String? sError = await _oContaService.borrarCliente(iServidor, iIdenti);
     if (sError == null) await _cargarClientes();
     return sError;

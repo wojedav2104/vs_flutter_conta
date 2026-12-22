@@ -89,13 +89,15 @@ class _ClaseEstadoLogin extends State<ClaseLogin> {
     final String sEmpresa    = oControlEmpresa.text.trim();
     final String sNombre     = oControlNombre.text.trim();
 
-    if (sEmpresa.isEmpty || sNombre.isEmpty || sContrasena.isEmpty) {
+    final String? sErrorCredenciales =
+        ClaseCapValidar.validarCredencialesLogin(sEmpresa, sNombre, sContrasena, sIdioma);
+    if (sErrorCredenciales != null) {
       if (!mounted) return;
       await funcMostrarError(
         context,
         sIdioma,
         ClaseIdiomas.getTexto('aplicacion', sIdioma),
-        ClaseIdiomas.getTexto('campoObligatorio', sIdioma),
+        sErrorCredenciales,
       );
       return;
     }

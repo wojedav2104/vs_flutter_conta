@@ -110,29 +110,22 @@ abstract final class ClaseVentasLogica {
 
     // Cantidad de cuotas: solo se escribe en Factura Crédito (1 a 240).
     // En los demás tipos el campo está deshabilitado y vale 0.
-    final String sCuotas = (oRegistro['cantidadCuotas'] ?? '').toString().trim();
-    if (ClaseTipoDocumentoVentas.esFacturaCredito(sTipoDoc)) {
-      if (sCuotas.isEmpty) {
-        return ClaseCapValidar.validarObligatorio(sCuotas,
-            ClaseIdiomas.getTexto('venCantidadCuotas', sIdioma), sIdioma);
-      }
-      final String? sErrorCuotas = ClaseCapValidar.validarRangoEntero(sCuotas,
-          ClaseIdiomas.getTexto('venCantidadCuotas', sIdioma), 1, 240, sIdioma);
-      if (sErrorCuotas != null) return sErrorCuotas;
-    }
+    final String? sErrorCuotas = ClaseCapValidar.validarCuotasCredito(
+      (oRegistro['cantidadCuotas'] ?? '').toString(),
+      ClaseTipoDocumentoVentas.esFacturaCredito(sTipoDoc),
+      ClaseIdiomas.getTexto('venCantidadCuotas', sIdioma),
+      sIdioma,
+    );
+    if (sErrorCuotas != null) return sErrorCuotas;
 
-    // Timbrado: obligatorio de 8 dígitos solo si el Tipo de documento lleva
-    // la máscara 999-999-9999999; en blanco y deshabilitado en los demás casos.
-    final String sTimbrado = (oRegistro['timbrado'] ?? '').toString();
-    if (ClaseTipoDocumentoVentas.esConMascara(sTipoDoc)) {
-      if (sTimbrado.trim().isEmpty) {
-        return ClaseCapValidar.validarObligatorio(sTimbrado,
-            ClaseIdiomas.getTexto('venTimbrado', sIdioma), sIdioma);
-      }
-      final String? sErrorTimbrado = ClaseCapValidar.validarDigitosExactos(sTimbrado,
-          ClaseIdiomas.getTexto('venTimbrado', sIdioma), 8, sIdioma);
-      if (sErrorTimbrado != null) return sErrorTimbrado;
-    }
+    // Timbrado: obligatorio de 8 dígitos solo si el Tipo de documento lleva la máscara 999-999-9999999; en blanco y deshabilitado en los demás casos.
+    final String? sErrorTimbrado = ClaseCapValidar.validarTimbradoConMascara(
+      (oRegistro['timbrado'] ?? '').toString(),
+      ClaseTipoDocumentoVentas.esConMascara(sTipoDoc),
+      ClaseIdiomas.getTexto('venTimbrado', sIdioma),
+      sIdioma,
+    );
+    if (sErrorTimbrado != null) return sErrorTimbrado;
 
     // N° de documento: con máscara debe tener los 13 dígitos de
     // 999-999-9999999. Sin máscara el usuario escribe libremente
@@ -175,9 +168,8 @@ abstract final class ClaseVentasLogica {
       }
       final double dTotal = funcParsearNumero(
           (oRegistro['totalComprobante'] ?? '').toString()) ?? 0;
-      if ((dTotal - dDebe).abs() > 0.005) {
-        return ClaseIdiomas.getTexto('venErrorMarangatu', sIdioma);
-      }
+      final String? sErrorTotal = ClaseCapValidar.validarTotalIgualDebe(dTotal, dDebe, sIdioma);
+      if (sErrorTotal != null) return sErrorTotal;
     }
     return null;
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,10 +8,11 @@ import '../modelos/campo_abm.dart';
 import '../preferencias/preferencias.dart';
 import '../temas/espacios.dart';
 import '../utilitarios/formatos.dart';
+import '../validaciones/detalle_validar.dart';
 import 'abm_comun.dart';
 import 'campo_formulario.dart';
-import 'detalle_validar.dart';
 import 'grilla_detalles.dart';
+import 'registro_grabado.dart';
 import 'ventana_mensaje.dart';
 
 /// Formulario ABM con grilla editable de detalles (Asientos, Libro Compras y
@@ -20,10 +23,10 @@ import 'ventana_mensaje.dart';
 /// filas en la clave 'detalles'.
 ///
 /// La grilla editable vive en grilla_detalles.dart y las validaciones de
-/// detalle en detalle_validar.dart (ClaseDetalleValidar):
-///   · Cada fila con contenido valida sus campos ("Fila N: …").
-///   · Debe o Haber: uno solo de los dos por fila.
-///   · Al menos una fila de detalle.
+/// detalle en validaciones/detalle_validar.dart (ClaseDetalleValidar) y validaciones/cap_validar.dart:
+///   · Cada fila con importe valida sus campos ("Fila N: …").
+///   · Debe o Haber: uno solo de los dos por fila (al escribir uno se borra el otro).
+///   · Al menos una fila de detalle con importe (las filas sin importe se descartan al grabar).
 ///   · La suma del Debe debe ser igual a la suma del Haber.
 class ClaseFormularioCabeceraDetalle extends StatefulWidget {
 
@@ -66,8 +69,8 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
   /// fila y devuelve los campos a actualizar (o null si no hay cambios).
   final Map<String, String>? Function(Map<String, String> mapFila)? funcActualizarFila;
 
-  /// Validación cruzada del registro completo (cabecera + detalles).
-  final String? Function(Map<String, dynamic> oRegistro)? funcValidarRegistro;
+  /// Validación cruzada del registro completo (cabecera + detalles). Devuelve FutureOr porque las pantallas que consultan la Base de Datos deben llamar a ClaseCanValidar (async).
+  final FutureOr<String?> Function(Map<String, dynamic> oRegistro)? funcValidarRegistro;
 
   /// Campos de la cabecera.
   final List<ClaseCampoAbm> listCamposCabecera;
@@ -136,6 +139,10 @@ class ClaseEstadoFormularioCabeceraDetalle
 
   Map<String, String> mapValores = <String, String>{};
 
+  /// Registro enviado al backend mientras la grabación está en curso: evita que didUpdateWidget re-seleccione el primer registro cuando el padre recarga la lista
+  /// (el registro grabado lo selecciona grabar() al volver del backend).
+  Map<String, dynamic>? _oGrabadoPendiente;
+
   @override
   void initState() {
     super.initState();
@@ -145,6 +152,29 @@ class ClaseEstadoFormularioCabeceraDetalle
       iRegistro  = 0;
       mapValores = _desdeRegistro(widget.listRegistros[0]);
       _reemplazarDetalles(_desdeDetalles(widget.listRegistros[0]));
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ClaseFormularioCabeceraDetalle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!bModoEdicion && !identical(widget.listRegistros, oldWidget.listRegistros)) {
+      if (_oGrabadoPendiente != null) return;         // lo resuelve grabar() al volver del backend
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          if (widget.listRegistros.isEmpty) {
+            iRegistro  = -1;
+            mapValores = <String, String>{};
+            _reemplazarDetalles(<Map<String, String>>[]);
+          } else {
+            final Map<String, dynamic> oRegistro = widget.listRegistros[0];
+            iRegistro  = 0;
+            mapValores = _desdeRegistro(oRegistro);
+            _reemplazarDetalles(_desdeDetalles(oRegistro));
+          }
+        });
+      });
     }
   }
 
@@ -196,9 +226,14 @@ class ClaseEstadoFormularioCabeceraDetalle
   void agregar() {
     setState(() {
       mapValores = <String, String>{
-        for (final ClaseCampoAbm oCampo in widget.listCamposCabecera)
+        for (final ClaseCampoAbm oCampo in widget.listCamposCabecera) ...<String, String>{
           oCampo.sClave: oCampo.sValorDefecto ?? '',
+          if (oCampo.sClaveEtiqueta != null) oCampo.sClaveEtiqueta!: '',
+        },
       };
+      // Aplicar auto-cálculos iniciales (resolver etiquetas derivadas de sValorDefecto, ej: sucursal).
+      final Map<String, String>? mapActualizaciones = widget.funcActualizarCampos?.call(mapValores);
+      if (mapActualizaciones != null) mapValores.addAll(mapActualizaciones);
       _reemplazarDetalles(<Map<String, String>>[_crearFilaVacia()]);
       iRegistroAnterior = iRegistro;                    // para Cancelar
       iRegistro    = -1;
@@ -248,14 +283,20 @@ class ClaseEstadoFormularioCabeceraDetalle
 
     // Borrado contra el backend (si funcBorrar está definido): mismo patrón que
     // ClaseFormularioAbm. Si falla, error y NO se toca el estado local.
+    // Si el padre ya recargó la lista desde el backend, la fila no está: no se quita también acá (se quitaría una fila de más).
+    bool bListaRecargada = false;
     if (widget.funcBorrar != null) {
+      final List<Map<String, dynamic>> listAntes = widget.listRegistros;
       final String? sErrorBackend = await widget.funcBorrar!(widget.listRegistros[iRegistro]);
       if (sErrorBackend != null) { await _mostrarError(sErrorBackend); return; }
       if (!mounted) return;
+      await WidgetsBinding.instance.endOfFrame;       // deja que el padre aplique la lista recargada
+      if (!mounted) return;
+      bListaRecargada = !identical(widget.listRegistros, listAntes);
     }
 
     setState(() {
-      widget.listRegistros.removeAt(iRegistro);
+      if (!bListaRecargada) widget.listRegistros.removeAt(iRegistro);
       mapValores   = <String, String>{};
       _reemplazarDetalles(<Map<String, String>>[]);
       iRegistro         = -1;
@@ -321,7 +362,7 @@ class ClaseEstadoFormularioCabeceraDetalle
       }
     }
 
-    // 2) Filas de detalle (validación en detalle_validar.dart).
+    // 2) Filas de detalle (validación en validaciones/detalle_validar.dart).
     final String? sErrorDetalle = ClaseDetalleValidar.validarDetalles(
       listDetalles,
       widget.listCamposDetalle,
@@ -334,12 +375,12 @@ class ClaseEstadoFormularioCabeceraDetalle
       return;
     }
 
-    // 3) Validación cruzada del registro completo.
-    final List<Map<String, String>> listLimpias =
-        ClaseDetalleValidar.listDetallesLimpias(listDetalles);
+    // 3) Validación cruzada del registro completo (puede ser async: validaciones con BD).
+    final List<Map<String, String>> listLimpias = ClaseDetalleValidar.listDetallesLimpias(
+        listDetalles, widget.sClaveDebe, widget.sClaveHaber);
     final Map<String, dynamic> oRegistro = Map<String, dynamic>.from(mapValores)
       ..[ClaseFormularioCabeceraDetalle.sClaveDetalles] = listLimpias;
-    final String? sError = widget.funcValidarRegistro?.call(oRegistro);
+    final String? sError = await widget.funcValidarRegistro?.call(oRegistro);
     if (sError != null) {
       await _mostrarError(sError);
       return;
@@ -362,24 +403,31 @@ class ClaseEstadoFormularioCabeceraDetalle
         mapGrabar['_pk_servidor']      = 1;
         mapGrabar['_pk_identificador'] = 0;
       }
+      final Set<String> setPksAntes = ClaseRegistroGrabado.clavesPks(widget.listRegistros);
+      _oGrabadoPendiente = mapGrabar;
       final String? sErrorBackend = await widget.funcGrabar!(mapGrabar);
-      if (sErrorBackend != null) { await _mostrarError(sErrorBackend); return; }
+      if (sErrorBackend != null) { _oGrabadoPendiente = null; await _mostrarError(sErrorBackend); return; }
       if (!mounted) return;
+      // El padre pudo recargar la lista: se espera el fin del cuadro para ver la lista nueva y se deja seleccionado el registro grabado (regla UI/UX).
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      setState(() => _seleccionarGrabado(mapGrabar, setPksAntes));
+      _oGrabadoPendiente = null;
+    } else {
+      // 5) Estado local: cerrar la edición y reflejar el registro grabado (los
+      //    ceros ya se aplicaron en el paso 0).
+      setState(() {
+        _reemplazarDetalles(ClaseDetalleValidar.clonarDetalles(listLimpias));
+        if (iRegistro < 0) {
+          widget.listRegistros.add(oNuevo);
+          iRegistro = widget.listRegistros.length - 1;
+        } else {
+          widget.listRegistros[iRegistro] = oNuevo;
+        }
+        iRegistroAnterior = -1;
+        bModoEdicion      = false;
+      });
     }
-
-    // 5) Estado local: cerrar la edición y reflejar el registro grabado (los
-    //    ceros ya se aplicaron en el paso 0).
-    setState(() {
-      _reemplazarDetalles(ClaseDetalleValidar.clonarDetalles(listLimpias));
-      if (iRegistro < 0) {
-        widget.listRegistros.add(oNuevo);
-        iRegistro = widget.listRegistros.length - 1;
-      } else {
-        widget.listRegistros[iRegistro] = oNuevo;
-      }
-      iRegistroAnterior = -1;
-      bModoEdicion      = false;
-    });
     // Regla UI/UX: la ventana de "grabación exitosa" se cierra sola a los 3
     // segundos si el usuario no la cierra antes.
     await _mostrarInformacion(
@@ -446,6 +494,13 @@ class ClaseEstadoFormularioCabeceraDetalle
     });
   }
 
+  /// Clave de la columna opuesta en la fila: Debe → Haber y Haber → Debe (null si la clave no es ninguna de las dos).
+  String? _getClaveOpuesta(String sClave) {
+    if (sClave == widget.sClaveDebe)  return widget.sClaveHaber;
+    if (sClave == widget.sClaveHaber) return widget.sClaveDebe;
+    return null;
+  }
+
   void _alCambiarFila(int iFila, String sClave, String sValor) {
     String sSalida = sValor;
     for (final ClaseCampoAbm oCampo in widget.listCamposDetalle) {
@@ -463,12 +518,17 @@ class ClaseEstadoFormularioCabeceraDetalle
     }
     setState(() {
       listDetalles[iFila][sClave] = sSalida;
+      // Regla: el Debe y el Haber son excluyentes en la misma fila. Al escribir un importe (distinto de cero) en una columna se borra el de la otra.
+      final String? sClaveOpuesta = _getClaveOpuesta(sClave);
+      if (sClaveOpuesta != null && (funcParsearNumero(sSalida) ?? 0) != 0) {
+        listDetalles[iFila][sClaveOpuesta] = '';
+      }
       final Map<String, String>? mapActualizaciones =
           widget.funcActualizarFila?.call(listDetalles[iFila]);
-      if (mapActualizaciones != null) {
-        listDetalles[iFila].addAll(mapActualizaciones);
-        _sincronizarControles(iFila, listDetalles[iFila]);
-      }
+      if (mapActualizaciones != null) listDetalles[iFila].addAll(mapActualizaciones);
+      // Regla: las celdas muestran siempre el valor de la fila; si el valor cambió desde afuera (ej: resolución de la cuenta), el control se sincroniza. Mientras el usuario
+      // escribe, el texto del control ya coincide con el de la fila y no se toca (no se mueve el cursor).
+      _sincronizarControles(iFila, listDetalles[iFila]);
     });
   }
 
@@ -484,11 +544,34 @@ class ClaseEstadoFormularioCabeceraDetalle
     });
   }
 
+  /// Deja seleccionado el registro recién grabado dentro de la lista que recargó el padre (regla UI/UX: tras grabar se muestra el registro agregado o modificado, no el
+  /// primero). Si no se encuentra (ej: la recarga de la lista falló), se cierra la edición sin selección, como antes.
+  void _seleccionarGrabado(Map<String, dynamic> mapGrabar, Set<String> setPksAntes) {
+    final int iIndice = ClaseRegistroGrabado.indiceGrabado(widget.listRegistros, mapGrabar, setPksAntes);
+    iRegistroAnterior = -1;
+    bModoEdicion      = false;
+    iRegistro         = iIndice;
+    if (iIndice >= 0) {
+      final Map<String, dynamic> oRegistro = widget.listRegistros[iIndice];
+      mapValores = _desdeRegistro(oRegistro);
+      _reemplazarDetalles(_desdeDetalles(oRegistro));
+    } else {
+      mapValores = <String, String>{};
+      _reemplazarDetalles(<Map<String, String>>[]);
+    }
+  }
+
   Map<String, String> _desdeRegistro(Map<String, dynamic> oRegistro) {
-    return <String, String>{
-      for (final ClaseCampoAbm oCampo in widget.listCamposCabecera)
+    final Map<String, String> mapCargado = <String, String>{
+      for (final ClaseCampoAbm oCampo in widget.listCamposCabecera) ...<String, String>{
         oCampo.sClave: (oRegistro[oCampo.sClave] ?? '').toString(),
+        if (oCampo.sClaveEtiqueta != null) oCampo.sClaveEtiqueta!: (oRegistro[oCampo.sClaveEtiqueta] ?? '').toString(),
+      },
     };
+    // Auto-cálculos de la cabecera también al cargar un registro (ej: la etiqueta de la sucursal cuando el registro solo trae su identificador).
+    final Map<String, String>? mapActualizaciones = widget.funcActualizarCampos?.call(mapCargado);
+    if (mapActualizaciones != null) mapCargado.addAll(mapActualizaciones);
+    return mapCargado;
   }
 
   List<Map<String, String>> _desdeDetalles(Map<String, dynamic> oRegistro) {
@@ -610,20 +693,23 @@ class ClaseEstadoFormularioCabeceraDetalle
       sIdioma           : getIdioma(),
     );
     final Widget oCabecera = ClaseFormularioCampos(
-      key                 : _oLlaveFormulario,       // ← CAMBIO item 14
-      funcAlCambiarCampo  : _alCambiarCampo,
-      funcAlPerderFoco    : widget.funcAlPerderFoco,
-      funcEsHabilitado    : _getHabilitado,
+      key                        : _oLlaveFormulario,       // ← CAMBIO item 14
+      funcAlCambiarCampo         : _alCambiarCampo,
+      // Los campos asistidos de la cabecera (ej: Sucursal de Asientos) reciben la clave además del valor: la búsqueda asistida y la X escriben la clave del campo y la de su
+      // etiqueta (sucursal → sucursalEtiqueta), igual que en ClaseFormularioAbm.
+      funcAlCambiarCampoConClave : _alCambiarCampo,
+      funcAlPerderFoco           : widget.funcAlPerderFoco,
+      funcEsHabilitado           : _getHabilitado,
       // Regla UI/UX (Compras): la grilla de detalles se muestra dentro de su
       // pestaña, debajo de los campos del grupo.
-      funcExtraGrupo      : (widget.sGrupoConDetalles == null)
+      funcExtraGrupo             : (widget.sGrupoConDetalles == null)
           ? null
           : (String sGrupo) => (sGrupo == widget.sGrupoConDetalles)
               ? oGrilla
               : null,
-      listCampos          : listCabecera,
-      mapValores          : mapValores,
-      sIdioma             : getIdioma(),
+      listCampos                 : listCabecera,
+      mapValores                 : mapValores,
+      sIdioma                    : getIdioma(),
     );
 
     return ClaseAndamiajeAbm(

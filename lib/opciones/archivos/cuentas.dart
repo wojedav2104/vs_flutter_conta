@@ -13,6 +13,7 @@ import '../../generales/widgets/formulario_abm.dart';
 
 import '../../opciones/tablas/empresa.dart';
 
+
 /// Pantalla del Plan de Cuentas (ABM multi-registro, dos pestañas: Principal y Alternativo).
 ///
 /// Campos comunes arriba de las pestañas: Ejercicio + Sucursal.
@@ -220,31 +221,26 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
 
     final String sIdioma = getIdioma();
 
-    // ── Alternativo: opcional, pero si hay algún dato los 3 son obligatorios ─
-    final String sAltNum  = (oRegistro['altNumeroCuenta']    ?? '').toString().trim();
-    final String sAltSub  = (oRegistro['altNumeroSubcuenta'] ?? '').toString().trim();
-    final String sAltNom  = (oRegistro['altNombre']          ?? '').toString().trim();
-    final String sAltAsen = (oRegistro['altAsentable']       ?? '').toString().trim();
-    final bool bAltTieneAlgo = sAltNum.isNotEmpty
-                            || sAltSub.isNotEmpty
-                            || sAltNom.isNotEmpty
-                            || sAltAsen == ClaseSiNo.si;
-    if (bAltTieneAlgo) {
-      if (sAltNum.isEmpty || sAltNom.isEmpty) {
-        return ClaseIdiomas.getTexto('planErrAltIncompleto', sIdioma);
-      }
-    }
+    // ── Alternativo: opcional, pero si hay algún dato el Número de cuenta y el Nombre son obligatorios ─
+    final String? sErrorAlt = ClaseCapValidar.validarAlternativoCompleto(
+      (oRegistro['altNumeroCuenta']    ?? '').toString(),
+      (oRegistro['altNumeroSubcuenta'] ?? '').toString(),
+      (oRegistro['altNombre']          ?? '').toString(),
+      (oRegistro['altAsentable']       ?? '').toString(),
+      sIdioma,
+    );
+    if (sErrorAlt != null) return sErrorAlt;
 
-    // ── Cuenta superior: debe tener ID resuelto (la búsqueda por número se hace en memoria, en _calcularPadre; al backend viaja el ID) ─
+    // ── Cuenta superior: debe existir en la lista actual (validación en memoria, en ClaseCapValidar) ─
     for (final String sPrefijo in <String>['pri', 'alt']) {
-      final String sCuenta = (oRegistro['${sPrefijo}NumeroCuenta']    ?? '').toString().trim();
-      final String sSub    = (oRegistro['${sPrefijo}NumeroSubcuenta'] ?? '').toString().trim();
-      if (sCuenta.isEmpty && sSub.isEmpty) continue;
-      final int iNivel = ClaseCapValidar.contarGruposCuenta(sCuenta) + (sSub.isNotEmpty ? 1 : 0);
-      final String sPadreId = (oRegistro['${sPrefijo}CuentaSuperiorId'] ?? '').toString().trim();
-      if ((sSub.isNotEmpty || iNivel > 1) && sPadreId.isEmpty) {
-        return ClaseIdiomas.getTexto('planErrCuentaSuperiorNoExiste', sIdioma);
-      }
+      final String? sErrorPadre = ClaseCapValidar.validarCuentaSuperiorEnLista(
+        (oRegistro['${sPrefijo}NumeroCuenta']    ?? '').toString(),
+        (oRegistro['${sPrefijo}NumeroSubcuenta'] ?? '').toString(),
+        listRegistros,
+        sPrefijo,
+        sIdioma,
+      );
+      if (sErrorPadre != null) return sErrorPadre;
     }
 
     return null;
@@ -255,11 +251,17 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
 
   Future<String?> _grabarCuenta(Map<String, dynamic> mapValores) async {
 
+    final String sIdioma = getIdioma();
     final int iEjercicio = int.tryParse((mapValores['ejercicio'] ?? '').toString()) ?? 0;
     final int iSucursal  = int.tryParse((mapValores['sucursal']  ?? '').toString()) ?? 0;
 
-    if (iEjercicio <= 0) return 'Ejercicio inválido';
-    if (iSucursal  <= 0) return 'Sucursal es obligatoria';
+    final String? sErrorEjercicio = ClaseCapValidar.validarEnteroPositivo(
+      (mapValores['ejercicio'] ?? '').toString(), ClaseIdiomas.getTexto('planEjercicio', sIdioma), sIdioma);
+    if (sErrorEjercicio != null) return sErrorEjercicio;
+
+    final String? sErrorSucursal = ClaseCapValidar.validarEnteroPositivo(
+      (mapValores['sucursal'] ?? '').toString(), ClaseIdiomas.getTexto('planSucursal', sIdioma), sIdioma);
+    if (sErrorSucursal != null) return sErrorSucursal;
 
     final String sPriSub   = (mapValores['priNumeroSubcuenta'] ?? '').toString().trim();
     final String sAltNum   = (mapValores['altNumeroCuenta']    ?? '').toString().trim();
@@ -283,12 +285,6 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       'cuentaSuperiorAltId'   : int.tryParse((mapValores['altCuentaSuperiorId'] ?? '').toString()) ?? 0,
     };
 
-    // ignore: avoid_print
-    print('DEBUG _grabarCuenta: mapValores.priCuentaSuperiorId="${mapValores['priCuentaSuperiorId']}" oDatos.cuentaSuperiorId=${oDatos['cuentaSuperiorId']} oDatos.numeroCuenta="${oDatos['numeroCuenta']}" sub="${oDatos['numeroSubcuenta']}"');
-    // ignore: avoid_print
-    print('DEBUG listRegistros: ${listRegistros.map((Map<String, dynamic> o) => '${o['identificador']}|${o['priNumeroCuenta']}|${o['priNumeroSubcuenta']}').toList()}');
-        
-
     final String? sError = await _oContaService.grabarCuenta(oDatos);
     if (sError == null) {
       _iEjercicio = iEjercicio;
@@ -301,7 +297,8 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
   Future<String?> _borrarCuenta(Map<String, dynamic> oRegistro) async {
     final int iServidor      = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
     final int iIdentificador = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
-    if (iServidor <= 0 || iIdentificador <= 0) return 'Registro sin identificador';
+    final String? sErrorRegistro = ClaseCapValidar.validarRegistroParaBorrar(iServidor, iIdentificador, getIdioma());
+    if (sErrorRegistro != null) return sErrorRegistro;
     final String? sError = await _oContaService.borrarCuenta(iServidor, iIdentificador);
     if (sError == null) await _cargarCuentas();
     return sError;
@@ -366,10 +363,7 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
 
       ClaseCampoAbm(
         bObligatorio     : bPri,
-        funcValidarCampo : (sValor, sIdioma) {
-          if (sValor.trim().isEmpty) return null;  // vacío OK en alternativo
-          return ClaseCapValidar.validarLongitudMinima(sValor, ClaseIdiomas.getTexto('planNombre', sIdioma), 3, sIdioma);
-        },
+        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarLongitudMinimaOpcional(sValor, ClaseIdiomas.getTexto('planNombre', sIdioma), 3, sIdioma),
         iAnchoCaracteres : 40,
         oTipo            : EnumTipoCampoAbm.texto,
         sClave           : '${sPrefijo}Nombre',
