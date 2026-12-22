@@ -1,5 +1,6 @@
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
+import '../../generales/modelos/campo_subcuenta.dart';
 import '../../generales/modelos/documentos.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
@@ -343,13 +344,9 @@ abstract final class ClaseRetencionesClientesCampos {
         sEtiqueta        : ClaseIdiomas.getTexto('detCuenta', sIdioma),
         sHint            : ClaseIdiomas.getTexto('detHintCuenta', sIdioma),
       ),
-      ClaseCampoAbm(
-        bCompletarCeros  : true,
-        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarNumeroSubcuenta(sValor, ClaseIdiomas.getTexto('detSubcuenta', sIdioma), sIdioma),
-        iAnchoCaracteres : 5,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'subcuenta',
-        sEtiqueta        : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
+      ClaseCampoSubcuenta.crear(
+        sClave    : 'subcuenta',
+        sEtiqueta : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
       ),
       ClaseCampoAbm(
         bSiempreDeshabilitado : true,

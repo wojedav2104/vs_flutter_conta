@@ -3,6 +3,7 @@ import 'package:vs_conta/generales/utilitarios/formatos.dart';
 
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
+import '../../generales/modelos/campo_subcuenta.dart';
 import '../../generales/preferencias/preferencias.dart';
 import '../../generales/servicios/auth_service.dart';
 import '../../generales/servicios/conta_service.dart';
@@ -350,15 +351,10 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
         sHint                   : ClaseIdiomas.getTexto('planHintCuenta', sIdioma),
       ),
 
-      ClaseCampoAbm(
-        bCompletarCeros  : true,
-        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarNumeroSubcuenta(sValor, ClaseIdiomas.getTexto('planNumeroSubcuenta', sIdioma), sIdioma),
-        iAnchoCaracteres : 5,
-        oAlineacion      : EnumAlineacion.izquierda,
-        oTipo            : EnumTipoCampoAbm.numero,
-        sClave           : '${sPrefijo}NumeroSubcuenta',
-        sEtiqueta        : ClaseIdiomas.getTexto('planNumeroSubcuenta', sIdioma),
-        sGrupo           : sGrupo,
+      ClaseCampoSubcuenta.crear(
+        sClave    : '${sPrefijo}NumeroSubcuenta',
+        sEtiqueta : ClaseIdiomas.getTexto('planNumeroSubcuenta', sIdioma),
+        sGrupo    : sGrupo,
       ),
 
       ClaseCampoAbm(

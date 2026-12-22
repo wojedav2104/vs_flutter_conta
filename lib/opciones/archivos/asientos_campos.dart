@@ -1,5 +1,6 @@
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
+import '../../generales/modelos/campo_subcuenta.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
 
@@ -9,9 +10,9 @@ import '../../generales/validaciones/cap_validar.dart';
 /// mayor entre el de su control y el de su etiqueta, y la etiqueta se alinea a la derecha en los numéricos y a la izquierda en el resto); Comentarios va al final del formulario,
 /// después de los detalles (sClaveCampoAlPie de ClaseFormularioCabeceraDetalle).
 ///
-/// Detalle: Cuenta N° (asistida escribible: se escribe el número y se resuelve al salir, o ENTER/tap con la celda vacía abre la búsqueda), Subc. (numérica, igual que en Cuentas:
-/// solo dígitos, se completa con ceros a la izquierda y se valida entre 00001 y 99999), Nombre de la cuenta (deshabilitado, lo completa la cuenta), Debe, Haber y Concepto (columna
-/// expansible). El ID de la cuenta (cuentaId) viaja al backend en una columna oculta.
+/// Detalle: Cuenta N° (asistida escribible: se escribe el número y se resuelve al salir, o ENTER/tap con la celda vacía abre la búsqueda), Subc. (carácter, 5, igual que en
+/// Compras: solo dígitos entre 0 y 9, se completa con ceros a la izquierda al salir de la celda y se valida entre 00001 y 99999), Nombre de la cuenta (deshabilitado, lo completa
+/// la cuenta), Debe, Haber y Concepto (columna expansible). El ID de la cuenta (cuentaId) viaja al backend en una columna oculta.
 abstract final class ClaseAsientosCampos {
 
   /// Cabecera. Recibe los valores por defecto del ejercicio y de la sucursal (los del encabezado de la pantalla) y la búsqueda asistida de sucursales.
@@ -114,17 +115,13 @@ abstract final class ClaseAsientosCampos {
         sTituloBuscar        : ClaseIdiomas.getTexto('detCuenta', sIdioma),
       ),
 
-      ClaseCampoAbm(
-        bCompletarCeros      : true,
-        funcBuscarAsistida   : funcBuscarSubcuentas,
-        funcResolverAsistida : funcResolverSubcuenta,
-        funcValidarCampo     : (sValor, sIdioma) => ClaseCapValidar.validarNumeroSubcuenta(sValor, ClaseIdiomas.getTexto('detSubcuenta', sIdioma), sIdioma),
-        iAnchoCaracteres     : 5,
-        listClavesLimpieza   : const <String>['nombreCuenta'],
-        oAlineacion          : EnumAlineacion.izquierda,
-        oTipo                : EnumTipoCampoAbm.numero,
+      // Regla de la subcuenta en un solo lugar (ClaseCampoSubcuenta.crear): carácter, 5, solo dígitos, ceros a la izquierda, vacío o entre 00001 y 99999.
+      ClaseCampoSubcuenta.crear(
         sClave               : 'subcuenta',
         sEtiqueta            : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
+        funcBuscarAsistida   : funcBuscarSubcuentas,
+        funcResolverAsistida : funcResolverSubcuenta,
+        listClavesLimpieza   : const <String>['nombreCuenta'],
         sHint                : ClaseIdiomas.getTexto('detHintSubcuenta', sIdioma),
         sTituloBuscar        : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
       ),

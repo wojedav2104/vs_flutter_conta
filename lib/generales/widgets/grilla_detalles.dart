@@ -551,10 +551,37 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
 
   final FocusNode oFoco = FocusNode();
 
+  /// true si la celda tenía el foco en la última notificación de su FocusNode: solo se reacciona cuando el foco realmente cambia (gana o pierde).
+  bool _bTeniaFoco = false;
+
+  @override
+  void initState() {
+    super.initState();
+    oFoco.addListener(_alCambiarFoco);
+  }
+
   @override
   void dispose() {
+    oFoco.removeListener(_alCambiarFoco);
     oFoco.dispose();
     super.dispose();
+  }
+
+  void _alCambiarFoco() {
+    final bool bTieneFoco = oFoco.hasFocus;
+    if (bTieneFoco == _bTeniaFoco) return;
+    _bTeniaFoco = bTieneFoco;
+    if (!bTieneFoco) _completarCeros();
+  }
+
+  /// Completa con ceros a la izquierda al salir de la celda (regla de las subcuentas, igual que ClaseCampoFormulario: '1' → '00001'): la fila y el control quedan con los 5 dígitos.
+  /// La celda vacía queda vacía: nunca se convierte en '00000' (no es un valor válido).
+  void _completarCeros() {
+    if (!widget.oCampo.bCompletarCeros || !widget.bHabilitado || !mounted) return;
+    final String sTexto = widget.oControl.text.trim();
+    if (sTexto.isEmpty) return;
+    final String sCompletado = funcCompletarCeros(sTexto, widget.oCampo.iAnchoCaracteres);
+    if (sCompletado != widget.oControl.text) widget.funcAlCambiar(sCompletado);
   }
 
   @override
@@ -567,9 +594,12 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
           ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
               color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
           : ClaseGenEstilosTexto.textoCampo(oContexto),
-      inputFormatters : (widget.oCampo.iAnchoCaracteres > 0)
-          ? <TextInputFormatter>[LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres)]
-          : null,
+      inputFormatters : <TextInputFormatter>[
+        if (widget.oCampo.bSoloDigitos)
+          FilteringTextInputFormatter.digitsOnly,
+        if (widget.oCampo.iAnchoCaracteres > 0)
+          LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres),
+      ],
       onChanged       : widget.funcAlCambiar,
       onSubmitted     : (_) => funcAvanzarFocoComoTab(oFoco),   // ENTER = TAB (regla 26)
       decoration      : InputDecoration(
@@ -979,6 +1009,7 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
   }
 
   /// Completa con ceros a la izquierda al salir de la celda (regla de las subcuentas, igual que ClaseCampoFormulario: '1' → '00001'): la fila y el control quedan con los 5 dígitos.
+  /// La celda vacía queda vacía: nunca se convierte en '00000' (no es un valor válido).
   void _completarCeros() {
     if (!widget.oCampo.bCompletarCeros || !widget.bHabilitado || !mounted) return;
     final String sTexto = widget.oControl.text.trim();
@@ -1105,7 +1136,8 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
   /// Formateadores de entrada (regla de ClaseCampoFormulario): los campos numéricos sin decimales aceptan solo dígitos; todos se limitan a su ancho en caracteres.
   List<TextInputFormatter> _getFormateadores() {
     return <TextInputFormatter>[
-      if (widget.oCampo.oTipo == EnumTipoCampoAbm.numero && !widget.oCampo.bTieneDecimales)
+      if ((widget.oCampo.oTipo == EnumTipoCampoAbm.numero && !widget.oCampo.bTieneDecimales)
+          || widget.oCampo.bSoloDigitos)
         FilteringTextInputFormatter.digitsOnly,
       if (widget.oCampo.iAnchoCaracteres > 0)
         LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres),

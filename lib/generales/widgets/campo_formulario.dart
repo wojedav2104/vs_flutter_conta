@@ -188,7 +188,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     // Completa la fecha u hora según lo que alcanzó a teclear el usuario.
     if (widget.oCampo.oTipo == EnumTipoCampoAbm.fecha) _completarFecha();
     if (widget.oCampo.oTipo == EnumTipoCampoAbm.hora)  _completarHora();
-    // Completa con ceros a la izquierda al salir del campo (regla de subcuentas: '1' → '00001', '23' → '00023').
+    // Completa con ceros a la izquierda al salir del campo (regla de subcuentas: '1' → '00001', '23' → '00023'). El campo vacío queda vacío: nunca se convierte en '00000'.
     if (widget.oCampo.bCompletarCeros && widget.sValor.trim().isNotEmpty) {
       final String sCompletado = funcCompletarCeros(widget.sValor, widget.oCampo.iAnchoCaracteres);
       if (sCompletado != widget.sValor) {
@@ -807,7 +807,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
           ? (widget.oCampo.bTieneDecimales
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.number)
-          : null,
+          : (widget.oCampo.bSoloDigitos ? TextInputType.number : null),
       inputFormatters : _getFormateadores(bNumero),
       onChanged       : (String sValor) =>
           _alCambiarTexto(sValor, bConMascara: !bNumero),    // ← CAMBIO item 9
@@ -823,11 +823,13 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   List<TextInputFormatter>? _getFormateadores(bool bNumero) {
     if (!bNumero) {
-      return widget.oCampo.iAnchoCaracteres > 0
-          ? <TextInputFormatter>[
-              LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres),
-            ]
-          : null;
+      final List<TextInputFormatter> listFormatos = <TextInputFormatter>[
+        if (widget.oCampo.bSoloDigitos)
+          FilteringTextInputFormatter.digitsOnly,
+        if (widget.oCampo.iAnchoCaracteres > 0)
+          LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres),
+      ];
+      return listFormatos.isEmpty ? null : listFormatos;
     }
     // Número: decimales o enteros. El límite de dígitos es el de la máscara
     // (el ancho visual incluye los separadores de miles).

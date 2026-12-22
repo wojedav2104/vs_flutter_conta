@@ -562,8 +562,8 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// La subcuenta debe tener exactamente 5 dígitos, entre 00001 y 99999.
-  /// El valor tecleado con menos dígitos se completa con ceros a la izquierda antes de validar (regla: 1 → 00001, 123 → 00123).
+  /// Número de subcuenta: solo hay dos valores válidos (specs 02_01 y 02_02): (a) el campo totalmente vacío, que sigue vacío (nunca "00000", que no es válido) o (b) exactamente
+  /// 5 dígitos entre "00001" y "99999", ambos incluidos. El valor tecleado con menos dígitos se completa con ceros a la izquierda antes de validar (regla: 1 → 00001, 123 → 00123).
   static String? validarNumeroSubcuenta(
       String sValor, String sEtiqueta, String sIdioma) {
     final String sTexto = sValor.trim();

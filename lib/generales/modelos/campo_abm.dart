@@ -27,6 +27,7 @@ class ClaseCampoAbm {
     this.bObligatorio           = false,
     this.bOculto                = false,
     this.bSiempreDeshabilitado  = false,
+    this.bSoloDigitos           = false,
     this.bSoloLecturaPorRol     = false,
     this.bTieneDecimales        = false,    
     this.bVigencia              = false,
@@ -70,6 +71,11 @@ class ClaseCampoAbm {
   bool              bObligatorio;
   bool              bOculto;
   bool              bSiempreDeshabilitado;
+
+  /// true si el campo acepta solo dígitos entre "0" y "9" aunque sea de tipo texto (ej: Subc./número de subcuenta: carácter, 5 posiciones, solo dígitos y ceros a la
+  /// izquierda al salir del campo o al grabar). Para el número de subcuenta usar ClaseCampoSubcuenta.crear, que aplica la regla completa (vacío o entre 00001 y 99999).
+  bool              bSoloDigitos;
+
   bool              bSoloLecturaPorRol;
   bool              bTieneDecimales;
   bool              bVigencia;
