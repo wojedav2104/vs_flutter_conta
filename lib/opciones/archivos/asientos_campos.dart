@@ -1,6 +1,7 @@
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
 import '../../generales/modelos/campo_subcuenta.dart';
+import '../../generales/modelos/resolucion_asistida.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
 
@@ -96,8 +97,8 @@ abstract final class ClaseAsientosCampos {
   static List<ClaseCampoAbm> crearCamposDetalle({
     required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarCuentas,
     required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarSubcuentas,
-    required Future<Map<String, String>?> Function(Map<String, String> mapValores, String sTexto) funcResolverCuenta,
-    required Future<Map<String, String>?> Function(Map<String, String> mapValores, String sTexto) funcResolverSubcuenta,
+    required Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto) funcResolverCuenta,
+    required Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto) funcResolverSubcuenta,
     required String sIdioma,
   }) {
 

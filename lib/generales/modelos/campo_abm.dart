@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../temas/espacios.dart';
 import '../temas/estilos_textos.dart';
 import '../temas/layout.dart';
+import 'resolucion_asistida.dart';
 
 
 /// Alineación del contenido de la columna de un campo en la grilla lateral de registros de los formularios ABM.
@@ -132,10 +133,11 @@ class ClaseCampoAbm {
   final Future<List<Map<String, String>>?> Function(Map<String, String> mapValores)? funcBuscarAsistida;
 
   /// Resolución silenciosa del texto escrito en la celda asistida escribible de la grilla editable de detalles, al salir de la celda (sin ventana). Recibe los valores del formulario
-  /// (cabecera + fila) y el texto escrito; devuelve las claves de la fila a actualizar (ej: {cuenta: '1.01', subcuenta: '00001', nombreCuenta: 'Caja', cuentaId: '2'}) o null si no
-  /// hubo cambios. Si está definida, la celda se dibuja escribible (el usuario escribe el código) en lugar de solo lectura con búsqueda. Los errores de resolución no se muestran
-  /// aquí: se informan al grabar.
-  final Future<Map<String, String>?> Function(Map<String, String> mapValores, String sTexto)? funcResolverAsistida;
+  /// (cabecera + fila) y el texto escrito; devuelve el resultado de la resolución (ClaseResolucionAsistida): las claves de la fila a actualizar (ej: {cuenta: '1.01', subcuenta:
+  /// '00001', nombreCuenta: 'Caja', cuentaId: '2'}) o null si no hubo cambios, y bError = true cuando la resolución detectó un error (la pantalla muestra su ventana de aviso y,
+  /// al cerrarla, la celda recupera el foco: el foco permanece en el campo donde ocurrió el error y no se avanza a la celda siguiente). Si está definida, la celda se dibuja
+  /// escribible (el usuario escribe el código) en lugar de solo lectura con búsqueda.
+  final Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto)? funcResolverAsistida;
 
   // ── Anchos ────────────────────────────────────────────────────────────────
 

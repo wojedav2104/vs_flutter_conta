@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../idiomas/idiomas.dart';
 import '../modelos/campo_abm.dart';
+import '../modelos/resolucion_asistida.dart';
 import '../temas/espacios.dart';
 import '../temas/estilos_textos.dart';
 import '../temas/layout.dart';
@@ -40,6 +41,9 @@ class ClaseGrillaDetalles extends StatelessWidget {
     required this.sFormatoNumeros,
     required this.sIdioma,
   });
+
+  /// Clave de la columna Concepto: al presionar ENTER en su celda de la última fila se agrega una fila nueva con el mismo Concepto (regla UI/UX).
+  static const String sClaveConcepto = 'concepto';
 
   /// true mientras se edita el registro: habilita celdas y acciones.
   final bool bModoEdicion;
@@ -355,10 +359,22 @@ class ClaseGrillaDetalles extends StatelessWidget {
         return ClaseCeldaTexto(
           bHabilitado   : bHabilitado,
           funcAlCambiar : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
+          // Regla UI/UX: ENTER en el Concepto de la última fila agrega una fila con el mismo Concepto.
+          funcAlEnter   : (bHabilitado && iFila == listDetalles.length - 1 && oCampo.sClave == sClaveConcepto)
+              ? () => _agregarFilaConConcepto(iFila, oCampo.sClave)
+              : null,
           oCampo        : oCampo,
           oControl      : listControles[iFila][oCampo.sClave]!,
         );
     }
+  }
+
+  /// ENTER en el Concepto de la última fila: agrega una fila debajo y copia en su Concepto el valor de la fila anterior. El foco pasa a la primera celda de
+  /// la fila nueva (lo hace la celda que disparó la acción, cuando el cuadro ya dibujó la fila nueva).
+  void _agregarFilaConConcepto(int iFila, String sClave) {
+    final String sValor = listDetalles[iFila][sClave] ?? '';
+    funcAgregarFila();
+    funcAlCambiarFila(iFila + 1, sClave, sValor);
   }
 
   /// Celda asistida (búsqueda con ENTER sobre la celda vacía): la etiqueta vive
@@ -528,18 +544,24 @@ class ClaseGrillaDetalles extends StatelessWidget {
 /// Celda de texto de la grilla de detalles (columnas Cuenta, Nombre, Concepto, etc.).
 ///
 /// Lleva su propio nodo de foco para que ENTER avance al siguiente campo igual que TAB (regla 26 de 00_03_02_ABMs, ver [funcAvanzarFocoComoTab]): al ser un campo de una sola
-/// línea, Flutter desenfoca el campo al confirmar, así que la celda vuelve a pedir el foco y recién entonces avanza.
+/// línea, Flutter desenfoca el campo al confirmar, así que la celda vuelve a pedir el foco y recién entonces avanza. Si la pantalla define funcAlEnter (ej: Concepto de la última
+/// fila, que agrega una fila con el mismo Concepto), ENTER ejecuta esa acción y el foco avanza recién cuando el cuadro ya dibujó la fila nueva.
 class ClaseCeldaTexto extends StatefulWidget {
   const ClaseCeldaTexto({
     super.key,
     required this.bHabilitado,
     required this.funcAlCambiar,
+    this.funcAlEnter,
     required this.oCampo,
     required this.oControl,
   });
 
   final bool                         bHabilitado;
   final void Function(String sValor) funcAlCambiar;
+
+  /// Acción de ENTER propia de la celda (opcional). Si es null, ENTER avanza el foco igual que TAB (regla 26).
+  final VoidCallback?                funcAlEnter;
+
   final ClaseCampoAbm                oCampo;
   final TextEditingController        oControl;
 
@@ -558,6 +580,19 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
   void initState() {
     super.initState();
     oFoco.addListener(_alCambiarFoco);
+  }
+
+  /// ENTER: si la celda define funcAlEnter, se ejecuta esa acción y el foco avanza recién al terminar el cuadro que la aplica (ej: la fila nueva ya
+  /// construida, para que el orden de Tab parta de esta celda y caiga en la primera celda de la fila nueva); si no, avanza igual que TAB (regla 26).
+  void _alEnter() {
+    if (widget.funcAlEnter == null) {
+      funcAvanzarFocoComoTab(oFoco);
+      return;
+    }
+    widget.funcAlEnter!.call();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) funcAvanzarFocoComoTab(oFoco);
+    });
   }
 
   @override
@@ -601,7 +636,7 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
           LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres),
       ],
       onChanged       : widget.funcAlCambiar,
-      onSubmitted     : (_) => funcAvanzarFocoComoTab(oFoco),   // ENTER = TAB (regla 26)
+      onSubmitted     : (_) => _alEnter(),   // ENTER = TAB (regla 26) o la acción propia de la celda (funcAlEnter)
       decoration      : InputDecoration(
         isDense   : true,
         filled    : true,
@@ -937,8 +972,9 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
 /// Celda asistida escribible de la grilla de detalles: columnas con funcBuscarAsistida y funcResolverAsistida (ej: Cuenta N° de Asientos).
 ///
 /// El usuario escribe el código libremente; al salir de la celda se resuelve en silencio (funcResolverAsistida, sin ventana) y se aplican a la fila las claves que devuelva
-/// (ej: subcuenta, nombreCuenta, cuentaId). Con la celda vacía, ENTER o un toque abren la búsqueda asistida; con texto, ENTER avanza a la celda siguiente como TAB (regla 26) y la
-/// "X" limpia la celda junto con las claves de limpieza del campo (listClavesLimpieza).
+/// (ej: subcuenta, nombreCuenta, cuentaId). Si la resolución detecta un error (bError), la ventana de aviso ya la mostró la pantalla y el foco vuelve a esta celda: el foco permanece
+/// en la celda donde ocurrió el error (no se avanza a la siguiente) para que el usuario lo corrija. Con la celda vacía, ENTER o un toque abren la búsqueda asistida; con texto, ENTER
+/// avanza a la celda siguiente como TAB (regla 26) y la "X" limpia la celda junto con las claves de limpieza del campo (listClavesLimpieza).
 class ClaseCeldaAsistidaEscribible extends StatefulWidget {
   const ClaseCeldaAsistidaEscribible({
     super.key,
@@ -1018,10 +1054,11 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
     if (sCompletado != widget.oControl.text) widget.funcAlCambiar(widget.oCampo.sClave, sCompletado);
   }
 
-  /// Resolución silenciosa al salir de la celda: si hay texto, se pide la resolución al campo y se aplican las claves que devuelva. No muestra ventanas: los errores de
-  /// resolución se informan al grabar (en la validación del registro).
+  /// Resolución silenciosa al salir de la celda: si hay texto, se pide la resolución al campo y se aplican las claves que devuelva. Si la resolución detectó un error (bError: la
+  /// ventana de aviso ya la mostró la pantalla), el foco vuelve a esta celda: el foco permanece en la celda donde ocurrió el error y no se avanza a la siguiente, así el usuario
+  /// corrige el error allí mismo (regla UI/UX: si se detecta un error se le muestra el mensaje al usuario y el foco permanece en el campo donde ocurrió).
   Future<void> _resolver() async {
-    final Future<Map<String, String>?> Function(Map<String, String>, String)? funcResolver = widget.oCampo.funcResolverAsistida;
+    final Future<ClaseResolucionAsistida?> Function(Map<String, String>, String)? funcResolver = widget.oCampo.funcResolverAsistida;
     if (funcResolver == null || _bResolviendo || !widget.bHabilitado || !mounted) return;
     final String sTexto = widget.oControl.text.trim();
     if (sTexto.isEmpty) return;
@@ -1032,14 +1069,27 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
     };
     _bResolviendo = true;
     try {
-      final Map<String, String>? mapCambios = await funcResolver(mapContexto, sTexto);
-      if (!mounted || mapCambios == null) return;
-      for (final MapEntry<String, String> oEntrada in mapCambios.entries) {
-        widget.funcAlCambiar(oEntrada.key, oEntrada.value);
+      final ClaseResolucionAsistida? oResolucion = await funcResolver(mapContexto, sTexto);
+      if (!mounted || oResolucion == null) return;
+      final Map<String, String>? mapCambios = oResolucion.mapCambios;
+      if (mapCambios != null) {
+        for (final MapEntry<String, String> oEntrada in mapCambios.entries) {
+          widget.funcAlCambiar(oEntrada.key, oEntrada.value);
+        }
       }
+      if (oResolucion.bError) _recuperarFoco();
     } finally {
       _bResolviendo = false;
     }
+  }
+
+  /// Foco de vuelta en esta celda cuando la resolución detectó un error: la ventana de aviso ya se cerró (se espera el próximo frame, igual que al volver de la búsqueda asistida) y
+  /// el foco queda en la celda del error para que el usuario lo corrija, sin avanzar a la celda siguiente. Si la celda ya no está habilitada (ej: se salió del modo edición), no se
+  /// pide el foco.
+  void _recuperarFoco() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.bHabilitado) oFoco.requestFocus();
+    });
   }
   /// ENTER: con la celda vacía abre la búsqueda asistida; con texto pasa el foco a la celda siguiente igual que TAB (regla 26, ver [funcAvanzarFocoComoTab]).
   void _alEnter() {

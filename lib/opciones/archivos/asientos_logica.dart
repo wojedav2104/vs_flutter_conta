@@ -83,7 +83,8 @@ abstract final class ClaseAsientosLogica {
     };
   }
 
-  /// Claves de la fila que se limpian cuando una cuenta o subcuenta escrita no existe en el Plan (el error se informa al grabar).
+  /// Claves de la fila que se limpian cuando una cuenta o subcuenta escrita no existe en el Plan (la ventana de aviso ya se mostró al salir de la celda; al grabar, el mismo error
+  /// se informa como "Fila N: …").
   static Map<String, String> getMapSinCuenta() => const <String, String>{
     'nombreCuenta' : '',
     'cuentaId'     : '',

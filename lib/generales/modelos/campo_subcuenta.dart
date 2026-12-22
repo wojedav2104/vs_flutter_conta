@@ -1,5 +1,6 @@
 import '../validaciones/cap_validar.dart';
 import 'campo_abm.dart';
+import 'resolucion_asistida.dart';
 
 /// Regla única del número de subcuenta (specs 02_01_Archivo_Cuentas y 02_02_Archivo_Asientos): es un campo de CARÁCTER de 5 posiciones que acepta solo dígitos entre "0" y
 /// "9", se completa con ceros a la izquierda al salir del campo o al grabar y admite exactamente dos valores válidos: (a) el campo totalmente vacío, que queda vacío
@@ -19,7 +20,7 @@ abstract final class ClaseCampoSubcuenta {
     String? sHint,
     String? sTituloBuscar,
     Future<List<Map<String, String>>?> Function(Map<String, String> mapValores)? funcBuscarAsistida,
-    Future<Map<String, String>?> Function(Map<String, String> mapValores, String sTexto)? funcResolverAsistida,
+    Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto)? funcResolverAsistida,
   }) {
     return ClaseCampoAbm(
       oTipo                : EnumTipoCampoAbm.texto,

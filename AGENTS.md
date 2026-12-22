@@ -4,9 +4,11 @@ Flutter (web + escritorio) de contabilidad multi-país. Trabajo en **español**:
 
 ## Guía completa
 
-Leer `Documentación/CLAUDE.md` (reglas, UI/UX, estructura) y `Documentación/Proyecto VS_CONTA_21.txt` (estado y pendientes de la sesión 19/20-nov-2026). Fuentes de verdad en `Documentación/`:
+Reglas de trabajo, UI/UX y estructura en `.clinerules` (raíz del repo) y en las specs de `Documentación/`.
 
-- `00_*` reglas del código: `00_00_01` calidad, `00_00_02` nomenclatura, `00_00_03` UI/UX, `00_03_01/00_03_02` specs ABM.
+**Lectura selectiva de `Documentación/`:** se leen **solo** los archivos cuyo nombre empieza con un dígito entre `0` y `9` (`00_*`, `01_*`, `02_*`). Cualquier otro archivo de esa carpeta ya no es relevante y se ignora por completo (`.clineignore` ya los excluye con `Documentación/*` + `!Documentación/[0-9]*`). Fuentes de verdad:
+
+- `00_*` reglas del código: `00_00_01` calidad, `00_00_02` nomenclatura, `00_00_03` UI/UX, `00_01` carpetas, `00_02` drawer, `00_03_01`/`00_03_02` specs ABM, `00_04` monedas, `00_05` países.
 - `01_*` conceptos de gestión (pantalla principal, países, cambio de moneda, importación de datos).
 - `02_0X_*` specs por tabla: `01` = datos, `02` = reglas de validación.
 - `lectura/` espejo antiguo del código en fragmentos (`ruta__parteNdeM.txt`), congelado: el usuario ya no usa `tool/partir_lectura.dart`. Leerlo cuando sirva, pero **nunca** editarlo a mano y **nunca** ejecutar `dart run tool/partir_lectura.dart`.
@@ -78,5 +80,6 @@ flutter build web --release --base-href /vs_conta/   # build web obligatorio tra
 2. **No** ejecutar `dart run tool/partir_lectura.dart` (programa obsoleto; el usuario ya no lo usa).
 3. No borrar las carpetas vacías de `lib/opciones/` ni `lib/generales/` (son placeholders intencionales).
 4. Error en runtime de VS Code (“Main isolate is paused”): el error real está en la consola de depuración.
+5. En `Documentación/` se leen **solo** los archivos que empiezan con un dígito (`0`–`9`); los demás se ignoran por completo (ya no son fuente de verdad).
 
 
