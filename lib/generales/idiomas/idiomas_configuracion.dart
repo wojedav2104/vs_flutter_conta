@@ -10,6 +10,9 @@ abstract final class ClaseIdiomasConfiguracion {
     'cfgHintCarpetaMarangatu' : 'Carpeta donde se guardarán los archivos del Marangatú',
     'cfgHintSucursal'         : 'Nombre de la Sucursal',
     'cfgSucursal'             : 'Sucursal actual',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ────────
+    'cfgGrillaCantidadBackups' : 'Cantidad de backups',
+    'cfgGrillaHoraBackup'      : 'Hora del backup',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -21,6 +24,9 @@ abstract final class ClaseIdiomasConfiguracion {
     'cfgHintCarpetaMarangatu' : 'Dossier où seront enregistrés les fichiers de Marangatú',
     'cfgHintSucursal'         : 'Nom de la succursale',
     'cfgSucursal'             : 'Succursale actuelle',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ────────
+    'cfgGrillaCantidadBackups' : 'Nombre de sauvegardes',
+    'cfgGrillaHoraBackup'      : 'Heure de la sauvegarde',
   };
 
 }

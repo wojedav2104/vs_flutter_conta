@@ -112,19 +112,26 @@ class ClaseEstadoTimbradosPropios extends State<ClaseTimbradosPropios> {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'numero',
         sEtiqueta        : ClaseIdiomas.getTexto('timNumeroTimbrado', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaTimbrado', sIdioma),
       ),
+      // Fecha de Inicio (obligatoria; no puede ser anterior al 01/01/2020).
       ClaseCampoAbm(
         bObligatorio     : true,
+        funcValidarCampo : (sValor, sIdioma) => ClaseTimbradosComun.validarFechaVigencia('timFechaInicio', sValor, sIdioma),
         iAnchoCaracteres : 10,
         oTipo            : EnumTipoCampoAbm.fecha,
         sClave           : 'fechaInicio',
         sEtiqueta        : ClaseIdiomas.getTexto('timFechaInicio', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaFechaInicio', sIdioma),
       ),
+      // Fecha de Fin (opcional: vacía = NULL en la base, como en la Facturación Electrónica).
       ClaseCampoAbm(
+        funcValidarCampo : (sValor, sIdioma) => ClaseTimbradosComun.validarFechaVigencia('timFechaFin', sValor, sIdioma),
         iAnchoCaracteres : 10,
         oTipo            : EnumTipoCampoAbm.fecha,
         sClave           : 'fechaFin',
         sEtiqueta        : ClaseIdiomas.getTexto('timFechaFin', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaFechaFin', sIdioma),
       ),
       ClaseCampoAbm(
         bObligatorio     : true,
@@ -152,6 +159,7 @@ class ClaseEstadoTimbradosPropios extends State<ClaseTimbradosPropios> {
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'afectaAutofactura',
         sEtiqueta        : ClaseIdiomas.getTexto('timAfectaAutoFactura', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaAutoFactura', sIdioma),
         sValorDefecto    : ClaseSiNo.no,
       ),
       ClaseCampoAbm(
@@ -161,6 +169,7 @@ class ClaseEstadoTimbradosPropios extends State<ClaseTimbradosPropios> {
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'afectaFactura',
         sEtiqueta        : ClaseIdiomas.getTexto('timAfectaFactura', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaFactura', sIdioma),
         sValorDefecto    : ClaseSiNo.no,
       ),
       ClaseCampoAbm(
@@ -170,6 +179,7 @@ class ClaseEstadoTimbradosPropios extends State<ClaseTimbradosPropios> {
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'afectaNotaCredito',
         sEtiqueta        : ClaseIdiomas.getTexto('timAfectaNotaCredito', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaNotaCredito', sIdioma),
         sValorDefecto    : ClaseSiNo.no,
       ),
       ClaseCampoAbm(
@@ -179,6 +189,7 @@ class ClaseEstadoTimbradosPropios extends State<ClaseTimbradosPropios> {
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'afectaNotaDebito',
         sEtiqueta        : ClaseIdiomas.getTexto('timAfectaNotaDebito', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaNotaDebito', sIdioma),
         sValorDefecto    : ClaseSiNo.no,
       ),
       ClaseCampoAbm(
@@ -188,6 +199,7 @@ class ClaseEstadoTimbradosPropios extends State<ClaseTimbradosPropios> {
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'afectaNotaRemision',
         sEtiqueta        : ClaseIdiomas.getTexto('timAfectaNotaRemision', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaNotaRemision', sIdioma),
         sValorDefecto    : ClaseSiNo.no,
       ),
       ClaseCampoAbm(
@@ -197,6 +209,7 @@ class ClaseEstadoTimbradosPropios extends State<ClaseTimbradosPropios> {
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'afectaRetencion',
         sEtiqueta        : ClaseIdiomas.getTexto('timAfectaRetencion', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaRetencion', sIdioma),
         sValorDefecto    : ClaseSiNo.no,
       ),
     ];

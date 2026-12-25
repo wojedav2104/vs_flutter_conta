@@ -40,6 +40,18 @@ abstract final class ClaseIdiomasRetenciones {
     'retHintCliente'              : 'Código y Nombre del cliente',
     'retHintProveedor'            : 'Código y Nombre del proveedor',
     'retHintComentarios'          : 'Comentarios sobre esta retención',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ───────
+    'retGrillaEjercicio'          : 'Ejercicio',
+    'retGrillaFecha'              : 'Fecha',
+    'retGrillaFechaFactura'       : 'Fecha de la factura',
+    'retGrillaIvaIncluido'        : 'I.V.A. incluido',
+    'retGrillaIvaRetenido'        : 'I.V.A. retenido',
+    'retGrillaRentaRetenida'      : 'Renta retenida',
+    'retGrillaTotalRetenido'      : 'Total retenido',
+    'retGrillaValorSinIva'        : 'Valor sin I.V.A.',
+    'retGrillaValorTotal'         : 'Valor total',
+    'retGrillaVigenteDesde'       : 'Vigente desde',
+    'retGrillaVigenteHasta'       : 'Vigente hasta',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -52,6 +64,7 @@ abstract final class ClaseIdiomasRetenciones {
     'retNumeroAsiento'            : 'Numéro de l\'écriture',
     'retFecha'                    : 'Date de la retenue',
     'retCliente'                  : 'Client',
+    'retProveedor'                : 'Fournisseur',
     'retTipoIdentificacion'       : 'Identification',
     'retIdentificacion'           : 'Identification N°',
     'retComprobanteRetencion'     : 'N° du justificatif de retenue',
@@ -78,7 +91,20 @@ abstract final class ClaseIdiomasRetenciones {
     // ── Hints ─────────────────────────────────────────────────────────────
     'retHintSucursal'             : 'Code et nom de la succursale',
     'retHintCliente'              : 'Code et nom du client',
+    'retHintProveedor'            : 'Code et nom du fournisseur',
     'retHintComentarios'          : 'Commentaires sur cette retenue',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ───────
+    'retGrillaEjercicio'          : 'Exercice',
+    'retGrillaFecha'              : 'Date',
+    'retGrillaFechaFactura'       : 'Date de la facture',
+    'retGrillaIvaIncluido'        : 'T.V.A. incluse',
+    'retGrillaIvaRetenido'        : 'T.V.A. retenue',
+    'retGrillaRentaRetenida'      : 'Revenu retenu',
+    'retGrillaTotalRetenido'      : 'Total retenu',
+    'retGrillaValorSinIva'        : 'Valeur hors T.V.A.',
+    'retGrillaValorTotal'         : 'Valeur totale',
+    'retGrillaVigenteDesde'       : 'Valide depuis',
+    'retGrillaVigenteHasta'       : 'Valide jusqu\'au',
   };
 
 }

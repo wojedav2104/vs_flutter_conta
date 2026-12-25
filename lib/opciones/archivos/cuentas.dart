@@ -341,20 +341,21 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
     return <ClaseCampoAbm>[
       ClaseCampoAbm(
         bObligatorio            : bPri,
-        funcValidarAlPerderFoco : (sValor, sIdioma) => ClaseCapValidar.validarFormatoCuenta(sValor, ClaseIdiomas.getTexto('planNumeroCuenta', sIdioma), sIdioma),
         funcValidarCampo        : (sValor, sIdioma) => ClaseCapValidar.validarFormatoCuenta(sValor, ClaseIdiomas.getTexto('planNumeroCuenta', sIdioma), sIdioma),
         iAnchoCaracteres        : 16,
         oTipo                   : EnumTipoCampoAbm.texto,
         sClave                  : '${sPrefijo}NumeroCuenta',
         sEtiqueta               : ClaseIdiomas.getTexto('planNumeroCuenta', sIdioma),
+        sEtiquetaGrilla         : ClaseIdiomas.getTexto('planGrillaCuenta', sIdioma),
         sGrupo                  : sGrupo,
         sHint                   : ClaseIdiomas.getTexto('planHintCuenta', sIdioma),
       ),
 
       ClaseCampoSubcuenta.crear(
-        sClave    : '${sPrefijo}NumeroSubcuenta',
-        sEtiqueta : ClaseIdiomas.getTexto('planNumeroSubcuenta', sIdioma),
-        sGrupo    : sGrupo,
+        sClave          : '${sPrefijo}NumeroSubcuenta',
+        sEtiqueta       : ClaseIdiomas.getTexto('planNumeroSubcuenta', sIdioma),
+        sEtiquetaGrilla : ClaseIdiomas.getTexto('planGrillaSubcuenta', sIdioma),
+        sGrupo          : sGrupo,
       ),
 
       ClaseCampoAbm(
@@ -430,6 +431,7 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'ejercicio',
         sEtiqueta        : ClaseIdiomas.getTexto('planEjercicio', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('planGrillaEjercicio', sIdioma),
         sMascara         : '9.999',
         sValorDefecto    : _iEjercicio.toString(),
       ),

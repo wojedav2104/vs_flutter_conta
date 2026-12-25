@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../idiomas/idiomas.dart';
 import '../temas/espacios.dart';
@@ -49,6 +50,7 @@ Future<void> funcMostrarAdvertencia(
         oIcono       : Icons.warning_amber_rounded,
         colorIcono   : ClaseGenTemas.colorIconoAdvertencia(oContextoVentana),
         listAcciones : <Widget>[funcConstruirBotonAceptar(oContextoVentana, sIdioma)],
+        bTomarFoco   : false,   // el foco lo toma el botón Aceptar (bAutoFoco): la tecla ENTER lo activa
       );
     },
   );
@@ -58,7 +60,8 @@ Future<void> funcMostrarAdvertencia(
 
 /// Pregunta de confirmación con los botones Sí, No y Cancelar (el código
 /// decide cuáles se muestran). Devuelve la respuesta del usuario; si se
-/// cierra sin elegir (botón X o tecla Atrás) se considera Cancelar.
+/// cierra sin elegir (botón X, tecla ESC o tecla Atrás) se considera Cancelar.
+/// La tecla ENTER elige Sí (si ese botón está visible).
 Future<EnumRespuestaConfirmacion> funcMostrarConfirmacion(
   BuildContext oContexto,
   String        sIdioma,
@@ -106,8 +109,11 @@ Future<EnumRespuestaConfirmacion> funcMostrarConfirmacion(
               oIcono    : Icons.check,
               oAlClicar : () => Navigator.of(oContextoVentana)
                   .pop(EnumRespuestaConfirmacion.si),
+              bAutoFoco : true,   // el foco lo toma el botón Sí: la tecla ENTER elige Sí
             ),
         ],
+        // Sin el botón Sí nadie tiene autofoco: el foco lo toma la ventana (ESC cierra; ENTER no elige nada).
+        bTomarFoco : !bMostrarSi,
       );
     },
   );
@@ -137,6 +143,7 @@ Future<void> funcMostrarError(
         oIcono       : Icons.error_outline,
         colorIcono   : Theme.of(oContextoVentana).colorScheme.error,
         listAcciones : <Widget>[funcConstruirBotonAceptar(oContextoVentana, sIdioma)],
+        bTomarFoco   : false,   // el foco lo toma el botón Aceptar (bAutoFoco): la tecla ENTER lo activa
       );
     },
   );
@@ -167,6 +174,7 @@ Future<void> funcMostrarInformacion(
         oIcono       : Icons.info_outline,
         colorIcono   : Theme.of(oContextoVentana).colorScheme.primary,
         listAcciones : <Widget>[funcConstruirBotonAceptar(oContextoVentana, sIdioma)],
+        bTomarFoco   : false,   // el foco lo toma el botón Aceptar (bAutoFoco): la tecla ENTER lo activa
       );
     },
   );
@@ -187,8 +195,29 @@ Future<void> funcMostrarInformacion(
 
 // ── Piezas compartidas (uso interno de este archivo) ────────────────────────
 
+/// Envoltorio de teclado de las ventanas: ESC ejecuta oAlEscape (equivalente al botón X). Con bTomarFoco en true el foco lo toma la ventana al
+/// abrirse (ventanas sin campos ni botones con autofoco); con false el foco lo toma el control que tenga autofocus (el campo de texto o el botón
+/// por defecto: la tecla ENTER lo activa solo) y desde ahí la tecla sube por la cadena de foco hasta este atajo.
+Widget funcConstruirEnvoltorioTeclado({
+  required Widget       oVentana,
+  required VoidCallback oAlEscape,
+  bool                  bTomarFoco = true,
+}) {
+  return CallbackShortcuts(
+    bindings: <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.escape): oAlEscape,
+    },
+    // Regla de teclado de las ventanas: el Focus que toma el foco va ADENTRO de CallbackShortcuts. Las teclas viajan del nodo con foco hacia sus
+    // ANCESTROS y CallbackShortcuts solo escucha lo que sube desde sus descendientes; con el Focus afuera (como estaba antes), el atajo no veía
+    // ninguna tecla y ESC/ENTER no hacían nada en las ventanas.
+    child: bTomarFoco ? Focus(autofocus: true, child: oVentana) : oVentana,
+  );
+}
+
 /// Cuerpo común de las ventanas: icono identificatorio, título, botón X para
 /// cerrar y el texto del mensaje.
+/// La tecla ESC cierra igual que la X; la tecla ENTER activa el botón que tenga el foco (el botón por defecto de la ventana se abre con el foco:
+/// bAutoFoco en funcConstruirBoton).
 Widget funcConstruirVentana({
   required BuildContext oContexto,
   required String       sIdioma,
@@ -197,60 +226,91 @@ Widget funcConstruirVentana({
   required IconData     oIcono,
   required Color        colorIcono,
   required List<Widget> listAcciones,
+  bool                  bTomarFoco = true,
 }) {
-  return AlertDialog(
-    title: Row(
-      children: <Widget>[
-        Icon(oIcono, color: colorIcono, size: ClaseGenLayout.dTamanoIconoVentana),
-        const SizedBox(width: ClaseGenEspacios.dEspacio08),
-        Expanded(
-          child: Text(sTitulo, style: ClaseGenEstilosTexto.subtituloMediano(oContexto)),
-        ),
-        IconButton(
-          tooltip   : ClaseIdiomas.getTexto('cerrar', sIdioma),
-          icon      : const Icon(Icons.close),
-          onPressed : () => Navigator.of(oContexto).pop(),
-        ),
-      ],
+  return funcConstruirEnvoltorioTeclado(
+    oAlEscape  : () => Navigator.of(oContexto).pop(),
+    bTomarFoco : bTomarFoco,
+    oVentana   : AlertDialog(
+      title: Row(
+        children: <Widget>[
+          Icon(oIcono, color: colorIcono, size: ClaseGenLayout.dTamanoIconoVentana),
+          const SizedBox(width: ClaseGenEspacios.dEspacio08),
+          Expanded(
+            child: Text(sTitulo, style: ClaseGenEstilosTexto.subtituloMediano(oContexto)),
+          ),
+          IconButton(
+            tooltip   : ClaseIdiomas.getTexto('cerrar', sIdioma),
+            icon      : const Icon(Icons.close),
+            onPressed : () => Navigator.of(oContexto).pop(),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width : ClaseGenLayout.iAnchoColumnasMensaje * ClaseGenLayout.dAnchoCaracter,
+        child : Text(sTexto, style: ClaseGenEstilosTexto.normalMediano(oContexto)),
+      ),
+      actions: listAcciones,
     ),
-    content: SizedBox(
-      width : ClaseGenLayout.iAnchoColumnasMensaje * ClaseGenLayout.dAnchoCaracter,
-      child : Text(sTexto, style: ClaseGenEstilosTexto.normalMediano(oContexto)),
-    ),
-    actions: listAcciones,
   );
 }
 
 /// Botón con icono a la izquierda (regla 00-00). bRelleno=false para los
 /// botones secundarios (No, Cancelar).
+/// Regla UI/UX: el botón con foco de teclado se pinta con el amarillo de atención (mismo par fondo/texto que la botonera ABM y la grilla de
+/// detalles). Con bAutoFoco el botón toma el foco al abrirse la ventana: el usuario ve qué botón responde a la tecla ENTER.
 Widget funcConstruirBoton({
   required BuildContext oContexto,
   required String       sTexto,
   required IconData     oIcono,
   required VoidCallback oAlClicar,
-  bool                  bRelleno = true,
+  bool                  bRelleno  = true,
+  bool                  bAutoFoco = false,
 }) {
   final TextStyle oEstilo = ClaseGenEstilosTexto.normalMediano(oContexto);
+  // resolveWith devuelve null en los estados sin foco: el botón conserva su color normal (el del tema).
+  final ButtonStyle oEstiloBoton = ButtonStyle(
+    backgroundColor : WidgetStateProperty.resolveWith<Color?>(
+      (Set<WidgetState> setEstados) =>
+          setEstados.contains(WidgetState.focused) ? ClaseGenTemas.colorBotonConFoco(oContexto) : null,
+    ),
+    foregroundColor : WidgetStateProperty.resolveWith<Color?>(
+      (Set<WidgetState> setEstados) =>
+          setEstados.contains(WidgetState.focused) ? ClaseGenTemas.colorTextoBotonConFoco(oContexto) : null,
+    ),
+    // La etiqueta va sin estilo propio (Text(sTexto)): hereda este textStyle, que el botón pasa a su Material con el color del estado. Sin foco
+    // conserva el color de siempre (oEstilo) y con foco pasa al texto del botón enfocado (negro sobre el amarillo), igual que el icono.
+    textStyle : WidgetStateProperty.resolveWith<TextStyle?>(
+      (Set<WidgetState> setEstados) => setEstados.contains(WidgetState.focused)
+          ? oEstilo.copyWith(color: ClaseGenTemas.colorTextoBotonConFoco(oContexto))
+          : oEstilo,
+    ),
+  );
   return bRelleno
       ? FilledButton.icon(
           onPressed : oAlClicar,
+          autofocus : bAutoFoco,
+          style     : oEstiloBoton,
           icon      : Icon(oIcono),
-          label     : Text(sTexto, style: oEstilo),
+          label     : Text(sTexto),
         )
       : OutlinedButton.icon(
           onPressed : oAlClicar,
+          autofocus : bAutoFoco,
+          style     : oEstiloBoton,
           icon      : Icon(oIcono),
-          label     : Text(sTexto, style: oEstilo),
+          label     : Text(sTexto),
         );
 }
 
-/// Botón Aceptar estándar de las ventanas advertencia, error e información.
+/// Botón Aceptar estándar de las ventanas advertencia, error e información. Se abre con el foco (bAutoFoco): la tecla ENTER lo activa.
 Widget funcConstruirBotonAceptar(BuildContext oContexto, String sIdioma) {
   return funcConstruirBoton(
     oContexto : oContexto,
     sTexto    : ClaseIdiomas.getTexto('aceptar', sIdioma),
     oIcono    : Icons.check,
     oAlClicar : () => Navigator.of(oContexto).pop(),
+    bAutoFoco : true,
   );
 }
 
@@ -319,69 +379,122 @@ Future<String?> funcMostrarPedirTexto(
     context            : oContexto,
     barrierDismissible : false,
     builder            : (BuildContext oContextoVentana) {
-      return AlertDialog(
-        title: Row(
-          children: <Widget>[
-            Icon(Icons.edit_outlined,
-                 color: Theme.of(oContextoVentana).colorScheme.primary,
-                 size : ClaseGenLayout.dTamanoIconoVentana),
-            const SizedBox(width: ClaseGenEspacios.dEspacio08),
-            Expanded(
-              child: Text(sTitulo,
-                  style: ClaseGenEstilosTexto.subtituloMediano(oContextoVentana)),
-            ),
-            IconButton(
-              tooltip   : ClaseIdiomas.getTexto('cerrar', sIdioma),
-              icon      : const Icon(Icons.close),
-              onPressed : () => Navigator.of(oContextoVentana).pop(),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width : ClaseGenLayout.iAnchoColumnasMensaje * ClaseGenLayout.dAnchoCaracter,
-          child : Column(
-            mainAxisSize : MainAxisSize.min,
-            crossAxisAlignment : CrossAxisAlignment.start,
+      return funcConstruirEnvoltorioTeclado(
+        oAlEscape  : () => Navigator.of(oContextoVentana).pop(),
+        bTomarFoco : false,
+        oVentana   : AlertDialog(
+          title: Row(
             children: <Widget>[
-              Text(sTexto,
-                  style: ClaseGenEstilosTexto.normalMediano(oContextoVentana)),
-              const SizedBox(height: ClaseGenEspacios.dEspacio16),
-              TextField(
-                controller   : oControl,
-                autofocus    : true,
-                keyboardType : TextInputType.emailAddress,
-                style        : ClaseGenEstilosTexto.textoCampo(oContextoVentana),
-                decoration   : InputDecoration(
-                  labelText : sEtiquetaCampo,
-                  border    : const OutlineInputBorder(),
-                ),
-                onSubmitted : (String sValor) =>
-                    Navigator.of(oContextoVentana).pop('aceptar'),
+              Icon(Icons.edit_outlined,
+                   color: Theme.of(oContextoVentana).colorScheme.primary,
+                   size : ClaseGenLayout.dTamanoIconoVentana),
+              const SizedBox(width: ClaseGenEspacios.dEspacio08),
+              Expanded(
+                child: Text(sTitulo,
+                    style: ClaseGenEstilosTexto.subtituloMediano(oContextoVentana)),
+              ),
+              IconButton(
+                tooltip   : ClaseIdiomas.getTexto('cerrar', sIdioma),
+                icon      : const Icon(Icons.close),
+                onPressed : () => Navigator.of(oContextoVentana).pop(),
               ),
             ],
           ),
-        ),
-        actions: <Widget>[
-          if (bMostrarCancelar)
+          content: SizedBox(
+            width : ClaseGenLayout.iAnchoColumnasMensaje * ClaseGenLayout.dAnchoCaracter,
+            child : Column(
+              mainAxisSize : MainAxisSize.min,
+              crossAxisAlignment : CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(sTexto,
+                    style: ClaseGenEstilosTexto.normalMediano(oContextoVentana)),
+                const SizedBox(height: ClaseGenEspacios.dEspacio16),
+                ClaseCampoTextoVentana(
+                  oControlador : oControl,
+                  sEtiqueta    : sEtiquetaCampo,
+                  bEsCorreo    : true,
+                  oAlEnviar    : (String sValor) => Navigator.of(oContextoVentana).pop('aceptar'),
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            if (bMostrarCancelar)
+              funcConstruirBoton(
+                oContexto : oContextoVentana,
+                sTexto    : ClaseIdiomas.getTexto('cancelar', sIdioma),
+                oIcono    : Icons.cancel_outlined,
+                bRelleno  : false,
+                oAlClicar : () => Navigator.of(oContextoVentana).pop(),
+              ),
             funcConstruirBoton(
               oContexto : oContextoVentana,
-              sTexto    : ClaseIdiomas.getTexto('cancelar', sIdioma),
-              oIcono    : Icons.cancel_outlined,
-              bRelleno  : false,
-              oAlClicar : () => Navigator.of(oContextoVentana).pop(),
+              sTexto    : ClaseIdiomas.getTexto('aceptar', sIdioma),
+              oIcono    : Icons.check,
+              oAlClicar : () => Navigator.of(oContextoVentana).pop('aceptar'),
             ),
-          funcConstruirBoton(
-            oContexto : oContextoVentana,
-            sTexto    : ClaseIdiomas.getTexto('aceptar', sIdioma),
-            oIcono    : Icons.check,
-            oAlClicar : () => Navigator.of(oContextoVentana).pop('aceptar'),
-          ),
-        ],
+          ],
+        ),
       );
     },
   );
   final String sTextoIngresado = oControl.text.trim();
-  oControl.dispose();
+  // oControl lo libera ClaseCampoTextoVentana cuando la ventana terminó de cerrarse (no aquí: el TextField se reconstruye durante la animación de
+  // cierre y usaría un controlador ya liberado).
   return (sAccion == null) ? null : sTextoIngresado;
+}
+
+/// Campo de texto de las ventanas de entrada (pedir texto y encontrar). El controlador se recibe ya creado (la ventana lo lee al cerrarse) y se
+/// libera en el dispose del State, cuando la animación de cierre terminó: liberarlo al volver showDialog rompe el cierre con
+/// "A TextEditingController was used after being disposed".
+class ClaseCampoTextoVentana extends StatefulWidget {
+
+  const ClaseCampoTextoVentana({
+    super.key,
+    required this.oAlEnviar,
+    required this.oControlador,
+    required this.sEtiqueta,
+    this.bEsCorreo = false,
+    this.sHint,
+  });
+
+  final bool                   bEsCorreo;
+  final ValueChanged<String>   oAlEnviar;
+  final TextEditingController  oControlador;
+  final String                 sEtiqueta;
+  final String?                sHint;
+
+  @override
+  State<ClaseCampoTextoVentana> createState() => ClaseEstadoCampoTextoVentana();
+
+}
+
+class ClaseEstadoCampoTextoVentana extends State<ClaseCampoTextoVentana> {
+
+  @override
+  void dispose() {
+    widget.oControlador.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext oContexto) {
+    final TextStyle oEstiloTexto = ClaseGenEstilosTexto.textoCampo(oContexto);
+    return TextField(
+      controller   : widget.oControlador,
+      autofocus    : true,
+      keyboardType : widget.bEsCorreo ? TextInputType.emailAddress : TextInputType.text,
+      style        : oEstiloTexto,
+      decoration   : InputDecoration(
+        isDense   : true,   // misma densidad que los campos de los formularios (ClaseGenMedidasCampo)
+        labelText : widget.sEtiqueta,
+        hintText  : widget.sHint,
+        hintStyle : widget.sHint == null ? null : oEstiloTexto.copyWith(color: ClaseGenTemas.colorTextoHintCampo(oContexto)),
+        border    : const OutlineInputBorder(),
+      ),
+      onSubmitted : widget.oAlEnviar,
+    );
+  }
+
 }
 

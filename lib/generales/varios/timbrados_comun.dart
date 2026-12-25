@@ -68,6 +68,139 @@ abstract final class ClaseTimbradosComun {
     ];
   }
 
+  /// Los campos de un timbrado de PROVEEDOR sin el Proveedor (cada consumidor agrega el suyo): N° de timbrado, Fecha de inicio, Fecha de fin, Medio de generación y las seis
+  /// afectaciones (Sí/No), con las mismas etiquetas, anchos y validaciones que la pantalla Timbrados de Proveedores. Los usan esa pantalla (que antepone el campo Proveedor) y el
+  /// alta rápida desde Archivo Compras (ver ClaseCompras._agregarTimbrado), así las dos vistas muestran lo mismo y validan con las mismas reglas.
+  static List<ClaseCampoAbm> crearCamposProveedor(String sIdioma) {
+    return <ClaseCampoAbm>[
+      // 1. Número de Timbrado.
+      ClaseCampoAbm(
+        bObligatorio     : true,
+        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarNumeroTimbrado(sValor, ClaseIdiomas.getTexto('timNumeroTimbrado', sIdioma), sIdioma),
+        iAnchoCaracteres : 8,
+        oTipo            : EnumTipoCampoAbm.numero,
+        sClave           : 'numero',
+        sEtiqueta        : ClaseIdiomas.getTexto('timNumeroTimbrado', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaTimbrado', sIdioma),
+      ),
+      // 2. Fecha de Inicio (obligatoria; no puede ser anterior al 01/01/2020).
+      ClaseCampoAbm(
+        bObligatorio     : true,
+        funcValidarCampo : (sValor, sIdioma) => ClaseTimbradosComun.validarFechaVigencia('timFechaInicio', sValor, sIdioma),
+        iAnchoCaracteres : 10,
+        oTipo            : EnumTipoCampoAbm.fecha,
+        sClave           : 'fechaInicio',
+        sEtiqueta        : ClaseIdiomas.getTexto('timFechaInicio', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaFechaInicio', sIdioma),
+      ),
+      // 3. Fecha de Fin (opcional: vacía = NULL en la base, como en la Facturación Electrónica).
+      ClaseCampoAbm(
+        funcValidarCampo : (sValor, sIdioma) => ClaseTimbradosComun.validarFechaVigencia('timFechaFin', sValor, sIdioma),
+        iAnchoCaracteres : 10,
+        oTipo            : EnumTipoCampoAbm.fecha,
+        sClave           : 'fechaFin',
+        sEtiqueta        : ClaseIdiomas.getTexto('timFechaFin', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaFechaFin', sIdioma),
+      ),
+      // 4. Medio de Generación.
+      ClaseCampoAbm(
+        bObligatorio     : true,
+        iAnchoCaracteres : funcAnchoOpcion(ClaseMedioGeneracion.getListOpciones(sIdioma)),
+        listOpciones     : ClaseMedioGeneracion.getListOpciones(sIdioma),
+        listValores      : ClaseMedioGeneracion.listValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'medioGeneracion',
+        sEtiqueta        : ClaseIdiomas.getTexto('timMedioGeneracion', sIdioma),
+        sValorDefecto    : ClaseMedioGeneracion.autoImpresores,
+      ),
+      // 5-10. Afectaciones (Sí/No): al menos una tiene que estar en "Sí".
+      ClaseCampoAbm(
+        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
+        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
+        listValores      : ClaseSiNo.listValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'afectaAutofactura',
+        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaAutoFactura', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaAutoFactura', sIdioma),
+        sValorDefecto    : ClaseSiNo.no,
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
+        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
+        listValores      : ClaseSiNo.listValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'afectaFactura',
+        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaFactura', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaFactura', sIdioma),
+        sValorDefecto    : ClaseSiNo.no,
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
+        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
+        listValores      : ClaseSiNo.listValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'afectaNotaCredito',
+        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaNotaCredito', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaNotaCredito', sIdioma),
+        sValorDefecto    : ClaseSiNo.no,
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
+        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
+        listValores      : ClaseSiNo.listValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'afectaNotaDebito',
+        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaNotaDebito', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaNotaDebito', sIdioma),
+        sValorDefecto    : ClaseSiNo.no,
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
+        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
+        listValores      : ClaseSiNo.listValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'afectaNotaRemision',
+        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaNotaRemision', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaNotaRemision', sIdioma),
+        sValorDefecto    : ClaseSiNo.no,
+      ),
+      ClaseCampoAbm(
+        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
+        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
+        listValores      : ClaseSiNo.listValores,
+        oTipo            : EnumTipoCampoAbm.lista,
+        sClave           : 'afectaRetencion',
+        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaRetencion', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaRetencion', sIdioma),
+        sValorDefecto    : ClaseSiNo.no,
+      ),
+    ];
+  }
+
+  /// Valida una fecha de vigencia de un timbrado (Fecha de Inicio o Fecha de Fin): del 01/01/2020 al 31/12 del año siguiente (ClaseFechas). El valor vacío se acepta
+  /// porque la Fecha de Fin es opcional: en la Facturación Electrónica (MEDGEN=7) la vigencia no tiene fecha de fin y en la base queda NULL.
+  static String? validarFechaVigencia(String sClaveEtiqueta, String sValor, String sIdioma) {
+    return ClaseCapValidar.validarFechaEnRango(sValor, ClaseIdiomas.getTexto(sClaveEtiqueta, sIdioma),
+        DateTime(ClaseFechas.iAnoMinimo, 1, 1), DateTime(ClaseFechas.getAnoMaximoVigencia(), 12, 31), sIdioma);
+  }
+
+  /// Fecha de fin de vigencia que se asume para la validación cuando un timbrado no tiene Fecha de fin (vacía o NULL): el 31/12/2099.
+  static DateTime getFechaFinPorDefecto() => DateTime(2099, 12, 31);
+
+  /// Vigencia de un timbrado en una fecha (specs 01_06 y 01_07: la Fecha de inicio es obligatoria y la Fecha de fin es opcional; en los Documentos Electrónicos la vigencia no tiene
+  /// fecha de fin). Devuelve true SOLO si la fecha cae dentro de la vigencia: desde la Fecha de inicio (inclusive) y hasta la Fecha de fin (inclusive) cuando la tiene; sin Fecha de fin
+  /// (vacía o NULL) la vigencia llega hasta el 31/12/2099 (getFechaFinPorDefecto). Sin fecha (nula o ilegible: la Fecha de la compra vacía, NULL o a medio escribir) o sin Fecha de
+  /// inicio la vigencia no se puede comprobar, así que devuelve false: ningún timbrado es elegible.
+  static bool esVigenteEnFecha(Map<String, dynamic> oTimbrado, DateTime? fFecha) {
+    if (fFecha == null) return false;
+    final DateTime? fInicio = funcParsearFecha((oTimbrado['fechaInicio'] ?? '').toString());
+    if (fInicio == null) return false;
+    if (fFecha.isBefore(DateTime(fInicio.year, fInicio.month, fInicio.day))) return false;
+    final DateTime fFin = funcParsearFecha((oTimbrado['fechaFin'] ?? '').toString()) ?? getFechaFinPorDefecto();
+    if (fFecha.isAfter(DateTime(fFin.year, fFin.month, fFin.day))) return false;
+    return true;
+  }
+
   /// Validación cruzada del registro completo, común a Timbrados Propios y Timbrados de Proveedores.
   /// Las reglas están en ClaseCapValidar:
   ///   · Al menos un flag de afectación en "Sí".

@@ -10,6 +10,7 @@ import '../modelos/sesion.dart';
 import '../temas/espacios.dart';
 import '../temas/estilos_textos.dart';
 import '../temas/layout.dart';
+import '../temas/medidas_campo.dart';
 import '../temas/radios.dart';
 import '../temas/temas.dart';
 import '../utilitarios/formatos.dart';
@@ -29,8 +30,20 @@ String? funcValidarCampoAbm(ClaseCampoAbm oCampo, String sValor, String sIdioma)
 }
 
 
+/// Prepara el valor de un campo ANTES de validarlo al grabar: si es un campo de texto con una máscara de 2 o más grupos (ej: '999-999-9999999'), completa el último grupo con ceros
+/// a la izquierda ('001-002-3' → '001-002-0000003'). Es la misma regla que se aplica al salir del campo (funcCompletarUltimoGrupoMascara, usado en campo_formulario.dart): el número
+/// de documento se valida y se graba siempre completo. La máscara efectiva sale de ClaseCampoAbm.getMascara (la dinámica de funcMascara manda sobre sMascara); en el resto de los
+/// campos devuelve el valor tal cual.
+String funcCompletarMascaraCampoAbm(ClaseCampoAbm oCampo, String sValor, Map<String, String> mapValores) {
+  if (oCampo.oTipo != EnumTipoCampoAbm.texto) return sValor;
+  final String? sMascara = oCampo.getMascara(mapValores);
+  if (sMascara == null) return sValor;
+  return funcCompletarUltimoGrupoMascara(sValor, sMascara);
+}
+
+
 /// Diálogo de Encontrar: devuelve el texto buscado (o null si se cancela o
-/// queda vacío).
+/// queda vacío). La tecla ESC cierra igual que la X; ENTER busca (onSubmitted).
 Future<String?> funcMostrarEncontrar(
   BuildContext  oContexto,
   String        sIdioma,
@@ -39,44 +52,42 @@ Future<String?> funcMostrarEncontrar(
   final TextEditingController oControl = TextEditingController();
   await showDialog<void>(
     context : oContexto,
-    builder : (oContextoDialogo) => AlertDialog(
-      title: Row(
-        children: <Widget>[
-          Expanded(
-            child: Text(ClaseIdiomas.getTexto('abmEncontrar', sIdioma),
-                style: ClaseGenEstilosTexto.subtituloMediano(oContextoDialogo)),
-          ),
-          IconButton(
-            tooltip   : ClaseIdiomas.getTexto('cerrar', sIdioma),
-            icon      : const Icon(Icons.close),
+    builder : (oContextoDialogo) => funcConstruirEnvoltorioTeclado(
+      oAlEscape  : () => Navigator.of(oContextoDialogo).pop(),
+      bTomarFoco : false,
+      oVentana   : AlertDialog(
+        title: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(ClaseIdiomas.getTexto('abmEncontrar', sIdioma),
+                  style: ClaseGenEstilosTexto.subtituloMediano(oContextoDialogo)),
+            ),
+            IconButton(
+              tooltip   : ClaseIdiomas.getTexto('cerrar', sIdioma),
+              icon      : const Icon(Icons.close),
+              onPressed : () => Navigator.of(oContextoDialogo).pop(),
+            ),
+          ],
+        ),
+        content: ClaseCampoTextoVentana(
+          oControlador : oControl,
+          sEtiqueta    : oCampo.sEtiqueta,
+          sHint        : oCampo.sHint,
+          oAlEnviar    : (String sValor) => Navigator.of(oContextoDialogo).pop(),
+        ),
+        actions: <Widget>[
+          FilledButton.icon(
             onPressed : () => Navigator.of(oContextoDialogo).pop(),
+            icon      : const Icon(Icons.search),
+            label     : Text(ClaseIdiomas.getTexto('abmBuscar', sIdioma),
+                style: ClaseGenEstilosTexto.normalMediano(oContextoDialogo)),
           ),
         ],
       ),
-      content: TextField(
-        controller  : oControl,
-        autofocus   : true,
-        style       : ClaseGenEstilosTexto.textoCampo(oContextoDialogo),
-        decoration  : InputDecoration(
-          labelText : oCampo.sEtiqueta,
-          hintText  : oCampo.sHint,
-          hintStyle : ClaseGenEstilosTexto.textoCampo(oContextoDialogo).copyWith(color: ClaseGenTemas.colorTextoHintCampo(oContextoDialogo)),
-          border    : const OutlineInputBorder(),
-        ),
-        onSubmitted : (String sValor) => Navigator.of(oContextoDialogo).pop(),
-      ),
-      actions: <Widget>[
-        FilledButton.icon(
-          onPressed : () => Navigator.of(oContextoDialogo).pop(),
-          icon      : const Icon(Icons.search),
-          label     : Text(ClaseIdiomas.getTexto('abmBuscar', sIdioma),
-              style: ClaseGenEstilosTexto.normalMediano(oContextoDialogo)),
-        ),
-      ],
     ),
   );
   final String sTexto = oControl.text.trim();
-  oControl.dispose();
+  // oControl lo libera ClaseCampoTextoVentana cuando la ventana terminó de cerrarse (ver ventana_mensaje.dart).
   return sTexto.isEmpty ? null : sTexto;
 }
 
@@ -153,6 +164,14 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
   /// puede repetirse en varios grupos (ej: los importes de solo lectura de la pestaña Detalles de Compras) y cada campo necesita su propio nodo.
   late final Map<ClaseCampoAbm, FocusNode> mapFocos;
 
+  /// Número del último pedido de foco del formulario: los pedidos anteriores se descartan y el foco queda donde pidió el último. Evita que dos pedidos se peleen cuadro a cuadro
+  /// (ej: funcSiguienteFoco al salir de un campo y, enseguida, el clic en la ficha de una pestaña).
+  int  _iPedidoFoco    = 0;
+
+  /// true mientras el foco se está moviendo por el clic en una ficha de pestaña (ver _alTocarPestana): la guarda de "el foco lo mueve la aplicación" se sostiene hasta que el campo
+  /// toma el foco, se agotan los reintentos o el formulario se cierra.
+  bool _bFocoPorPestana = false;
+
   @override
   void initState() {
     super.initState();
@@ -169,6 +188,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
 
   @override
   void dispose() {
+    _soltarFocoPorPestana();
     oControladorPestanas.dispose();
     for (final FocusNode oFoco in mapFocos.values) {
       oFoco.dispose();
@@ -190,36 +210,82 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
   /// deshabilitados no cuentan). Es el ÚNICO punto de cambio de esa regla: lo usan todos los formularios (ClaseFormularioAbm y ClaseFormularioCabeceraDetalle). Si el campo vive en
   /// una pestaña, la muestra primero. Devuelve false si no hay ningún campo habilitado.
   bool enfocarPrimerCampoHabilitado() {
-    for (final ClaseCampoAbm oCampo in widget.listCampos) {
-      if (oCampo.bOculto || !widget.funcEsHabilitado(oCampo)) continue;
-      _enfocarEnCampo(oCampo);
-      return true;
-    }
-    return false;
+    final ClaseCampoAbm? oCampo = _getPrimerCampoHabilitado(widget.listCampos);
+    if (oCampo == null) return false;
+    _enfocarEnCampo(oCampo);
+    return true;
   }
 
-  /// Pide el foco para un campo puntual. Si vive en una pestaña que no es la activa, la muestra primero.
-  void _enfocarEnCampo(ClaseCampoAbm oCampo) {
-    final int iGrupo = (oCampo.sGrupo == null) ? -1 : _getListGrupos().indexOf(oCampo.sGrupo!);
+  /// Primer campo que el usuario puede escribir de la lista indicada: ni oculto ni deshabilitado (regla 25 de 00_03_02_ABMs). Único punto de cambio de "qué campo cuenta" para el
+  /// foco: lo usan enfocarPrimerCampoHabilitado y el clic en una ficha de pestaña (_alTocarPestana).
+  ClaseCampoAbm? _getPrimerCampoHabilitado(Iterable<ClaseCampoAbm> listCampos) {
+    for (final ClaseCampoAbm oCampo in listCampos) {
+      if (oCampo.bOculto || !widget.funcEsHabilitado(oCampo)) continue;
+      return oCampo;
+    }
+    return null;
+  }
+
+  /// Clic (o toque) en la ficha de una pestaña (regla 30 de 00_03_01_ABMs): se muestra la pestaña y el foco pasa al primer campo habilitado de esa pestaña, en el orden de lectura
+  /// (el orden de widget.listCampos). Si la pestaña no tiene ningún campo habilitado (sólo lectura, campos deshabilitados u ocultos) el foco no se mueve. El movimiento es por acción
+  /// de la aplicación (funcSostenerFocoDeLaAplicacion): el campo que se deja no valida al salir ni avisa al formulario; si no, un campo con error en la pestaña que se abandona
+  /// abriría la ventana de error y en Asientos funcSiguienteFoco devolvería la pestaña al campo siguiente (Grabar sigue validando todo, regla 14 de 00_03_01_ABMs).
+  void _alTocarPestana(int iIndice) {
+    oControladorPestanas.animateTo(iIndice);
+    final List<String> listGrupos = _getListGrupos();
+    if (iIndice < 0 || iIndice >= listGrupos.length) return;
+    final String sGrupo = listGrupos[iIndice];
+    final ClaseCampoAbm? oCampo = _getPrimerCampoHabilitado(
+      widget.listCampos.where((ClaseCampoAbm o) => o.sGrupo == sGrupo),
+    );
+    if (oCampo != null) _enfocarEnCampo(oCampo, bFocoPorPestana: true);
+  }
+
+  /// Pide el foco para un campo puntual. Si vive en una pestaña que no es la activa, la muestra primero. Con [bFocoPorPestana] (clic en una ficha) el movimiento del foco es propio
+  /// de la aplicación: se sostiene la guarda hasta que el campo toma el foco o se agotan los reintentos (ver _soltarFocoPorPestana).
+  void _enfocarEnCampo(ClaseCampoAbm oCampo, {bool bFocoPorPestana = false}) {
+    _soltarFocoPorPestana();
+    if (bFocoPorPestana) {
+      _bFocoPorPestana = true;
+      funcSostenerFocoDeLaAplicacion();
+    }
+    final int iPedido = ++_iPedidoFoco;
+    final int iGrupo  = (oCampo.sGrupo == null) ? -1 : _getListGrupos().indexOf(oCampo.sGrupo!);
     if (iGrupo >= 0 && iGrupo != oControladorPestanas.index) {
       oControladorPestanas.animateTo(iGrupo);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _pedirFoco(oCampo));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pedirFoco(oCampo, iPedido: iPedido));
     } else {
-      _pedirFoco(oCampo);
+      _pedirFoco(oCampo, iPedido: iPedido);
     }
+  }
+
+  /// Suelta la guarda de "el foco lo mueve la aplicación" que sostuvo el clic en una ficha de pestaña (ver _alTocarPestana). Nunca suelta una guarda que no sea suya.
+  void _soltarFocoPorPestana() {
+    if (!_bFocoPorPestana) return;
+    _bFocoPorPestana = false;
+    funcSoltarFocoDeLaAplicacion();
   }
 
   /// Pide el foco para el campo indicado y, mientras el nodo no lo acepte, lo reintenta en los cuadros siguientes hasta [iIntentos] veces. Hace falta porque el foco pedido a un campo
   /// de una pestaña que recién se está mostrando no se aplica en el acto: el contenido de la pestaña se construye durante la animación de las fichas y, hasta que el campo no se
   /// vuelve a montar habilitado, su nodo de foco no acepta el pedido (queda con canRequestFocus en false, como cuando se dibujó deshabilitado). Si el campo no está montado, el
   /// FocusManager recuerda el pedido y lo aplica al montarse. Si el formulario queda tapado por una ventana, el pedido no se aplica y los reintentos se agotan sin efecto.
-  void _pedirFoco(ClaseCampoAbm? oCampo, {int iIntentos = 20}) {
+  /// [iPedido] es el número de pedido (ver _iPedidoFoco): si ya hay uno posterior, este se descarta. Al terminar (el campo tomó el foco o se agotaron los reintentos) suelta la
+  /// guarda que hubiera sostenido el clic en una ficha de pestaña.
+  void _pedirFoco(ClaseCampoAbm? oCampo, {int iIntentos = 20, int iPedido = 0}) {
     if (!mounted || oCampo == null) return;
+    if (iPedido != _iPedidoFoco) return;
     final FocusNode? oNodo = mapFocos[oCampo];
-    if (oNodo == null || oNodo.hasFocus) return;
+    if (oNodo == null || oNodo.hasFocus) {
+      _soltarFocoPorPestana();
+      return;
+    }
     if (oNodo.canRequestFocus) oNodo.requestFocus();
-    if (iIntentos <= 0) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pedirFoco(oCampo, iIntentos: iIntentos - 1));
+    if (iIntentos <= 0) {
+      _soltarFocoPorPestana();
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pedirFoco(oCampo, iIntentos: iIntentos - 1, iPedido: iPedido));
   }
 
   List<String> _getListGrupos() {
@@ -246,7 +312,7 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
       child: InkWell(
         canRequestFocus : false,
         borderRadius    : BorderRadius.circular(ClaseGenRadios.dPequeno),
-        onTap           : () => oControladorPestanas.animateTo(iIndice),
+        onTap           : () => _alTocarPestana(iIndice),          // regla 30 de 00_03_01_ABMs: el foco va al primer campo habilitado de la pestaña
         child : Container(
           alignment : Alignment.center,
           padding   : const EdgeInsets.symmetric(
@@ -454,14 +520,16 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
 }
 
 
-/// Grilla lateral de registros: filtro, orden por columna, paginación, menú contextual por celda y contraer/expandir. Lleva su propio estado; solo la selección (iRegistro) vive en 
-/// el padre.
+/// Grilla lateral de registros: filtro, orden por columna, paginación, menú contextual por celda y cambio de ancho (mínimo ↔ ancho total del formulario). Lleva su propio estado;
+/// solo la selección (iRegistro) y el ancho (bGrillaMaximizada) viven en el padre.
 ///
 /// El foco del teclado vive en la grilla (item 23): al ingresar recibe el foco y las flechas arriba/abajo mueven la selección entre las filas.
 class ClaseGrillaRegistros extends StatefulWidget {
 
   const ClaseGrillaRegistros({
     super.key,
+    this.bMaximizada = false,
+    required this.funcAlternarAncho,
     required this.funcSeleccionar,
     required this.iRegistro,
     required this.listCampos,
@@ -469,6 +537,12 @@ class ClaseGrillaRegistros extends StatefulWidget {
     this.oFocoExterno,
     required this.sIdioma,
   });
+
+  /// true si la grilla está en su ancho máximo: tapa el formulario y muestra todas las columnas que van a la grilla.
+  final bool                       bMaximizada;
+
+  /// Alterna la grilla entre su ancho mínimo (el actual) y el ancho total del formulario.
+  final VoidCallback               funcAlternarAncho;
 
   /// Selecciona el registro por su índice en listRegistros.
   final void Function(int iIndice) funcSeleccionar;
@@ -491,7 +565,6 @@ class ClaseGrillaRegistros extends StatefulWidget {
 class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
 
   bool   bOrdenDesc  = false;
-  bool   bVisible    = true;
   int    iPagina     = 0;
   String sClaveOrden = '';
   String sFiltro     = '';
@@ -510,7 +583,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     // ← CAMBIO item 23: al ingresar al formulario, el foco del teclado queda
     //   en la grilla (sobre la primera fila seleccionada) si hay registros.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && bVisible && widget.listRegistros.isNotEmpty) {
+      if (mounted && widget.listRegistros.isNotEmpty) {
         oFocoGrilla.requestFocus();
       }
     });
@@ -533,6 +606,15 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
       final int iPosicion = _listFiltrados().indexOf(widget.listRegistros[widget.iRegistro]);
       if (iPosicion >= 0) iPagina = iPosicion ~/ ClaseGenLayout.iFilasPorPagina;
     }
+  }
+
+  /// Alterna la grilla entre su ancho mínimo y el ancho total del formulario y le devuelve el foco: con la grilla maximizada las flechas arriba/abajo siguen moviendo la
+  /// selección.
+  void _alternarAncho() {
+    widget.funcAlternarAncho();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) oFocoGrilla.requestFocus();
+    });
   }
 
   // ── Navegación con el teclado ────────────────────────────────────────────
@@ -567,21 +649,23 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     Iterable<Map<String, dynamic>> list = widget.listRegistros;
     final String sTexto = sFiltro.trim().toLowerCase();
     if (sTexto.isNotEmpty) {
-      list = list.where((Map<String, dynamic> o) => o.entries.any(
-          (MapEntry<String, dynamic> e) =>
-              e.value is! List && e.value.toString().toLowerCase().contains(sTexto)));
+      // Busca en todos los valores guardados y también en el texto que muestra cada celda (ej: escribir 'R.U.C.' encuentra las filas de ese tipo de documento).
+      list = list.where((Map<String, dynamic> o) =>
+          o.entries.any((MapEntry<String, dynamic> e) =>
+              e.value is! List && e.value.toString().toLowerCase().contains(sTexto))
+          || widget.listCampos.any((ClaseCampoAbm oCampo) => _getTextoValor(oCampo, o).toLowerCase().contains(sTexto)));
     }
     final List<Map<String, dynamic>> listSalida = list.toList();
     if (sClaveOrden.isNotEmpty) {
       // ← CAMBIO: orden real según el tipo de campo (los importes se ordenan
       //   como números y las fechas como fechas, no como texto).
-      final EnumTipoCampoAbm oTipo = widget.listCampos
+      final ClaseCampoAbm oCampoOrden = widget.listCampos
           .firstWhere((ClaseCampoAbm o) => o.sClave == sClaveOrden,
-              orElse: () => widget.listCampos.first)
-          .oTipo;
+              orElse: () => widget.listCampos.first);
+      final EnumTipoCampoAbm oTipo = oCampoOrden.oTipo;
       listSalida.sort((Map<String, dynamic> a, Map<String, dynamic> b) {
-        final String sA = (a[sClaveOrden] ?? '').toString();
-        final String sB = (b[sClaveOrden] ?? '').toString();
+        final String sA = _getTextoValor(oCampoOrden, a);
+        final String sB = _getTextoValor(oCampoOrden, b);
         if (oTipo == EnumTipoCampoAbm.numero) {
           return (funcNumeroOrden(sA) ?? 0).compareTo(funcNumeroOrden(sB) ?? 0);
         }
@@ -596,6 +680,16 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     return listSalida;
   }
 
+  // ── Texto visible de las celdas ──────────────────────────────────────────
+
+  /// Texto que muestra la grilla lateral para el campo de un registro: la etiqueta visible del campo asistido si la tiene (ej: 'DI0001 - DISTRIBUIDORA') o, en los campos de
+  /// lista y de casillas, la opción elegida en lugar del código guardado (ej: 'Sí' en lugar de 'S', el nombre del tipo de documento en lugar de su ID); en el resto, el valor
+  /// tal cual. Lo usan las celdas, el menú contextual, el orden y la búsqueda de la grilla (regla 28 de 00_03_02_ABMs).
+  String _getTextoValor(ClaseCampoAbm oCampo, Map<String, dynamic> oRegistro) {
+    if (oCampo.sClaveEtiqueta != null) return (oRegistro[oCampo.sClaveEtiqueta] ?? '').toString();
+    return oCampo.getTextoValor((oRegistro[oCampo.sClave] ?? '').toString());
+  }
+
   // ── Menú contextual por celda ────────────────────────────────────────────
 
   Future<void> _mostrarMenuCelda(
@@ -604,7 +698,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     ClaseCampoAbm        oCampo,
     Offset               oPosicion,
   ) async {
-    final String sValor = (oRegistro[oCampo.sClaveEtiqueta ?? oCampo.sClave] ?? '').toString();
+    final String sValor = _getTextoValor(oCampo, oRegistro);
     final String? sAccion = await showMenu<String>(
       context  : oContexto,
       position : RelativeRect.fromLTRB(oPosicion.dx, oPosicion.dy, oPosicion.dx, oPosicion.dy),
@@ -628,7 +722,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
       final String sTexto = (sAccion == 'copiarValor')
           ? sValor
           : widget.listCampos
-                .map((ClaseCampoAbm o) => (oRegistro[o.sClaveEtiqueta ?? o.sClave] ?? '').toString())
+                .map((ClaseCampoAbm o) => _getTextoValor(o, oRegistro))
                 .join('\t');
       await Clipboard.setData(ClipboardData(text: sTexto));
       if (!mounted) return;
@@ -673,30 +767,59 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
   EdgeInsets _getPaddingCelda() => EdgeInsets.symmetric(
       horizontal: ClaseGenEspacios.dEspacio08 * ClaseGenLayout.dEscala);
 
-  @override
-  Widget build(BuildContext oContexto) {
-    if (!bVisible) {
-      return SizedBox(
-        width : ClaseGenLayout.dAnchoTiraGrilla * ClaseGenLayout.dEscala,
-        child : Column(
-          children: <Widget>[
-            const SizedBox(height: ClaseGenEspacios.dEspacio08),
-            IconButton(
-              tooltip   : ClaseIdiomas.getTexto('expandirGrilla', widget.sIdioma),
-              icon      : const Icon(Icons.last_page),
-              onPressed : () => setState(() => bVisible = true),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // Regla: los campos Comentarios nunca se muestran en la grilla lateral.
-    final List<ClaseCampoAbm> listColumnas = widget.listCampos
+  /// Columnas visibles de la grilla: en el ancho mínimo muestra los primeros 3 campos en grilla (spec 00_03_01 regla 21: pocos campos, los más importantes); con la grilla
+  /// maximizada muestra todos los campos que van a la grilla. Regla: los campos Comentarios nunca se muestran en la grilla lateral.
+  List<ClaseCampoAbm> _getListColumnas() {
+    final List<ClaseCampoAbm> listGrilla = widget.listCampos
         .where((ClaseCampoAbm o) =>
             o.bEnGrilla && o.oTipo != EnumTipoCampoAbm.comentario)
-        .take(3)
         .toList();
+    return widget.bMaximizada ? listGrilla : listGrilla.take(3).toList();
+  }
+
+  /// Peso del ancho de una columna: con la grilla en su ancho mínimo las columnas se reparten por igual (como siempre); maximizada, cada columna pide ancho en proporción a sus
+  /// caracteres (acotado entre 4 y ClaseGenLayout.iMaxCaracteresCampoGrilla) para que las columnas de códigos queden angostas y las de nombres anchas.
+  int _getFlexColumna(ClaseCampoAbm oCampo) {
+    if (!widget.bMaximizada) return 1;
+    return math.max(4, math.min(oCampo.iAnchoCaracteres, ClaseGenLayout.iMaxCaracteresCampoGrilla));
+  }
+
+  /// Cuadro de búsqueda de la grilla: mismo alto que los campos de los formularios (ClaseGenMedidasCampo). La lupa conserva su hueco horizontal pero con el
+  /// alto del campo: el mínimo táctil de 48 px era lo que hacía más alta la fila de la cabecera de la grilla.
+  Widget _construirCampoFiltro(BuildContext oContexto) {
+    // Regla UI/UX: el cuadro de búsqueda de la grilla usa el backcolor y el forecolor de los controles habilitados (siempre está activo).
+    final TextStyle oEstilo = ClaseGenEstilosTexto.celdaGrilla(oContexto).copyWith(
+      color : ClaseGenTemas.colorTextoCampoHabilitado(oContexto),
+    );
+    return TextField(
+      controller : oControlFiltro,
+      style      : oEstilo,
+      decoration : InputDecoration(
+        isDense    : true,
+        hintText   : ClaseIdiomas.getTexto('abmBuscar', widget.sIdioma),
+        prefixIcon : Icon(Icons.search,
+            color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto)),
+        prefixIconConstraints : ClaseGenMedidasCampo.getRestriccionesIconoIzquierdo(oContexto),
+        contentPadding : EdgeInsets.symmetric(
+          horizontal : ClaseGenEspacios.dEspacio08,
+          vertical   : ClaseGenMedidasCampo.getRellenoVerticalEstilo(oContexto, oEstilo),
+        ),
+        filled     : true,
+        fillColor  : ClaseGenTemas.colorFondoCampoHabilitado(oContexto),
+        border     : OutlineInputBorder(
+          borderRadius: BorderRadius.circular(ClaseGenRadios.dPequeno),
+        ),
+      ),
+      onChanged: (String sValor) => setState(() {
+        sFiltro = sValor;
+        iPagina = 0;
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext oContexto) {
+    final List<ClaseCampoAbm> listColumnas = _getListColumnas();
 
     final List<Map<String, dynamic>> listFiltrados = _listFiltrados();
     final int iTotalPaginas = math.max(1,
@@ -715,39 +838,16 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
       onFocusChange : (bool bTieneFoco) {
         if (mounted) setState(() {});
       },
-      child: SizedBox(
-        width : ClaseGenLayout.dAnchoGrillaRegistros * ClaseGenLayout.dEscala,
-        child : Column(
+      // El ancho de la grilla lo impone el padre (ClaseAndamiajeAbm): ancho mínimo o ancho total del formulario. La grilla se expande para ocuparlo.
+      child: SizedBox.expand(
+        child: Column(
           children: <Widget>[
             Padding(
               padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio08),
               child   : Row(
                 children: <Widget>[
                   Expanded(
-                    child: TextField(
-                      controller : oControlFiltro,
-                      // Regla UI/UX: el cuadro de búsqueda de la grilla usa el
-                      // backcolor y el forecolor de los controles habilitados
-                      // (siempre está activo).
-                      style      : ClaseGenEstilosTexto.normalChico(oContexto).copyWith(
-                        color : ClaseGenTemas.colorTextoCampoHabilitado(oContexto),
-                      ),
-                      decoration : InputDecoration(
-                        isDense    : true,
-                        hintText   : ClaseIdiomas.getTexto('abmBuscar', widget.sIdioma),
-                        prefixIcon : Icon(Icons.search,
-                            color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto)),
-                        filled     : true,
-                        fillColor  : ClaseGenTemas.colorFondoCampoHabilitado(oContexto),
-                        border     : OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(ClaseGenRadios.dPequeno),
-                        ),
-                      ),
-                      onChanged: (String sValor) => setState(() {
-                        sFiltro = sValor;
-                        iPagina = 0;
-                      }),
-                    ),
+                    child: _construirCampoFiltro(oContexto),
                   ),
                   IconButton(
                     tooltip   : ClaseIdiomas.getTexto('menuActualizar', widget.sIdioma),
@@ -759,9 +859,9 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                     }),
                   ),
                   IconButton(
-                    tooltip   : ClaseIdiomas.getTexto('contraerGrilla', widget.sIdioma),
-                    icon      : const Icon(Icons.first_page),
-                    onPressed : () => setState(() => bVisible = false),
+                    tooltip   : ClaseIdiomas.getTexto(widget.bMaximizada ? 'contraerGrilla' : 'expandirGrilla', widget.sIdioma),
+                    icon      : Icon(widget.bMaximizada ? Icons.first_page : Icons.last_page),
+                    onPressed : _alternarAncho,
                   ),
                 ],
               ),
@@ -778,6 +878,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                 children: <Widget>[
                   for (final ClaseCampoAbm oCampo in listColumnas)
                     Expanded(
+                      flex: _getFlexColumna(oCampo),
                       child: GestureDetector(
                         onTap: () => setState(() {
                           if (sClaveOrden == oCampo.sClave) {
@@ -802,7 +903,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                                   child : Padding(
                                     padding : _getPaddingCelda(),
                                     child   : Text(
-                                      oCampo.sEtiqueta,
+                                      oCampo.getEtiquetaGrilla(),
                                       style    : ClaseGenEstilosTexto.encabezadoGrilla(oContexto).copyWith(
                                                    color: ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto)),
                                       maxLines : 1,
@@ -862,6 +963,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                         children: <Widget>[
                           for (final ClaseCampoAbm oCampo in listColumnas)
                             Expanded(
+                              flex: _getFlexColumna(oCampo),
                               child: GestureDetector(
                                 onLongPressStart: (oDetalle) => _mostrarMenuCelda(
                                     oContexto, oRegistro, oCampo, oDetalle.globalPosition),
@@ -869,12 +971,12 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                                   // Separación entre columnas (regla UI/UX).
                                   padding : _getPaddingCelda(),
                                   child   : Text(
-                                    // Si el campo tiene etiqueta visible (asistido), la grilla muestra esa etiqueta (ej. 'DI0001 - DISTRIBUIDORA') en lugar
-                                    // del ID interno ('1'). Mismo criterio en todos los formularios.
-                                    (oRegistro[oCampo.sClaveEtiqueta ?? oCampo.sClave] ?? '').toString(),
+                                    // La grilla muestra el texto que ve el usuario: la etiqueta del campo asistido (ej: 'DI0001 - DISTRIBUIDORA') o la opción elegida en la lista
+                                    // (ej: 'Sí', 'R.U.C.'), nunca el ID ni el código guardado. Mismo criterio en todos los formularios (regla 28 de 00_03_02_ABMs).
+                                    _getTextoValor(oCampo, oRegistro),
                                     // Alineación de la celda según la columna.
                                     textAlign : _getTextAlignCelda(oCampo),
-                                    style    : ClaseGenEstilosTexto.normalChico(oContexto),
+                                    style    : ClaseGenEstilosTexto.celdaGrilla(oContexto),
                                     maxLines : 1,
                                     overflow : TextOverflow.ellipsis,
                                   ),
@@ -909,7 +1011,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                     child: Text(
                       '${iPaginaActual + 1} / $iTotalPaginas',
                       textAlign : TextAlign.center,
-                      style     : ClaseGenEstilosTexto.normalChico(oContexto),
+                      style     : ClaseGenEstilosTexto.celdaGrilla(oContexto),
                     ),
                   ),
                   IconButton(
@@ -940,7 +1042,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
 
 /// Estructura común de un formulario ABM: título, grilla lateral de registros y el área de formulario (pasada como widget) a la derecha. La botonera se ubica al pie del 
 /// formulario.
-class ClaseAndamiajeAbm extends StatelessWidget {
+class ClaseAndamiajeAbm extends StatefulWidget {
 
   const ClaseAndamiajeAbm({
     super.key,
@@ -972,36 +1074,99 @@ class ClaseAndamiajeAbm extends StatelessWidget {
   final String                             sTitulo;
 
   @override
+  State<ClaseAndamiajeAbm> createState() => ClaseEstadoAndamiajeAbm();
+
+}
+
+
+/// Estado del andamiaje ABM: recuerda si la grilla lateral está maximizada y la devuelve a su ancho mínimo antes de Agregar, Modificar, Borrar o Encontrar.
+class ClaseEstadoAndamiajeAbm extends State<ClaseAndamiajeAbm> {
+
+  bool bGrillaMaximizada = false;
+
+  /// Botones que devuelven la grilla a su ancho mínimo antes de ejecutar su acción, para que el usuario vea todo el formulario.
+  static const Set<EnumBotonAbm> _setBotonesRestauranGrilla = <EnumBotonAbm>{
+    EnumBotonAbm.agregar,
+    EnumBotonAbm.borrar,
+    EnumBotonAbm.encontrar,
+    EnumBotonAbm.modificar,
+  };
+
+  void _alternarAnchoGrilla() => setState(() => bGrillaMaximizada = !bGrillaMaximizada);
+
+  void _alClicarBoton(EnumBotonAbm oBoton) {
+    if (bGrillaMaximizada && _setBotonesRestauranGrilla.contains(oBoton)) {
+      setState(() => bGrillaMaximizada = false);
+    }
+    widget.funcAlClicar(oBoton);
+  }
+
+  @override
   Widget build(BuildContext oContexto) {
     return Scaffold(
       appBar : AppBar(
-        title: funcConstruirTituloAppBar(oContexto, sIdioma, sTitulo),
+        title: funcConstruirTituloAppBar(oContexto, widget.sIdioma, widget.sTitulo),
       ),
       body: Column(
         children: <Widget>[
           // ← CAMBIO item 3: contenido arriba, botonera abajo
           Expanded(
-            child: Row(
-              crossAxisAlignment : CrossAxisAlignment.stretch,
-              children: <Widget>[
-                ClaseGrillaRegistros(
-                  funcSeleccionar : funcSeleccionar,
-                  iRegistro       : iRegistro,
-                  listCampos      : listCampos,
-                  listRegistros   : listRegistros,
-                  oFocoExterno    : oFocoGrilla,
-                  sIdioma         : sIdioma,
-                ),
-                const VerticalDivider(width: ClaseGenEspacios.dEspacio01),
-                Expanded(child: oFormulario),
-              ],
+            child: LayoutBuilder(
+              builder: (BuildContext oContextoLayout, BoxConstraints oRestricciones) {
+                final double dAnchoGrillaMinimo = ClaseGenLayout.dAnchoGrillaRegistros * ClaseGenLayout.dEscala;
+                final double dAnchoGrilla       = bGrillaMaximizada ? oRestricciones.maxWidth : dAnchoGrillaMinimo;
+                return Stack(
+                  children: <Widget>[
+                    // Capa inferior: el formulario queda en el lugar de siempre (a la derecha de la grilla mínima). Con la grilla maximizada sigue montado debajo, tapado, sin foco y
+                    // sin clics (regla UI/UX: al maximizar la grilla los demás controles quedan abajo de ella e invisibles).
+                    Positioned.fill(
+                      child: Padding(
+                        padding : EdgeInsets.only(left: dAnchoGrillaMinimo + ClaseGenEspacios.dEspacio01),
+                        child   : IgnorePointer(
+                          ignoring : bGrillaMaximizada,
+                          child    : ExcludeFocus(
+                            excluding: bGrillaMaximizada,
+                            child    : widget.oFormulario,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left   : dAnchoGrillaMinimo,
+                      top    : 0,
+                      bottom : 0,
+                      child  : const VerticalDivider(width: ClaseGenEspacios.dEspacio01),
+                    ),
+                    // Capa superior: la grilla lateral con ancho variable. Lleva el fondo del formulario para tapar lo que queda abajo.
+                    Positioned(
+                      left   : 0,
+                      top    : 0,
+                      bottom : 0,
+                      width  : dAnchoGrilla,
+                      child  : ColoredBox(
+                        color : Theme.of(oContextoLayout).scaffoldBackgroundColor,
+                        child : ClaseGrillaRegistros(
+                          bMaximizada       : bGrillaMaximizada,
+                          funcAlternarAncho : _alternarAnchoGrilla,
+                          funcSeleccionar   : widget.funcSeleccionar,
+                          iRegistro         : widget.iRegistro,
+                          listCampos        : widget.listCampos,
+                          listRegistros     : widget.listRegistros,
+                          oFocoExterno      : widget.oFocoGrilla,
+                          sIdioma           : widget.sIdioma,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
           // ← CAMBIO items 1,2,3,6: botonera al pie, delegada a ClaseBotoneraAbm
           ClaseBotoneraAbm(
-            esHabilitado : (EnumBotonAbm oBoton) => setHabilitados.contains(oBoton),
-            funcAccion   : funcAlClicar,
-            sIdioma      : sIdioma,
+            esHabilitado : (EnumBotonAbm oBoton) => widget.setHabilitados.contains(oBoton),
+            funcAccion   : _alClicarBoton,
+            sIdioma      : widget.sIdioma,
           ),
         ],
       ),
@@ -1037,7 +1202,9 @@ class ClaseBotoneraAbm extends StatelessWidget {
 
   final String sIdioma;
 
-  /// Orden visual fijo de los botones (item 1).
+  /// Orden visual fijo de los botones (item 1). Es también el orden del recorrido del foco (lectura, de izquierda a derecha): en modo edición los únicos botones habilitados son
+  /// Grabar y Cancelar y Grabar va primero, así al salir del último campo con TAB o ENTER el foco cae en Grabar y nunca en Cancelar (regla 29 de 00_03_01_ABMs: en un formulario
+  /// con Grabar y Cancelar el botón que queda seleccionado es Grabar). No cambiar el orden de Grabar y Cancelar.
   static const List<EnumBotonAbm> _listOrden = <EnumBotonAbm>[
     EnumBotonAbm.agregar,
     EnumBotonAbm.borrar,

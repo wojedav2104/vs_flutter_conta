@@ -603,6 +603,15 @@ Texto propuesto para la Nota 4 de `01_08_Tabla_Cuentas_Asignadas.txt`:
 
 ---
 
+## 10. Actualización 24-dic-2026 (sesión de Compras: Timbrado N° asistido escribible)
+
+- Campo asistido escribible: `ClaseCampoAbm.bAsistidaEscribible` (`lib/generales/modelos/campo_abm.dart`); en `lib/generales/widgets/campo_formulario.dart` `_construirControl` dibuja `_construirTexto(bAsistidaEscribible: true)` y ENTER lo atiende `_alEnterAsistidoEscribible` (vacío y habilitado → búsqueda asistida; con texto o deshabilitado → TAB), compartiendo `_elegirOpcionAsistida` con `_abrirBusquedaAsistida`.
+- Compras: el Timbrado N° (`lib/opciones/archivos/compras_campos.dart`) usa `bAsistidaEscribible: true` + `funcBuscarAsistida: funcBuscarTimbrados`; `ClaseCompras._buscarTimbrados` (`lib/opciones/archivos/compras.dart`) filtra `_lstTimbradosProveedor` por estado A, proveedor elegido (`proveedorCodigo`) y vigencia en la Fecha de la compra con `ClaseTimbradosComun.esVigenteEnFecha` (`lib/generales/varios/timbrados_comun.dart`), y arma la etiqueta con `comVigenteDesde`/`comVigenteHasta`.
+- `ClaseComprasCampos.crearCamposCabecera` ahora recibe `funcBuscarTimbrados` (required).
+- Documentación: regla 25 en `Documentación/00_03_01_ABMs.txt` y NOTA 24-dic-2026 en `Documentación/02_03_01_Archivo_Compras.txt`. `flutter analyze` limpio (solo infos preexistentes) y `flutter build web --release --base-href /vs_conta/` OK.
+
+---
+
 Fin del documento. Generado el 20-dic-2026 al cierre de la sesión (madrugada), sin cambios de código aplicados. Al retomar: confirmar P1–P5, pasar a modo Act y aplicar el plan de la sección 5.
 
 

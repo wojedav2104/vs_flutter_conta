@@ -154,6 +154,20 @@ String funcFormatearNumero(String sValor, String sMascara, String sSeparadorMile
 
 }
 
+/// Formatea un valor plano según la máscara del campo para mostrarlo (regla UI/UX: fuera de la edición el número siempre se ve con su máscara).
+/// funcFormatearNumero espera la coma como separador decimal y el separador de miles sale de la propia máscara ('999.999.999' → '.'). Un valor vacío se muestra vacío.
+String funcFormatearNumeroConMascara(String sValor, String sMascara) {
+  if (sValor.trim().isEmpty) return '';
+  String sSeparadorMiles = '.';
+  for (int i = 0; i < sMascara.length; i++) {
+    if (sMascara[i] != '9') {
+      sSeparadorMiles = sMascara[i];
+      break;
+    }
+  }
+  return funcFormatearNumero(sValor.replaceAll('.', ','), sMascara, sSeparadorMiles);
+}
+
 
 // ── Formateadores de entrada ────────────────────────────────────────────────
 
@@ -191,8 +205,13 @@ class ClaseFormatoMiles extends TextInputFormatter {
 
 }
 
-/// Formateador de entrada para máscaras fijas como 999-999-9999999.
-/// Los caracteres '9' representan un dígito (0-9); los demás son fijos.
+/// Formateador de entrada para máscaras fijas como '999-999-9999999', '99/99/9999' (fecha) o '99:99' (hora): el usuario teclea solo dígitos y los separadores de la máscara se
+/// insertan solos (MÁSCARAS DE ENTRADA de 00_00_03). Los caracteres '9' representan un dígito (0-9); los demás son fijos y se muestran tal cual en la posición que ocupan en la
+/// máscara (mientras se teclea también se ve el separador que sigue aunque todavía no haya dígitos para él: '2147' → '21/47/', '25' → '25:').
+///
+/// BACKSPACE borra SIEMPRE un dígito (regla 28 de 00_03_01_ABMs): si el usuario borra un separador, la máscara lo volvería a insertar y la tecla parecería no hacer nada; en ese
+/// caso se borra también el último dígito ('21/47/' + BACKSPACE → '21/4'; '25:' + BACKSPACE → '2'; '001-002-' + BACKSPACE → '001-00'). Se detecta comparando con el valor
+/// anterior: el texto nuevo es más corto, conserva los mismos dígitos y el cursor quedó al final.
 class ClaseFormatoMascara extends TextInputFormatter {
 
   ClaseFormatoMascara({
@@ -204,20 +223,15 @@ class ClaseFormatoMascara extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(TextEditingValue oValorAnterior, TextEditingValue oValorNuevo) {
     String sDigitos = oValorNuevo.text.replaceAll(RegExp(r'[^0-9]'), '');
-    final int iMaxDigitos = sMascara.split('').where((s) => s == '9').length;
-    if (sDigitos.length > iMaxDigitos) {
-      sDigitos = sDigitos.substring(0, iMaxDigitos);
+    // BACKSPACE sobre un separador: el texto nuevo es más corto, conserva los mismos dígitos y el cursor quedó al final → se borra también el último dígito.
+    final String sDigitosAnteriores = oValorAnterior.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final bool   bCaretAlFinal      = oValorNuevo.selection.baseOffset < 0 || oValorNuevo.selection.baseOffset >= oValorNuevo.text.length;
+    if (bCaretAlFinal && oValorNuevo.text.length < oValorAnterior.text.length && sDigitos == sDigitosAnteriores && sDigitos.isNotEmpty) {
+      sDigitos = sDigitos.substring(0, sDigitos.length - 1);
     }
-    String sResultado = '';
-    int    iDigito    = 0;
-    for (int i = 0; i < sMascara.length && iDigito < sDigitos.length; i++) {
-      if (sMascara[i] == '9') {
-        sResultado += sDigitos[iDigito];
-        iDigito++;
-      } else {
-        sResultado += sMascara[i];
-      }
-    }
+    final int iMaxDigitos = sMascara.split('').where((String s) => s == '9').length;
+    if (sDigitos.length > iMaxDigitos) sDigitos = sDigitos.substring(0, iMaxDigitos);
+    final String sResultado = funcAplicarMascara(sDigitos, sMascara);
     return TextEditingValue(
       text      : sResultado,
       selection : TextSelection.collapsed(offset: sResultado.length),
@@ -284,6 +298,38 @@ String funcAplicarMascara(String sDigitos, String sMascara) {
   return oSalida.toString();
 }
 
+/// Completa con ceros a la izquierda el ÚLTIMO grupo de una máscara con separadores (ej: '999-999-9999999') cuando los grupos anteriores ya están completos y el último quedó
+/// incompleto: el usuario escribe '001-002-3' y queda '001-002-0000003'; '001-002-14' → '001-002-0000014'. Es la regla de todos los números de documento con la máscara de tres
+/// grupos (Timbrados Propios, Compras, Ventas, Retenciones Clientes y Proveedores), al salir del campo o al grabar.
+/// Devuelve el valor tal cual cuando: está vacío, la máscara tiene un solo grupo (ej: '99999999'), los grupos anteriores no están completos ('001-002-' o '001-00') o el último grupo
+/// ya está completo ('001-002-0000003'). El campo vacío queda vacío: nunca se inventa un número.
+String funcCompletarUltimoGrupoMascara(String sValor, String sMascara) {
+  final String sDato = sValor.trim();
+  if (sDato.isEmpty) return sValor;
+  // Grupos de la máscara: cantidad de '9' entre separadores (ej: '999-999-9999999' → [3, 3, 7]).
+  final List<int> listGrupos = <int>[];
+  int iGrupo = 0;
+  for (int i = 0; i < sMascara.length; i++) {
+    if (sMascara[i] == '9') {
+      iGrupo++;
+    } else {
+      if (iGrupo > 0) listGrupos.add(iGrupo);
+      iGrupo = 0;
+    }
+  }
+  if (iGrupo > 0) listGrupos.add(iGrupo);
+  if (listGrupos.length < 2) return sValor;          // Un solo grupo (ej: timbrado): no aplica.
+  final int iUltimo = listGrupos.removeLast();       // Posiciones del último grupo.
+  int iPrevios = 0;
+  for (final int iG in listGrupos) {
+    iPrevios += iG;
+  }
+  final String sDigitos = sDato.replaceAll(RegExp(r'[^0-9]'), '');
+  if (sDigitos.length <= iPrevios || sDigitos.length >= iPrevios + iUltimo) return sValor;
+  final String sCompletado = sDigitos.substring(0, iPrevios) + sDigitos.substring(iPrevios).padLeft(iUltimo, '0');
+  return funcAplicarMascara(sCompletado, sMascara);
+}
+
 /// Convierte un importe tecleado a double ('1234.56' o '1234,56').
 /// Devuelve null si el texto no es un importe válido.
 double? funcParsearNumero(String sValor) {
@@ -324,4 +370,30 @@ String funcFormatearNumeroPlano(double dValor) {
   final String sBase = dValor.toStringAsFixed(2);
   return sBase.endsWith('.00') ? sBase.substring(0, sBase.length - 3) : sBase;
 }
+
+/// Importe del backend (numérico o texto) → texto plano del formulario ('2000000' o '2000000.5'). Un importe en cero queda vacío: en la grilla, un cero es una fila sin importe en ese lado.
+String funcImporteATexto(dynamic oValor) {
+  final double dValor = (oValor is num)
+      ? oValor.toDouble()
+      : (funcParsearNumero('$oValor') ?? 0);
+  if (dValor == 0) return '';
+  return funcFormatearNumeroPlano(dValor);
+}
+
+
+// ── Ejercicio contable ──────────────────────────────────────────────────────
+
+/// Completa el Ejercicio tecleado con 2 dígitos al año de 4 dígitos ('26' → '2026'; spec 02_02: el ejercicio va de 2020 al año actual). También devuelve el valor plano cuando
+/// llega con el separador de miles ('2.026' → '2026'). Devuelve null si no hay nada que cambiar (vacío, 4 dígitos u otra cantidad: el rango lo valida ClaseCapValidar.validarEjercicio).
+String? funcCompletarEjercicio(String sValor) {
+  final String sDigitos = sValor.replaceAll(RegExp(r'[^0-9]'), '');
+  if (sDigitos.length == 2) return '20$sDigitos';
+  return (sDigitos.isNotEmpty && sDigitos != sValor) ? sDigitos : null;
+}
+
+/// Valor del Ejercicio listo para validar y grabar ('26' → '2026', '2.026' → '2026'); cualquier otro valor queda tal cual (sin espacios).
+String funcNormalizarEjercicio(String sValor) => funcCompletarEjercicio(sValor) ?? sValor.trim();
+
+/// Año del Ejercicio de la cabecera ('26' → 2026, '2.026' → 2026). Devuelve 0 si no hay ejercicio.
+int funcAnoEjercicio(String sValor) => int.tryParse(funcNormalizarEjercicio(sValor)) ?? 0;
 

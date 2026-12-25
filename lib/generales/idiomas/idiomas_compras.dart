@@ -2,25 +2,26 @@
 abstract final class ClaseIdiomasCompras {
 
   static const Map<String, String> mapEs = <String, String>{
-    // ── Grupos y campos de cabecera ──────────────────────────────────────
+    // ── Grupos y campos de cabecera (etiquetas cortas: van arriba de cada campo, en filas de 3 a 5 campos) ──
     'comDetalles'             : 'Detalles',
     'comGenerales'            : 'Generales',
     'comResolucion'           : 'Resolución 90/2021',
-    'comFecha'                : 'Fecha de la compra',
+    'comFecha'                : 'Fecha',
     'comHora'                 : 'Hora',
-    'comNumeroAsiento'        : 'Número del asiento',
-    'comTipoDocumento'        : 'Tipo de documento',
-    'comNumero'               : 'N°',
-    'comCantidadCuotas'       : 'Cantidad de cuotas',
-    'comEjercicio'            : 'Ejercicio contable',
+    'comNumeroAsiento'        : 'N° asiento',
+    'comTipoDocumento'        : 'Tipo de comprobante',
+    'comNumero'               : 'N° comprobante',
+    'comCantidadCuotas'       : 'Cuotas',
+    'comEjercicio'            : 'Ejercicio',
     'comHintSucursal'         : 'Código y Nombre de la sucursal',
-    'comProveedor'            : 'Proveedor',
-    'comTipoIdentificacion'   : 'Identificación',
+    'comProveedor'            : 'Nombre del Proveedor',
+    'comTipoIdentificacion'   : 'Tipo de identificación',
     'comIdentificacion'       : 'Identificación N°',
     'comTimbrado'             : 'Timbrado N°',
-    'comVigenteDesde'         : 'Vigente desde el día',
-    'comVigenteHasta'         : 'Vigente hasta el día',
-    'comEsFacturaElectronica' : 'Es Factura Electrónica',
+    'comAgregarTimbrado'      : 'Agregar timbrado',
+    'comVigenteDesde'         : 'Vigente desde',
+    'comVigenteHasta'         : 'Vigente hasta',
+    'comEsFacturaElectronica' : 'Factura electrónica',
     'comGravadas10'           : 'Gravadas 10%',
     'comIva10'                : 'I.V.A. 10%',
     'comGravadas5'            : 'Gravadas 5%',
@@ -43,8 +44,6 @@ abstract final class ClaseIdiomasCompras {
     // ── Hints ────────────────────────────────────────────────────────────
     'comHintProveedor'        : 'Código y Nombre del proveedor',
     'comHintComentarios'      : 'Comentarios sobre esta compra',
-    'comHintCuenta'           : 'Número de cuenta',
-    'comHintNombreCuenta'     : 'Nombre de la cuenta contable',
     // ── Tipo de afectación ───────────────────────────────────────────────
     'comAfectDirecto'         : 'Directo',
     'comAfectIndistinto'      : 'Indistinto',
@@ -71,26 +70,43 @@ abstract final class ClaseIdiomasCompras {
     'comTipoDoc18'            : 'Entrada a espectáculos públicos',
     // ── Validaciones cruzadas ────────────────────────────────────────────
     'comErrorNumeroFormato'   : 'El formato del N° de documento no es válido para el Tipo de documento seleccionado',
+    'comErrSucursalNoExiste'  : 'La sucursal no existe',
+    'comErrProveedorNoExiste' : 'El proveedor no existe',
+    'comErrTimbradoNoExiste'  : 'El Timbrado N° no existe para este proveedor',
+    'comErrTimbradoNoVigente' : 'El Timbrado N° no está vigente en la Fecha de la compra',
+    'comFaltaProveedorFecha'  : 'Escribe primero el Proveedor y la Fecha de la compra',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ──────
+    'comGrillaCuotas'             : 'Cuotas',
+    'comGrillaEjercicio'          : 'Ejercicio',
+    'comGrillaFacturaElectronica' : 'Factura electrónica',
+    'comGrillaFecha'              : 'Fecha',
+    'comGrillaLibroCompras'       : 'Libro Compras',
+    'comGrillaNumeroDocumento'    : 'N° de documento',
+    'comGrillaTipoDocumento'      : 'Tipo comprobante',
+    'comGrillaTipoIdentificacion' : 'Tipo de identificación',
+    'comGrillaVigenteDesde'       : 'Vigente desde',
+    'comGrillaVigenteHasta'       : 'Vigente hasta',
   };
 
   static const Map<String, String> mapFr = <String, String>{
-    // ── Grupos y campos de cabecera ──────────────────────────────────────
+    // ── Groupes et champs de l'en-tête (libellés courts : ils vont au-dessus de chaque champ, en lignes de 3 à 5 champs) ──
     'comGenerales'            : 'Généraux',
     'comDetalles'             : 'Détails',    
     'comResolucion'           : 'Résolution 90/2021',
-    'comEjercicio'            : 'Exercice comptable',
-    'comFecha'                : 'Date de l\'achat',
+    'comEjercicio'            : 'Exercice',
+    'comFecha'                : 'Date',
     'comHintSucursal'         : 'Code et nom de la succursale',
     'comHora'                 : 'Heure',
-    'comNumeroAsiento'        : 'N° de l\'écriture',
-    'comTipoDocumento'        : 'Type de document',
-    'comNumero'               : 'N°',
-    'comCantidadCuotas'       : 'Nombre de versements',
-    'comProveedor'            : 'Fournisseur',
-    'comTipoIdentificacion'   : 'Identification',
+    'comNumeroAsiento'        : 'N° écriture',
+    'comTipoDocumento'        : 'Type de justificatif',
+    'comNumero'               : 'N° justificatif',
+    'comCantidadCuotas'       : 'Versements',
+    'comProveedor'            : 'Nom du fournisseur',
+    'comTipoIdentificacion'   : 'Type d\'identification',
     'comIdentificacion'       : 'Identification N°',
     'comTimbrado'             : 'Timbrado N°',
-    'comVigenteDesde'         : 'Valide à partir du',
+    'comAgregarTimbrado'      : 'Ajouter un timbrado',
+    'comVigenteDesde'         : 'Valide depuis',
     'comVigenteHasta'         : 'Valide jusqu\'au',
     'comEsFacturaElectronica' : 'Facture électronique',
     'comGravadas10'           : 'Taxables 10%',
@@ -115,8 +131,6 @@ abstract final class ClaseIdiomasCompras {
     // ── Hints ────────────────────────────────────────────────────────────
     'comHintProveedor'        : 'Code et nom du fournisseur',
     'comHintComentarios'      : 'Commentaires sur cet achat',
-    'comHintCuenta'           : 'Numéro de compte',
-    'comHintNombreCuenta'     : 'Nom du compte comptable',
     // ── Type d'affectation ───────────────────────────────────────────────
     'comAfectDirecto'         : 'Direct',
     'comAfectIndistinto'      : 'Indistinct',
@@ -143,6 +157,22 @@ abstract final class ClaseIdiomasCompras {
     'comTipoDoc18'            : 'Entrée à des spectacles publics',
     // ── Validations croisées ─────────────────────────────────────────────
     'comErrorNumeroFormato'   : 'Le format du N° de document n\'est pas valide pour le type de document sélectionné',
+    'comErrSucursalNoExiste'  : 'La succursale n\'existe pas',
+    'comErrProveedorNoExiste' : 'Le fournisseur n\'existe pas',
+    'comErrTimbradoNoExiste'  : 'Le n° de timbrado n\'existe pas pour ce fournisseur',
+    'comErrTimbradoNoVigente' : 'Le n° de timbrado n\'est pas valide à la Date de l\'achat',
+    'comFaltaProveedorFecha'  : 'Saisis d\'abord le Fournisseur et la Date de l\'achat',
+    // ── Titres de la grille latérale de registres (sEtiquetaGrilla) ──────
+    'comGrillaCuotas'             : 'Versements',
+    'comGrillaEjercicio'          : 'Exercice',
+    'comGrillaFacturaElectronica' : 'Facture électronique',
+    'comGrillaFecha'              : 'Date',
+    'comGrillaLibroCompras'       : 'Livre des achats',
+    'comGrillaNumeroDocumento'    : 'N° de document',
+    'comGrillaTipoDocumento'      : 'Type de document',
+    'comGrillaTipoIdentificacion' : 'Type d\'identification',
+    'comGrillaVigenteDesde'       : 'Valide depuis',
+    'comGrillaVigenteHasta'       : 'Valide jusqu\'au',
   };
 
 }

@@ -242,11 +242,15 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
 
     // 0) Ceros a la izquierda ANTES de validar (regla de la subcuenta:
     //    '1' → '00001' y recién entonces se valida como de 5 dígitos).
+    //    También los campos con máscara de varios grupos (ej: '999-999-9999999') completan el último grupo con ceros a la izquierda ('001-002-3' → '001-002-0000003').
     for (final ClaseCampoAbm oCampo in widget.listCampos) {
       if (oCampo.bCompletarCeros) {
         mapValores[oCampo.sClave] =
             funcCompletarCeros(mapValores[oCampo.sClave] ?? '', oCampo.iAnchoCaracteres);
       }
+      final String sValorCampo = mapValores[oCampo.sClave] ?? '';
+      final String sCompletado = funcCompletarMascaraCampoAbm(oCampo, sValorCampo, mapValores);
+      if (sCompletado != sValorCampo) mapValores[oCampo.sClave] = sCompletado;
     }
 
     // 1) Obligatorios, longitud máxima (regla 14) y validación por campo.

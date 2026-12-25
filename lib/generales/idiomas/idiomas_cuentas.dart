@@ -61,6 +61,11 @@ abstract final class ClaseIdiomasCuentas {
     'planNumeroSubcuenta'           : 'Número de la subcuenta',
     'planPrincipal'                 : 'Principal',
     'planSucursal'                  : 'Sucursal',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ───────
+    'ctaGrillaEjercicio'              : 'Ejercicio',
+    'planGrillaCuenta'                : 'Cuenta N°',
+    'planGrillaEjercicio'             : 'Ejercicio',
+    'planGrillaSubcuenta'             : 'Subc.',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -123,6 +128,11 @@ abstract final class ClaseIdiomasCuentas {
     'planNumeroSubcuenta'           : 'Numéro du sous-compte',
     'planPrincipal'                 : 'Principal',
     'planSucursal'                  : 'Succursale',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ───────
+    'ctaGrillaEjercicio'              : 'Exercice',
+    'planGrillaCuenta'                : 'Compte N°',
+    'planGrillaEjercicio'             : 'Exercice',
+    'planGrillaSubcuenta'             : 'Sous-c.',
   };
 
 }

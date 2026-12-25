@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,27 +9,35 @@ import '../modelos/resolucion_asistida.dart';
 import '../temas/espacios.dart';
 import '../temas/estilos_textos.dart';
 import '../temas/layout.dart';
+import '../temas/medidas_campo.dart';
 import '../temas/radios.dart';
 import '../temas/temas.dart';
 import '../utilitarios/formatos.dart';
+import '../validaciones/detalle_validar.dart';
 import '../widgets/campo_formulario.dart';
 import 'dialogo_buscar_asistido.dart';
 import 'ventana_mensaje.dart';
 
 
 /// Grilla editable de detalles de ClaseFormularioCabeceraDetalle: encabezado
-/// fijo arriba, filas editables con acciones (subir, bajar y borrar), fila de
+/// fijo arriba, filas editables con acciones (borrar, subir y bajar), fila de
 /// totales con el botón "Agregar fila" a la izquierda, y el campo de la
 /// cabecera al pie (ej: el Comentarios).
 ///
-/// Regla UI/UX: el encabezado, las filas y la fila de totales comparten el
-/// mismo desplazamiento horizontal; las columnas expansibles (Concepto)
-/// absorben el sobrante de ancho de la ventana.
+/// Regla UI/UX: es la ÚNICA grilla de introducción de datos del proyecto, así
+/// que todas las grillas (existentes y futuras) tienen el mismo comportamiento:
+/// - Sin columna de número de fila: la primera columna es la del primer campo.
+/// - A la derecha de cada fila, después de la última columna, van 3 iconos en
+///   orden: borrar la fila, subir la fila y bajar la fila.
+/// - El encabezado, las filas y la fila de totales comparten el mismo
+///   desplazamiento horizontal; las columnas expansibles (Concepto) absorben el
+///   sobrante de ancho de la ventana.
 class ClaseGrillaDetalles extends StatelessWidget {
 
   const ClaseGrillaDetalles({
     super.key,
     required this.bModoEdicion,
+    required this.bPuedeAgregarFila,
     required this.funcAgregarFila,
     required this.funcAlCambiarFila,
     required this.funcBorrarFila,
@@ -38,6 +48,8 @@ class ClaseGrillaDetalles extends StatelessWidget {
     required this.listDetalles,
     this.mapValores = const <String, String>{},
     this.oPie,
+    required this.sClaveDebe,
+    required this.sClaveHaber,
     required this.sFormatoNumeros,
     required this.sIdioma,
   });
@@ -45,8 +57,16 @@ class ClaseGrillaDetalles extends StatelessWidget {
   /// Clave de la columna Concepto: al presionar ENTER en su celda de la última fila se agrega una fila nueva con el mismo Concepto (regla UI/UX).
   static const String sClaveConcepto = 'concepto';
 
+  /// Clave de la columna Cuenta N° (la misma en todas las grillas de introducción de datos): regla UI/UX, la fila nueva solo se agrega si la última fila tiene un
+  /// número de cuenta escrito en esta columna.
+  static const String sClaveCuenta = 'cuenta';
+
   /// true mientras se edita el registro: habilita celdas y acciones.
   final bool bModoEdicion;
+
+  /// true si se puede agregar una fila nueva (regla UI/UX: la última fila de la grilla debe tener escrito un número de cuenta en la columna Cuenta N°). Lo calcula el
+  /// formulario padre, que es el único lugar donde vive la regla; sin él, el botón "Agregar fila" queda deshabilitado y ENTER en el Concepto no agrega nada.
+  final bool bPuedeAgregarFila;
 
   /// Acciones de las filas; el resto del estado vive en el formulario padre.
   final VoidCallback                                     funcAgregarFila;
@@ -77,6 +97,11 @@ class ClaseGrillaDetalles extends StatelessWidget {
   final String sFormatoNumeros;
   final String sIdioma;
 
+  /// Claves del Debe y del Haber de la grilla: definen si la fila tiene importe y, entonces, si sus celdas se validan como obligatorias al salir (regla 27 de 00_03_01_ABMs:
+  /// la validación al salir de la celda es la MISMA del Grabar, que descarta las filas sin importe).
+  final String sClaveDebe;
+  final String sClaveHaber;
+
   @override
   Widget build(BuildContext oContexto) {
     return _construirDetalle(oContexto);
@@ -88,10 +113,28 @@ class ClaseGrillaDetalles extends StatelessWidget {
   List<ClaseCampoAbm> get _listCamposVisibles =>
       listCamposDetalle.where((ClaseCampoAbm oCampo) => !oCampo.bOculto).toList();
 
-  double _getAnchoDetalle() {
-    double dAncho = ClaseGenLayout.dAnchoNumeroFila + ClaseGenLayout.dAnchoAccionesFila;
+  /// Ancho que necesita el título de la columna para verse completo: el título se mide con el MISMO estilo con que se dibuja el encabezado (encabezadoGrillaDetalle, ya
+  /// escalado por texto grande y ventana) y se le suman los rellenos internos de la columna. Decisión (23-dic-2026): ningún título se corta con "…"; si un título es más ancho
+  /// que el dato que muestra la columna (ej.: "Sous-c." en francés, columna "Subc."), la columna se ensancha lo justo y necesario.
+  double _getAnchoTitulo(BuildContext oContexto, ClaseCampoAbm oCampo) {
+    final TextPainter oMedidor = TextPainter(
+      text          : TextSpan(text: oCampo.sEtiqueta, style: ClaseGenEstilosTexto.encabezadoGrillaDetalle(oContexto)),
+      textScaler    : MediaQuery.textScalerOf(oContexto),
+      textDirection : TextDirection.ltr,
+    )..layout();
+    final double dAncho = oMedidor.width;
+    oMedidor.dispose();
+    return dAncho + _getPaddingColumna().horizontal;
+  }
+
+  /// Ancho base de la columna de un campo: el que pide por sus caracteres (getAnchoColumna) o, si es mayor, el que necesita su título para verse completo.
+  double _getAnchoBaseColumna(BuildContext oContexto, ClaseCampoAbm oCampo) =>
+      math.max(oCampo.getAnchoColumna(), _getAnchoTitulo(oContexto, oCampo));
+
+  double _getAnchoDetalle(BuildContext oContexto) {
+    double dAncho = ClaseGenLayout.dAnchoAccionesFila;
     for (final ClaseCampoAbm oCampo in _listCamposVisibles) {
-      dAncho += oCampo.getAnchoColumna();
+      dAncho += _getAnchoBaseColumna(oContexto, oCampo);
     }
     return dAncho;
   }
@@ -100,14 +143,14 @@ class ClaseGrillaDetalles extends StatelessWidget {
   /// de cada campo más el espacio sobrante de la ventana, repartido entre las
   /// columnas expansibles (ej: Concepto). Así, al contraer la grilla lateral,
   /// la columna Concepto se ensancha y se ven más caracteres (regla UI/UX).
-  List<double> _listAnchosColumnas(BoxConstraints oLimites) {
+  List<double> _listAnchosColumnas(BuildContext oContexto, BoxConstraints oLimites) {
     final List<ClaseCampoAbm> listVisibles = _listCamposVisibles;
     final List<double> listAnchos = <double>[
       for (final ClaseCampoAbm oCampo in listVisibles)
-        oCampo.getAnchoColumna(),
+        _getAnchoBaseColumna(oContexto, oCampo),
     ];
     final double dSobrante = oLimites.maxWidth
-        - (_getAnchoDetalle() + ClaseGenEspacios.dEspacio08 * 2);
+        - (_getAnchoDetalle(oContexto) + ClaseGenEspacios.dEspacio08 * 2);
     if (dSobrante <= 0) return listAnchos;
     final List<int> listExpansible = <int>[
       for (int i = 0; i < listVisibles.length; i++)
@@ -129,9 +172,8 @@ class ClaseGrillaDetalles extends StatelessWidget {
     // expansibles (Concepto) absorben el sobrante de la ventana.
     return LayoutBuilder(
       builder: (oContexto, oLimites) {
-        final List<double> listAnchos = _listAnchosColumnas(oLimites);
-        double dAnchoTotal =
-            ClaseGenLayout.dAnchoNumeroFila + ClaseGenLayout.dAnchoAccionesFila;
+        final List<double> listAnchos = _listAnchosColumnas(oContexto, oLimites);
+        double dAnchoTotal = ClaseGenLayout.dAnchoAccionesFila;
         for (final double dAncho in listAnchos) {
           dAnchoTotal += dAncho;
         }
@@ -210,12 +252,6 @@ class ClaseGrillaDetalles extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          SizedBox(
-            width : ClaseGenLayout.dAnchoNumeroFila,
-            child : Text(ClaseIdiomas.getTexto('detFila', sIdioma),
-                style: ClaseGenEstilosTexto.encabezadoGrillaDetalle(oContexto).copyWith(
-                    color: ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto))),
-          ),
           for (int i = 0; i < listVisibles.length; i++)
             SizedBox(
               width : listAnchos[i],
@@ -244,11 +280,6 @@ class ClaseGrillaDetalles extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          SizedBox(
-            width : ClaseGenLayout.dAnchoNumeroFila,
-            child : Text('${iFila + 1}',
-                style: ClaseGenEstilosTexto.normalChico(oContexto)),
-          ),
           for (int i = 0; i < listVisibles.length; i++)
             SizedBox(
               width : listAnchos[i],
@@ -265,28 +296,20 @@ class ClaseGrillaDetalles extends StatelessWidget {
               child     : Row(
                 mainAxisSize : MainAxisSize.min,
                 children     : <Widget>[
-                  IconButton(
-                    visualDensity : VisualDensity.compact,
-                    tooltip   : ClaseIdiomas.getTexto('menuSubirFila', sIdioma),
-                    icon      : const Icon(Icons.keyboard_arrow_up, size: 18),
-                    onPressed : (bModoEdicion && iFila > 0)
-                        ? () => funcSubirFila(iFila)
-                        : null,
-                  ),
-                  IconButton(
-                    visualDensity : VisualDensity.compact,
-                    tooltip   : ClaseIdiomas.getTexto('menuBajarFila', sIdioma),
-                    icon      : const Icon(Icons.keyboard_arrow_down, size: 18),
-                    onPressed : (bModoEdicion && iFila < listDetalles.length - 1)
-                        ? () => funcBajarFila(iFila)
-                        : null,
-                  ),
-                  IconButton(
-                    visualDensity : VisualDensity.compact,
-                    tooltip   : ClaseIdiomas.getTexto('detBorrarFila', sIdioma),
-                    icon      : const Icon(Icons.delete_outline, size: 18),
-                    onPressed : bModoEdicion ? () => funcBorrarFila(iFila) : null,
-                  ),
+                  // Orden de las acciones (regla UI/UX, igual en todas las grillas de introducción de datos): primero borrar, luego subir y por último bajar.
+                  // Alto del campo (ClaseGenMedidasCampo): los botones de acción miden lo mismo que las celdas de su fila.
+                  _construirBotonAccion(oContexto,
+                      tooltip   : ClaseIdiomas.getTexto('detBorrarFila', sIdioma),
+                      icono     : Icons.delete_outline,
+                      onPressed : bModoEdicion ? () => funcBorrarFila(iFila) : null),
+                  _construirBotonAccion(oContexto,
+                      tooltip   : ClaseIdiomas.getTexto('menuSubirFila', sIdioma),
+                      icono     : Icons.keyboard_arrow_up,
+                      onPressed : (bModoEdicion && iFila > 0) ? () => funcSubirFila(iFila) : null),
+                  _construirBotonAccion(oContexto,
+                      tooltip   : ClaseIdiomas.getTexto('menuBajarFila', sIdioma),
+                      icono     : Icons.keyboard_arrow_down,
+                      onPressed : (bModoEdicion && iFila < listDetalles.length - 1) ? () => funcBajarFila(iFila) : null),
                 ],
               ),
             ),
@@ -296,11 +319,37 @@ class ClaseGrillaDetalles extends StatelessWidget {
     );
   }
 
+  /// Botón de acción de una fila (borrar, subir y bajar): ancho fijo y el alto de las celdas de la grilla (ClaseGenMedidasCampo), sin el área táctil de 48 px
+  /// que lo haría más alto que su fila. El icono queda centrado y el botón se activa con clic o toque (la fila no entra en el orden del Tab).
+  Widget _construirBotonAccion(
+    BuildContext oContexto, {
+    required IconData icono,
+    required VoidCallback? onPressed,
+    required String tooltip,
+  }) {
+    return SizedBox(
+      width  : ClaseGenLayout.dAnchoBotonAccionFila,
+      height : ClaseGenMedidasCampo.getAltoCampo(oContexto),
+      child  : IconButton(
+        tooltip   : tooltip,
+        icon      : Icon(icono, size: 18),
+        style     : IconButton.styleFrom(
+          padding       : EdgeInsets.zero,
+          tapTargetSize : MaterialTapTargetSize.shrinkWrap,
+        ),
+        onPressed : onPressed,
+      ),
+    );
+  }
+
   Widget _construirCelda(BuildContext oContexto, int iFila, ClaseCampoAbm oCampo) {
     final String sValor = listDetalles[iFila][oCampo.sClave] ?? '';
     final bool bHabilitado = bModoEdicion
         && !oCampo.bSiempreDeshabilitado
         && !oCampo.bSoloLecturaPorRol;
+    // Regla 27 de 00_03_01_ABMs: lo obligatorio al salir de la celda sigue la MISMA regla del Grabar, que descarta las filas sin importe (ClaseDetalleValidar.getFilaConImporte).
+    // Por eso en una fila sin importe (ej: la fila nueva vacía) las celdas no se quejan por estar vacías: el usuario puede pasar por ellas para escribir el importe.
+    final bool bValidarObligatorio = ClaseDetalleValidar.getFilaConImporte(listDetalles[iFila], sClaveDebe, sClaveHaber);
     // Si el campo tiene funcBuscarAsistida, la celda se dibuja como asistida
     // sin importar su oTipo (mismo criterio que ClaseCampoFormulario); si además
     // tiene funcResolverAsistida, se dibuja escribible (el usuario escribe el
@@ -319,6 +368,8 @@ class ClaseGrillaDetalles extends StatelessWidget {
           key          : ValueKey<String>('${oCampo.sClave}_${iFila}_$sValor'),
           initialValue : listValores.contains(sValor) ? sValor : null,
           isExpanded   : true,
+          // isDense en el combo (no solo en la decoración): sin él los ítems se dibujan en una caja de 48 px y la celda quedaba más alta que el resto de la fila.
+          isDense      : true,
           style        : bHabilitado
               ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
                   color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
@@ -329,9 +380,10 @@ class ClaseGrillaDetalles extends StatelessWidget {
             fillColor : bHabilitado
                 ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
                 : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
-            contentPadding : const EdgeInsets.symmetric(
+            // Alto único de las celdas (ClaseGenMedidasCampo): el relleno vertical de un combo descuenta su piso de contenido.
+            contentPadding : EdgeInsets.symmetric(
               horizontal : ClaseGenEspacios.dEspacio08,
-              vertical   : ClaseGenEspacios.dEspacio08,
+              vertical   : ClaseGenMedidasCampo.getRellenoVerticalLista(oContexto),
             ),
             border    : const OutlineInputBorder(),
           ),
@@ -349,22 +401,28 @@ class ClaseGrillaDetalles extends StatelessWidget {
         );
       case EnumTipoCampoAbm.numero:
         return ClaseCeldaNumero(
-          bHabilitado   : bHabilitado,
-          funcAlCambiar : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
-          oCampo        : oCampo,
-          oControl      : listControles[iFila][oCampo.sClave]!,
-          sValor        : sValor,
+          bHabilitado         : bHabilitado,
+          bValidarObligatorio : bValidarObligatorio,
+          funcAlCambiar       : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
+          funcValorActual     : () => listDetalles[iFila][oCampo.sClave] ?? '',
+          oCampo              : oCampo,
+          oControl            : listControles[iFila][oCampo.sClave]!,
+          sIdioma             : sIdioma,
+          sValor              : sValor,
         );
       default:
         return ClaseCeldaTexto(
-          bHabilitado   : bHabilitado,
-          funcAlCambiar : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
+          bHabilitado         : bHabilitado,
+          bValidarObligatorio : bValidarObligatorio,
+          funcAlCambiar       : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
           // Regla UI/UX: ENTER en el Concepto de la última fila agrega una fila con el mismo Concepto.
-          funcAlEnter   : (bHabilitado && iFila == listDetalles.length - 1 && oCampo.sClave == sClaveConcepto)
+          funcAlEnter         : (bHabilitado && bPuedeAgregarFila && iFila == listDetalles.length - 1 && oCampo.sClave == sClaveConcepto)
               ? () => _agregarFilaConConcepto(iFila, oCampo.sClave)
               : null,
-          oCampo        : oCampo,
-          oControl      : listControles[iFila][oCampo.sClave]!,
+          funcValorActual     : () => listDetalles[iFila][oCampo.sClave] ?? '',
+          oCampo              : oCampo,
+          oControl            : listControles[iFila][oCampo.sClave]!,
+          sIdioma             : sIdioma,
         );
     }
   }
@@ -374,6 +432,8 @@ class ClaseGrillaDetalles extends StatelessWidget {
   void _agregarFilaConConcepto(int iFila, String sClave) {
     final String sValor = listDetalles[iFila][sClave] ?? '';
     funcAgregarFila();
+    // La fila nueva puede no agregarse (regla UI/UX: solo si la última fila tiene Cuenta N° escrito): el Concepto se copia únicamente si la fila existe.
+    if (listDetalles.length <= iFila + 1) return;
     funcAlCambiarFila(iFila + 1, sClave, sValor);
   }
 
@@ -410,13 +470,15 @@ class ClaseGrillaDetalles extends StatelessWidget {
       ...listDetalles[iFila],
     };
     return ClaseCeldaAsistidaEscribible(
-      bHabilitado   : bHabilitado,
-      funcAlCambiar : (String sClave, String sValor) => funcAlCambiarFila(iFila, sClave, sValor),
-      mapValores    : mapBusqueda,
-      oCampo        : oCampo,
-      oControl      : listControles[iFila][oCampo.sClave]!,
-      sIdioma       : sIdioma,
-      sValor        : listDetalles[iFila][oCampo.sClave] ?? '',
+      bHabilitado         : bHabilitado,
+      bValidarObligatorio : ClaseDetalleValidar.getFilaConImporte(listDetalles[iFila], sClaveDebe, sClaveHaber),
+      funcAlCambiar       : (String sClave, String sValor) => funcAlCambiarFila(iFila, sClave, sValor),
+      funcValorActual     : () => listDetalles[iFila][oCampo.sClave] ?? '',
+      mapValores          : mapBusqueda,
+      oCampo              : oCampo,
+      oControl            : listControles[iFila][oCampo.sClave]!,
+      sIdioma             : sIdioma,
+      sValor              : listDetalles[iFila][oCampo.sClave] ?? '',
     );
   }
 
@@ -448,8 +510,8 @@ class ClaseGrillaDetalles extends StatelessWidget {
 
     // Regla UI/UX: el botón Agregar fila ocupa el ancho de las columnas
     // previas al rótulo (quedan vacías en la fila de totales) y así se
-    // muestra a la izquierda de la grilla, en la misma fila que TOTALES.
-    double dAnchoIzquierda = ClaseGenLayout.dAnchoNumeroFila;
+    // muestra pegado al borde izquierdo de la grilla, en la misma fila que TOTALES.
+    double dAnchoIzquierda = 0;
     for (int i = 0; i < iRotulo; i++) {
       dAnchoIzquierda += listAnchos[i];
     }
@@ -478,7 +540,7 @@ class ClaseGrillaDetalles extends StatelessWidget {
               // de la fila de totales; gris cuando está deshabilitado y
               // amarillo cuando tiene el foco del teclado.
               child     : ElevatedButton.icon(
-                onPressed : bModoEdicion ? funcAgregarFila : null,
+                onPressed : (bModoEdicion && bPuedeAgregarFila) ? funcAgregarFila : null,
                 icon      : const Icon(Icons.add),
                 style     : ElevatedButton.styleFrom(
                   disabledBackgroundColor : ClaseGenTemas.colorBotonDeshabilitado(oContexto),
@@ -550,20 +612,31 @@ class ClaseCeldaTexto extends StatefulWidget {
   const ClaseCeldaTexto({
     super.key,
     required this.bHabilitado,
+    this.bValidarObligatorio = true,
     required this.funcAlCambiar,
     this.funcAlEnter,
+    required this.funcValorActual,
     required this.oCampo,
     required this.oControl,
+    required this.sIdioma,
   });
 
   final bool                         bHabilitado;
+
+  /// false cuando la fila todavía no tiene importe (el Grabar descarta esas filas): la celda vacía no se marca como obligatoria al salir (regla 27 de 00_03_01_ABMs).
+  final bool                         bValidarObligatorio;
+
   final void Function(String sValor) funcAlCambiar;
 
   /// Acción de ENTER propia de la celda (opcional). Si es null, ENTER avanza el foco igual que TAB (regla 26).
   final VoidCallback?                funcAlEnter;
 
+  /// Valor interno actual de la celda en la fila (listDetalles[iFila][sClave]): es el que valida el Grabar, ya con las normalizaciones que aplica la pantalla (ej: mayúsculas).
+  final String Function()            funcValorActual;
+
   final ClaseCampoAbm                oCampo;
   final TextEditingController        oControl;
+  final String                       sIdioma;
 
   @override
   State<ClaseCeldaTexto> createState() => ClaseEstadoCeldaTexto();
@@ -606,7 +679,10 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
     final bool bTieneFoco = oFoco.hasFocus;
     if (bTieneFoco == _bTeniaFoco) return;
     _bTeniaFoco = bTieneFoco;
-    if (!bTieneFoco) _completarCeros();
+    if (bTieneFoco) return;
+    _completarCeros();
+    if (funcFocoDeLaAplicacion()) return;     // el foco lo movió la aplicación (ventana de aviso o devolución al control con error): no es el usuario saliendo de la celda
+    _validarAlSalir();
   }
 
   /// Completa con ceros a la izquierda al salir de la celda (regla de las subcuentas, igual que ClaseCampoFormulario: '1' → '00001'): la fila y el control quedan con los 5 dígitos.
@@ -617,6 +693,21 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
     if (sTexto.isEmpty) return;
     final String sCompletado = funcCompletarCeros(sTexto, widget.oCampo.iAnchoCaracteres);
     if (sCompletado != widget.oControl.text) widget.funcAlCambiar(sCompletado);
+  }
+
+  /// Validación al salir de la celda (regla 27 de 00_03_01_ABMs): la MISMA regla del Grabar (ClaseCapValidar.validarCampoAbm: obligatorio, longitud máxima y la validación propia
+  /// del campo) sobre el valor interno de la fila (funcValorActual, el mismo que valida el Grabar). Se espera al próximo frame para saber dónde quedó el foco: se valida solo si el
+  /// foco pasó a otra celda o a otro campo de entrada (si quedó en un botón —acciones de la fila, Agregar fila, Grabar, Cancelar—, en una ventana o en ningún lugar no se
+  /// interrumpe: el Grabar valida todo igual). Si hay error se muestra la ventana de error y el foco vuelve a esta celda.
+  void _validarAlSalir() {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted)                              return;
+      if (oFoco.hasFocus)                        return;
+      if (!widget.bHabilitado)                   return;
+      if (!funcFocoEnOtroCampoDeEntrada(widget)) return;
+      await funcValidarCampoAlPerderFoco(context, widget.oCampo, widget.funcValorActual(), widget.sIdioma,
+          bValidarObligatorio: widget.bValidarObligatorio, oFocoAlCerrar: oFoco);
+    });
   }
 
   @override
@@ -643,9 +734,9 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
         fillColor : widget.bHabilitado
             ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
             : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
-        contentPadding : const EdgeInsets.symmetric(
+        contentPadding : EdgeInsets.symmetric(
           horizontal : ClaseGenEspacios.dEspacio08,
-          vertical   : ClaseGenEspacios.dEspacio08,
+          vertical   : ClaseGenMedidasCampo.getRellenoVerticalTexto(oContexto),
         ),
         border    : const OutlineInputBorder(),
       ),
@@ -654,21 +745,33 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
 }
 
 
-/// Celda numérica de la grilla de detalles: guarda el valor plano y lo
-/// muestra formateado con la máscara cuando pierde el foco (regla 9).
+/// Celda numérica de la grilla de detalles: guarda el valor plano y muestra el valor con su máscara siempre que la celda no está en edición (regla 9: el valor plano se ve
+/// solo mientras se edita el número).
 class ClaseCeldaNumero extends StatefulWidget {
   const ClaseCeldaNumero({
     required this.bHabilitado,
+    this.bValidarObligatorio = true,
     required this.funcAlCambiar,
+    required this.funcValorActual,
     required this.oCampo,
     required this.oControl,
+    required this.sIdioma,
     required this.sValor,
   });
 
   final bool                         bHabilitado;
+
+  /// false cuando la fila todavía no tiene importe (el Grabar descarta esas filas): la celda vacía no se marca como obligatoria al salir (regla 27 de 00_03_01_ABMs).
+  final bool                         bValidarObligatorio;
+
   final void Function(String sValor) funcAlCambiar;
+
+  /// Valor interno actual de la celda en la fila (listDetalles[iFila][sClave], el número plano): es el que valida el Grabar.
+  final String Function()            funcValorActual;
+
   final ClaseCampoAbm                oCampo;
   final TextEditingController        oControl;
+  final String                       sIdioma;
   final String                       sValor;
 
   @override
@@ -687,25 +790,37 @@ class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
   void initState() {
     super.initState();
     oFoco.addListener(_alCambiarFoco);
-    // Regla UI/UX: la celda muestra el número formateado desde el primer
-    // momento; el valor plano solo se ve mientras se edita.
+    widget.oControl.addListener(_alCambiarControl);
+    // Regla UI/UX: la celda muestra el número formateado desde el primer momento; el valor plano solo se ve mientras se edita.
     _mostrarFormateado();
   }
 
   @override
   void didUpdateWidget(covariant ClaseCeldaNumero oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Al cambiar el valor desde afuera (selección de otro registro), volver a
-    // mostrar el número formateado si la celda no está en edición.
-    if (oldWidget.sValor != widget.sValor && !oFoco.hasFocus) {
-      _mostrarFormateado();
+    if (oldWidget.oControl != widget.oControl) {
+      oldWidget.oControl.removeListener(_alCambiarControl);
+      widget.oControl.addListener(_alCambiarControl);
     }
+    // Regla UI/UX: fuera de la edición el importe siempre se ve con su máscara. Cualquier reconstrucción de la celda (cambio de registro con controles recreados al recargar
+    // los detalles, o la sincronización de la fila) vuelve a aplicar la máscara si la celda no está en edición: no alcanza con reaccionar solo cuando cambia el valor, porque
+    // dos registros pueden tener el mismo importe en la misma celda y el control nuevo llega con el valor plano.
+    if (!oFoco.hasFocus) _mostrarFormateado();
   }
 
   @override
   void dispose() {
     oFoco.removeListener(_alCambiarFoco);
+    widget.oControl.removeListener(_alCambiarControl);
+    oFoco.dispose();
     super.dispose();
+  }
+
+  /// Regla UI/UX: fuera de la edición el número siempre se ve con su máscara. Si algo escribe el valor plano en el control (la sincronización de la fila al escribir en otra
+  /// celda, el completado de ceros de la grabación o la recarga de los detalles), se vuelve a mostrar formateado. Con la celda enfocada no se toca: el usuario está tecleando.
+  void _alCambiarControl() {
+    if (oFoco.hasFocus) return;
+    _mostrarFormateado();
   }
 
   void _alCambiarFoco() {
@@ -717,21 +832,29 @@ class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
       return;
     }
     _mostrarFormateado();
+    if (funcFocoDeLaAplicacion()) return;     // el foco lo movió la aplicación (ventana de aviso o devolución al control con error): no es el usuario saliendo de la celda
+    _validarAlSalir();
+  }
+
+  /// Validación al salir de la celda (regla 27 de 00_03_01_ABMs): la MISMA regla del Grabar (ClaseCapValidar.validarCampoAbm: obligatorio, longitud máxima y la validación propia
+  /// del campo) sobre el valor interno de la celda (el número plano, que es el que valida el Grabar). Se espera al próximo frame para saber dónde quedó el foco: se valida solo si
+  /// el foco pasó a otra celda o a otro campo de entrada (si quedó en un botón —acciones de la fila, Agregar fila, Grabar, Cancelar—, en una ventana o en ningún lugar no se
+  /// interrumpe: el Grabar valida todo igual). Si hay error se muestra la ventana de error y el foco vuelve a esta celda.
+  void _validarAlSalir() {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted)                              return;
+      if (oFoco.hasFocus)                        return;
+      if (!widget.bHabilitado)                   return;
+      if (!funcFocoEnOtroCampoDeEntrada(widget)) return;
+      await funcValidarCampoAlPerderFoco(context, widget.oCampo, widget.funcValorActual(), widget.sIdioma,
+          bValidarObligatorio: widget.bValidarObligatorio, oFocoAlCerrar: oFoco);
+    });
   }
 
   void _mostrarFormateado() {
     final String? sMascara = widget.oCampo.sMascara;
     if (sMascara == null) return;
-    String sSeparadorMiles = '.';
-    for (int i = 0; i < sMascara.length; i++) {
-      if (sMascara[i] != '9') {
-        sSeparadorMiles = sMascara[i];
-        break;
-      }
-    }
-    final String sFormato = (widget.sValor.trim().isEmpty)
-        ? ''
-        : funcFormatearNumero(widget.sValor.replaceAll('.', ','), sMascara, sSeparadorMiles);
+    final String sFormato = funcFormatearNumeroConMascara(widget.sValor, sMascara);
     if (sFormato != widget.oControl.text) widget.oControl.text = sFormato;
   }
 
@@ -767,9 +890,9 @@ class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
         fillColor : widget.bHabilitado
             ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
             : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
-        contentPadding : const EdgeInsets.symmetric(
+        contentPadding : EdgeInsets.symmetric(
           horizontal : ClaseGenEspacios.dEspacio08,
-          vertical   : ClaseGenEspacios.dEspacio08,
+          vertical   : ClaseGenMedidasCampo.getRellenoVerticalTexto(oContexto),
         ),
         border    : const OutlineInputBorder(),
       ),
@@ -834,6 +957,9 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
   /// debe limpiarlo primero con la "X" (mismo criterio que ClaseCampoFormulario).
   bool _getPuedeBuscar() => widget.bHabilitado && widget.sTexto.isEmpty;
 
+  /// Botón Agregar de la búsqueda asistida (ver [funcGetFuncAgregarAsistida]).
+  Future<Map<String, String>?> Function()? _getFuncAgregar() => funcGetFuncAgregarAsistida(widget.oCampo, widget.mapValores);
+
   /// ENTER sobre la celda asistida: vacía → abre la búsqueda; con valor → pasa
   /// el foco a la celda siguiente igual que TAB (regla 26, ver [funcAvanzarFocoComoTab]).
   void _alEnterAsistido() {
@@ -848,7 +974,8 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
     final List<Map<String, String>>? listOpciones =
         await widget.oCampo.funcBuscarAsistida!.call(widget.mapValores);
     if (!mounted) return;
-    if (listOpciones == null || listOpciones.isEmpty) {
+    // Con funcAgregarAsistida la ventana abre aunque la lista venga vacía: es cuando más se necesita el botón Agregar y la ventana misma avisa "No se encontró ningún registro".
+    if (listOpciones == null || (listOpciones.isEmpty && widget.oCampo.funcAgregarAsistida == null)) {
       await funcMostrarInformacion(
         context,
         widget.sIdioma,
@@ -862,6 +989,9 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
       widget.sIdioma,
       widget.oCampo.sTituloBuscar ?? widget.oCampo.sEtiqueta,
       listOpciones,
+      // Si el campo sabe dar de alta (ClaseCampoAbm.funcAgregarAsistida), la búsqueda muestra el botón Agregar y devuelve la opción del registro grabado como elección.
+      funcAgregar      : _getFuncAgregar(),
+      sEtiquetaAgregar : widget.oCampo.sEtiquetaAgregar,
     );
     if (!mounted || oElegido == null) return;
     widget.funcAlCambiar(widget.oCampo.sClave, oElegido['id'] ?? '');
@@ -941,9 +1071,9 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
         minWidth : ClaseGenLayout.dAnchoSuffixBorrar,
         maxWidth : ClaseGenLayout.dAnchoSuffixBorrar,
       ),
-      contentPadding : const EdgeInsets.symmetric(
+      contentPadding : EdgeInsets.symmetric(
         horizontal : ClaseGenEspacios.dEspacio08,
-        vertical   : ClaseGenEspacios.dEspacio08,
+        vertical   : ClaseGenMedidasCampo.getRellenoVerticalTexto(oContexto),
       ),
       border : const OutlineInputBorder(),
     );
@@ -973,13 +1103,16 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
 ///
 /// El usuario escribe el código libremente; al salir de la celda se resuelve en silencio (funcResolverAsistida, sin ventana) y se aplican a la fila las claves que devuelva
 /// (ej: subcuenta, nombreCuenta, cuentaId). Si la resolución detecta un error (bError), la ventana de aviso ya la mostró la pantalla y el foco vuelve a esta celda: el foco permanece
-/// en la celda donde ocurrió el error (no se avanza a la siguiente) para que el usuario lo corrija. Con la celda vacía, ENTER o un toque abren la búsqueda asistida; con texto, ENTER
+/// en la celda donde ocurrió el error (no se avanza a la siguiente) para que el usuario lo corrija. Con la celda vacía, ENTER o un toque abren la búsqueda asistida (si la celda no
+/// tiene opciones en el contexto, lista vacía: ej: la Subc. de una cuenta asentable, no se muestra aviso y ENTER avanza como TAB); con texto, ENTER
 /// avanza a la celda siguiente como TAB (regla 26) y la "X" limpia la celda junto con las claves de limpieza del campo (listClavesLimpieza).
 class ClaseCeldaAsistidaEscribible extends StatefulWidget {
   const ClaseCeldaAsistidaEscribible({
     super.key,
     required this.bHabilitado,
+    this.bValidarObligatorio = true,
     required this.funcAlCambiar,
+    required this.funcValorActual,
     required this.mapValores,
     required this.oCampo,
     required this.oControl,
@@ -989,8 +1122,14 @@ class ClaseCeldaAsistidaEscribible extends StatefulWidget {
 
   final bool bHabilitado;
 
+  /// false cuando la fila todavía no tiene importe (el Grabar descarta esas filas): la celda vacía no se marca como obligatoria al salir (regla 27 de 00_03_01_ABMs).
+  final bool bValidarObligatorio;
+
   /// Cambia el valor de una clave de la fila (el código escrito o las claves resueltas).
   final void Function(String sClave, String sValor) funcAlCambiar;
+
+  /// Valor interno actual de la celda en la fila (listDetalles[iFila][sClave], ya resuelto): es el que valida el Grabar.
+  final String Function() funcValorActual;
 
   /// Valores internos del formulario (cabecera + fila): contexto de la búsqueda y de la resolución.
   final Map<String, String> mapValores;
@@ -1040,8 +1179,26 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
     _bTeniaFoco = bTieneFoco;
     if (!bTieneFoco) {
       _completarCeros();
-      _resolver();
+      if (funcFocoDeLaAplicacion()) return;     // el foco lo movió la aplicación (ventana de aviso o devolución al control con error): no es el usuario saliendo de la celda
+      _resolverYValidar();
     }
+  }
+
+  /// Resuelve el código escrito al salir de la celda y, si la resolución no detectó un error (si lo detectó, la pantalla ya mostró el aviso y el foco volvió a la celda),
+  /// valida el valor con la MISMA regla del Grabar (regla 27 de 00_03_01_ABMs: ClaseCapValidar.validarCampoAbm: obligatorio, longitud máxima y la validación propia del campo).
+  /// Se espera al próximo frame para saber dónde quedó el foco: se valida solo si el foco pasó a otra celda o a otro campo de entrada (si quedó en un botón, en una ventana o en
+  /// ningún lugar no se interrumpe: el Grabar valida todo igual). Si hay error se muestra la ventana de error y el foco vuelve a esta celda.
+  Future<void> _resolverYValidar() async {
+    final bool bError = await _resolver();
+    if (bError || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted)                              return;
+      if (oFoco.hasFocus)                        return;
+      if (!widget.bHabilitado)                   return;
+      if (!funcFocoEnOtroCampoDeEntrada(widget)) return;
+      await funcValidarCampoAlPerderFoco(context, widget.oCampo, widget.funcValorActual(), widget.sIdioma,
+          bValidarObligatorio: widget.bValidarObligatorio, oFocoAlCerrar: oFoco);
+    });
   }
 
   /// Completa con ceros a la izquierda al salir de la celda (regla de las subcuentas, igual que ClaseCampoFormulario: '1' → '00001'): la fila y el control quedan con los 5 dígitos.
@@ -1056,12 +1213,13 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
 
   /// Resolución silenciosa al salir de la celda: si hay texto, se pide la resolución al campo y se aplican las claves que devuelva. Si la resolución detectó un error (bError: la
   /// ventana de aviso ya la mostró la pantalla), el foco vuelve a esta celda: el foco permanece en la celda donde ocurrió el error y no se avanza a la siguiente, así el usuario
-  /// corrige el error allí mismo (regla UI/UX: si se detecta un error se le muestra el mensaje al usuario y el foco permanece en el campo donde ocurrió).
-  Future<void> _resolver() async {
+  /// corrige el error allí mismo (regla UI/UX: si se detecta un error se le muestra el mensaje al usuario y el foco permanece en el campo donde ocurrió). Devuelve true si la
+  /// resolución detectó un error (o si no hubo nada que resolver con error): el que llama no encadena otra validación.
+  Future<bool> _resolver() async {
     final Future<ClaseResolucionAsistida?> Function(Map<String, String>, String)? funcResolver = widget.oCampo.funcResolverAsistida;
-    if (funcResolver == null || _bResolviendo || !widget.bHabilitado || !mounted) return;
+    if (funcResolver == null || _bResolviendo || !widget.bHabilitado || !mounted) return false;
     final String sTexto = widget.oControl.text.trim();
-    if (sTexto.isEmpty) return;
+    if (sTexto.isEmpty) return false;
     // El contexto lleva el texto recién escrito en la celda (puede no estar todavía en mapValores si el cuadro no se redibujó).
     final Map<String, String> mapContexto = <String, String>{
       ...widget.mapValores,
@@ -1070,14 +1228,18 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
     _bResolviendo = true;
     try {
       final ClaseResolucionAsistida? oResolucion = await funcResolver(mapContexto, sTexto);
-      if (!mounted || oResolucion == null) return;
+      if (!mounted || oResolucion == null) return false;
       final Map<String, String>? mapCambios = oResolucion.mapCambios;
       if (mapCambios != null) {
         for (final MapEntry<String, String> oEntrada in mapCambios.entries) {
           widget.funcAlCambiar(oEntrada.key, oEntrada.value);
         }
       }
-      if (oResolucion.bError) _recuperarFoco();
+      if (oResolucion.bError) {
+        _recuperarFoco();
+        return true;
+      }
+      return false;
     } finally {
       _bResolviendo = false;
     }
@@ -1085,25 +1247,36 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
 
   /// Foco de vuelta en esta celda cuando la resolución detectó un error: la ventana de aviso ya se cerró (se espera el próximo frame, igual que al volver de la búsqueda asistida) y
   /// el foco queda en la celda del error para que el usuario lo corrija, sin avanzar a la celda siguiente. Si la celda ya no está habilitada (ej: se salió del modo edición), no se
-  /// pide el foco.
+  /// pide el foco. El pedido se hace con funcDevolverFocoAlControl: el control que pierde el foco en ese movimiento no valida al salir (no se encadenan ventanas de error).
   void _recuperarFoco() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.bHabilitado) oFoco.requestFocus();
+      if (mounted && widget.bHabilitado) funcDevolverFocoAlControl(oFoco);
     });
   }
+  /// Botón Agregar de la búsqueda asistida (ver [funcGetFuncAgregarAsistida]).
+  Future<Map<String, String>?> Function()? _getFuncAgregar() => funcGetFuncAgregarAsistida(widget.oCampo, widget.mapValores);
+
   /// ENTER: con la celda vacía abre la búsqueda asistida; con texto pasa el foco a la celda siguiente igual que TAB (regla 26, ver [funcAvanzarFocoComoTab]).
   void _alEnter() {
     if (_getPuedeBuscar()) {
-      _abrirBusquedaAsistida();
+      _abrirBusquedaAsistida(bEnter: true);
       return;
     }
     funcAvanzarFocoComoTab(oFoco);
   }
 
-  Future<void> _abrirBusquedaAsistida() async {
+  /// Búsqueda asistida de la celda vacía. [bEnter] es true cuando se llegó con ENTER: si la celda no tiene opciones en este contexto (lista vacía: ej: la Subc. de una cuenta
+  /// asentable, que nunca tiene subcuentas) no se muestra aviso y el foco avanza igual que TAB (regla 26). Con null (no hay nada para buscar) se muestra el aviso
+  /// "No se encontró ningún registro".
+  Future<void> _abrirBusquedaAsistida({bool bEnter = false}) async {
     final List<Map<String, String>>? listOpciones = await widget.oCampo.funcBuscarAsistida!.call(widget.mapValores);
     if (!mounted) return;
-    if (listOpciones == null || listOpciones.isEmpty) {
+    // Con funcAgregarAsistida la ventana abre aunque la lista venga vacía (ver el otro constructor de celda asistida).
+    if (listOpciones != null && listOpciones.isEmpty && widget.oCampo.funcAgregarAsistida == null) {
+      if (bEnter) funcAvanzarFocoComoTab(oFoco);
+      return;
+    }
+    if (listOpciones == null) {
       await funcMostrarInformacion(
         context,
         widget.sIdioma,
@@ -1117,6 +1290,9 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
       widget.sIdioma,
       widget.oCampo.sTituloBuscar ?? widget.oCampo.sEtiqueta,
       listOpciones,
+      // Si el campo sabe dar de alta (ClaseCampoAbm.funcAgregarAsistida), la búsqueda muestra el botón Agregar y devuelve la opción del registro grabado como elección.
+      funcAgregar      : _getFuncAgregar(),
+      sEtiquetaAgregar : widget.oCampo.sEtiquetaAgregar,
     );
     if (!mounted || oElegido == null) return;
     _bResolviendo = true;                             // la opción elegida ya trae las claves resueltas: no hay que volver a resolver al salir
@@ -1174,9 +1350,9 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
           minWidth : ClaseGenLayout.dAnchoSuffixBorrar,
           maxWidth : ClaseGenLayout.dAnchoSuffixBorrar,
         ),
-        contentPadding : const EdgeInsets.symmetric(
+        contentPadding : EdgeInsets.symmetric(
           horizontal : ClaseGenEspacios.dEspacio08,
-          vertical   : ClaseGenEspacios.dEspacio08,
+          vertical   : ClaseGenMedidasCampo.getRellenoVerticalTexto(oContexto),
         ),
         border : const OutlineInputBorder(),
       ),
@@ -1214,4 +1390,13 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
 }
 
 
+
+
+/// Botón Agregar de la búsqueda asistida de una celda de la grilla: existe solo cuando el campo sabe dar de alta el registro (`ClaseCampoAbm.funcAgregarAsistida`)
+/// y recibe los valores de la fila como contexto del alta (ej: el proveedor ya elegido en la cabecera).
+Future<Map<String, String>?> Function()? funcGetFuncAgregarAsistida(ClaseCampoAbm oCampo, Map<String, String> mapValores) {
+  final Future<Map<String, String>?> Function(Map<String, String>)? funcAgregar = oCampo.funcAgregarAsistida;
+  if (funcAgregar == null) return null;
+  return () => funcAgregar.call(mapValores);
+}
 

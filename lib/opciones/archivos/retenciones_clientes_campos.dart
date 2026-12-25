@@ -2,6 +2,7 @@ import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
 import '../../generales/modelos/campo_subcuenta.dart';
 import '../../generales/modelos/documentos.dart';
+import '../../generales/modelos/resolucion_asistida.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
 
@@ -38,6 +39,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'ejercicio',
         sEtiqueta        : ClaseIdiomas.getTexto('retEjercicio', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('retGrillaEjercicio', sIdioma),
         sMascara         : '9.999',
         sGrupo           : 'retGenerales',
       ),
@@ -73,6 +75,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo            : EnumTipoCampoAbm.fecha,
         sClave           : 'fecha',
         sEtiqueta        : ClaseIdiomas.getTexto('retFecha', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('retGrillaFecha', sIdioma),
         sGrupo           : 'retGenerales',
       ),
       ClaseCampoAbm(
@@ -139,6 +142,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo                 : EnumTipoCampoAbm.fecha,
         sClave                : 'vigenteDesde',
         sEtiqueta             : ClaseIdiomas.getTexto('retVigenteDesde', sIdioma),
+        sEtiquetaGrilla       : ClaseIdiomas.getTexto('retGrillaVigenteDesde', sIdioma),
         sGrupo                : 'retGenerales',
       ),
       ClaseCampoAbm(
@@ -149,6 +153,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo                 : EnumTipoCampoAbm.fecha,
         sClave                : 'vigenteHasta',
         sEtiqueta             : ClaseIdiomas.getTexto('retVigenteHasta', sIdioma),
+        sEtiquetaGrilla       : ClaseIdiomas.getTexto('retGrillaVigenteHasta', sIdioma),
         sGrupo                : 'retGenerales',
       ),
       ClaseCampoAbm(
@@ -170,6 +175,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo            : EnumTipoCampoAbm.fecha,
         sClave           : 'fechaFactura',
         sEtiqueta        : ClaseIdiomas.getTexto('retFechaFactura', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('retGrillaFechaFactura', sIdioma),
         sGrupo           : 'retGenerales',
       ),
 
@@ -247,6 +253,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'valorTransaccionSinIva',
         sEtiqueta        : ClaseIdiomas.getTexto('retValorTransaccionSinIva', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('retGrillaValorSinIva', sIdioma),
         sGrupo           : 'retDetalles',
         sMascara         : '999.999.999.999',
       ),
@@ -258,6 +265,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'ivaIncluido',
         sEtiqueta        : ClaseIdiomas.getTexto('retIvaIncluido', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('retGrillaIvaIncluido', sIdioma),
         sGrupo           : 'retDetalles',
         sMascara         : '999.999.999.999',
       ),
@@ -270,6 +278,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo                 : EnumTipoCampoAbm.numero,
         sClave                : 'valorTotalTransaccion',
         sEtiqueta             : ClaseIdiomas.getTexto('retValorTotalTransaccion', sIdioma),
+        sEtiquetaGrilla       : ClaseIdiomas.getTexto('retGrillaValorTotal', sIdioma),
         sGrupo                : 'retDetalles',
         sMascara              : '999.999.999.999',
       ),
@@ -292,6 +301,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'importeRetenidoIva',
         sEtiqueta        : ClaseIdiomas.getTexto('retImporteRetenidoIva', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('retGrillaIvaRetenido', sIdioma),
         sGrupo           : 'retDetalles',
         sMascara         : '999.999.999.999',
       ),
@@ -313,6 +323,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'importeRetenidoRenta',
         sEtiqueta        : ClaseIdiomas.getTexto('retImporteRetenidoRenta', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('retGrillaRentaRetenida', sIdioma),
         sGrupo           : 'retDetalles',
         sMascara         : '999.999.999.999',
       ),
@@ -325,6 +336,7 @@ abstract final class ClaseRetencionesClientesCampos {
         oTipo                 : EnumTipoCampoAbm.numero,
         sClave                : 'importeTotalRetencion',
         sEtiqueta             : ClaseIdiomas.getTexto('retImporteTotalRetencion', sIdioma),
+        sEtiquetaGrilla       : ClaseIdiomas.getTexto('retGrillaTotalRetenido', sIdioma),
         sGrupo                : 'retDetalles',
         sMascara              : '999.999.999.999',
       ),
@@ -333,20 +345,37 @@ abstract final class ClaseRetencionesClientesCampos {
 
   // ── Columnas de la grilla de detalles ───────────────────────────────────
 
-  static List<ClaseCampoAbm> crearCamposDetalle(String sIdioma) {
+  /// Columnas de la grilla de detalles. Las dos primeras (Cuenta N° y Subc.) son asistidas escribibles: se escribe el número y se resuelve al salir de la celda, y con la
+  /// celda vacía ENTER o un toque abren la búsqueda asistida en el Plan de Cuentas del ejercicio y la sucursal de la cabecera (ver ClasePlanCuentasAsistido).
+  static List<ClaseCampoAbm> crearCamposDetalle({
+    required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarCuentas,
+    required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarSubcuentas,
+    required Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto) funcResolverCuenta,
+    required Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto) funcResolverSubcuenta,
+    required String sIdioma,
+  }) {
 
     return <ClaseCampoAbm>[
       ClaseCampoAbm(
-        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarFormatoCuenta(sValor, ClaseIdiomas.getTexto('detCuenta', sIdioma), sIdioma),
-        iAnchoCaracteres : 16,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'cuenta',
-        sEtiqueta        : ClaseIdiomas.getTexto('detCuenta', sIdioma),
-        sHint            : ClaseIdiomas.getTexto('detHintCuenta', sIdioma),
+        funcBuscarAsistida   : funcBuscarCuentas,
+        funcResolverAsistida : funcResolverCuenta,
+        funcValidarCampo     : (sValor, sIdioma) => ClaseCapValidar.validarFormatoCuenta(sValor, ClaseIdiomas.getTexto('detCuenta', sIdioma), sIdioma),
+        iAnchoCaracteres     : 16,
+        listClavesLimpieza   : const <String>['subcuenta', 'nombreCuenta'],
+        oTipo                : EnumTipoCampoAbm.texto,
+        sClave               : 'cuenta',
+        sEtiqueta            : ClaseIdiomas.getTexto('detCuenta', sIdioma),
+        sHint                : ClaseIdiomas.getTexto('detHintCuenta', sIdioma),
+        sTituloBuscar        : ClaseIdiomas.getTexto('detCuenta', sIdioma),
       ),
       ClaseCampoSubcuenta.crear(
-        sClave    : 'subcuenta',
-        sEtiqueta : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
+        funcBuscarAsistida   : funcBuscarSubcuentas,
+        funcResolverAsistida : funcResolverSubcuenta,
+        listClavesLimpieza   : const <String>['nombreCuenta'],
+        sClave               : 'subcuenta',
+        sEtiqueta            : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
+        sHint                : ClaseIdiomas.getTexto('detHintSubcuenta', sIdioma),
+        sTituloBuscar        : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
       ),
       ClaseCampoAbm(
         bSiempreDeshabilitado : true,

@@ -25,9 +25,10 @@ abstract final class ClaseComprasLogica {
   /// Auto-cálculos según la spec 02_03:
   ///   · Total (Grupo 1) = gravadas 10% + IVA 10% + gravadas 5% + IVA 5%
   ///     + exentas.
-  ///   · Importe gravado 10%/5% y exento (Grupo 3): se sugieren solo si
-  ///     están vacíos. I.R.E. Simple, I.R.P. Simple y no imputable son
-  ///     manuales (inicialmente 0).
+  ///   · Importe gravado 10%/5% y exento (Grupo 3, pestaña Resolución 90/2021):
+  ///     espejo deshabilitado de los importes del Grupo 1 escritos en la pestaña
+  ///     Detalles; se recalculan siempre. I.R.E. Simple, I.R.P. Simple y no
+  ///     imputable son manuales (inicialmente 0).
   ///   · Total del comprobante = suma de los 6 importes del Grupo 3.
   ///   · Cantidad de cuotas según el Tipo de documento: en Factura Crédito,
   ///     si está vacía o en 0 se coloca 1 (cualquier otro valor se respeta);
@@ -63,28 +64,17 @@ abstract final class ClaseComprasLogica {
     final double dTotal      = dGravadas10 + dIva10 + dGravadas5 + dIva5 + dExentas;
     mapActualizaciones['total'] = funcFormatearNumeroPlano(dTotal);
 
-    // Importes de la Resolución 90/2021: se sugieren solo si están vacíos.
-    if ((mapValores['importeGravado10'] ?? '').trim().isEmpty) {
-      mapActualizaciones['importeGravado10'] =
-          funcFormatearNumeroPlano(dGravadas10 + dIva10);
-    }
-    if ((mapValores['importeGravado5'] ?? '').trim().isEmpty) {
-      mapActualizaciones['importeGravado5'] =
-          funcFormatearNumeroPlano(dGravadas5 + dIva5);
-    }
-    if ((mapValores['importeExento'] ?? '').trim().isEmpty) {
-      mapActualizaciones['importeExento'] = funcFormatearNumeroPlano(dExentas);
-    }
+    // Importes de la Resolución 90/2021: espejo deshabilitado de los importes del Grupo 1 escritos en la pestaña Detalles. Se recalculan siempre (COMPRASCAB no guarda
+    // estos tres importes: el backend también los deriva de los del Grupo 1).
+    mapActualizaciones['importeGravado10'] = funcFormatearNumeroPlano(dGravadas10 + dIva10);
+    mapActualizaciones['importeGravado5']  = funcFormatearNumeroPlano(dGravadas5  + dIva5);
+    mapActualizaciones['importeExento']    = funcFormatearNumeroPlano(dExentas);
 
-    // Total del comprobante = suma de los 6 importes del Grupo 3
-    // (con las sugerencias de arriba ya aplicadas).
-    final String sGravado10 = mapActualizaciones['importeGravado10'] ?? (mapValores['importeGravado10'] ?? '');
-    final String sGravado5  = mapActualizaciones['importeGravado5']  ?? (mapValores['importeGravado5']  ?? '');
-    final String sExento    = mapActualizaciones['importeExento']    ?? (mapValores['importeExento']    ?? '');
+    // Total del comprobante = suma de los 6 importes del Grupo 3 (los tres espejo de arriba + I.R.E. Simple + I.R.P. Simple + no imputable).
     final double dComprobante =
-        (funcParsearNumero(sGravado10)                      ?? 0) +
-        (funcParsearNumero(sGravado5)                       ?? 0) +
-        (funcParsearNumero(sExento)                         ?? 0) +
+        (funcParsearNumero(mapActualizaciones['importeGravado10'] ?? '') ?? 0) +
+        (funcParsearNumero(mapActualizaciones['importeGravado5']  ?? '') ?? 0) +
+        (funcParsearNumero(mapActualizaciones['importeExento']    ?? '') ?? 0) +
         (funcParsearNumero(mapValores['importeIreSimple']   ?? '') ?? 0) +
         (funcParsearNumero(mapValores['importeIrpSimple']   ?? '') ?? 0) +
         (funcParsearNumero(mapValores['importeNoImputable'] ?? '') ?? 0);

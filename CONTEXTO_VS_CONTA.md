@@ -28,8 +28,9 @@
 - **Cuentas contables:** Formato `99.99.99.99.99` (hasta 5 grupos). Subcuenta de 5 dígitos (`00001`..`99999`) con `bCompletarCeros: true`. Árbol Principal y Árbol Alternativo independientes. Solo cuentas no asentables (`asentable = 'N'`) pueden tener hijas.
 - **Ejercicio contable:** Numérico de 4 dígitos con máscara `'9.999'` (rango `2020`..año actual).
 - **Importes y fechas:** Máscara `'999.999.999.999'` (máximo 12 enteros, 2 decimales). Fechas en formato `dd/mm/aaaa` y horas en `hh:mm`.
-- **Compras y Ventas:** Tres pestañas (`Generales`, `Detalles` con grilla editable + importes, `Resolución 90/2021` con importes reflejados deshabilitados para Marangatú). Partida doble obligatoria (`Suma Debe == Suma Haber`).
+- **Compras y Ventas:** Tres pestañas (`Generales`, `Detalles` con grilla editable + importes, `Resolución 90/2021` con los importes reflejados deshabilitados para Marangatú; en Compras el Total del comprobante y los tres importes espejo (gravado 10%, gravado 5% y exento) se recalculan siempre a partir de los importes escritos en `Detalles`). Partida doble obligatoria (`Suma Debe == Suma Haber`).
 - **Búsqueda asistida:** Campos con `funcBuscarAsistida` y `sClaveEtiqueta` abren `DialogoBuscarAsistido` con Enter, guardan el ID interno en `sClave` y muestran la etiqueta legible en `sClaveEtiqueta` (tanto en el formulario como en la grilla lateral).
+- **Grilla lateral (texto visible):** las celdas muestran lo mismo que el control: la etiqueta del asistido (`sClaveEtiqueta`) o la opción de la lista/casillas (`ClaseCampoAbm.getTextoValor()`: `listValores` → `listOpciones`, ej. `S` → «Sí», el ID del tipo de documento → «R.U.C.»); el mismo texto lo usan el menú contextual (Copiar valor / Copiar fila), el orden por columna y la búsqueda de la grilla (`ClaseGrillaAbmRegistros._getTextoValor`, regla 28 de `00_03_02_ABMs`).
 
 ## 4. Estado Actual y Próximos Frentes
 1. **Completado y conectado al backend real:** Login/Auth, Empresa, Configuración, Sucursales, Clientes, Proveedores, Timbrados Propios, Timbrados Proveedores, y Plan de Cuentas (en fase final de pulido).

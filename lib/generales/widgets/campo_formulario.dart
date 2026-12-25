@@ -6,6 +6,7 @@ import '../modelos/campo_abm.dart';
 import '../temas/espacios.dart';
 import '../temas/estilos_textos.dart';
 import '../temas/layout.dart';
+import '../temas/medidas_campo.dart';
 import '../temas/temas.dart';
 import '../utilitarios/formatos.dart';
 import '../validaciones/cap_validar.dart';
@@ -51,6 +52,106 @@ void funcAvanzarFocoComoTab(FocusNode oFoco) {
   Future<void>.microtask(() {
     if (oFoco.hasFocus) oFoco.nextFocus();
   });
+}
+
+
+/// true si el foco del teclado quedó en un control de entrada (otro campo del formulario, una celda de la grilla de detalles, un combo) y no en un botón, en una ventana o en ningún
+/// lugar. Es la condición POSITIVA para validar al salir de un campo (regla 27 de 00_03_01_ABMs): si el usuario hizo clic en Cancelar, Fin, Grabar o en un ícono, termina o descarta
+/// la edición y no se lo interrumpe con una ventana de validación (el Grabar valida todo igual). [oWidgetOrigen] es el campo (o la celda) que perdió el foco: si el foco volvió a él,
+/// devuelve false.
+bool funcFocoEnOtroCampoDeEntrada(Widget oWidgetOrigen) {
+  final BuildContext? oContexto = FocusManager.instance.primaryFocus?.context;
+  if (oContexto == null) return false;
+  if (funcWidgetEsBoton(oContexto)) return false;
+  final ClaseCampoFormulario? oCampo = oContexto.findAncestorWidgetOfExactType<ClaseCampoFormulario>();
+  if (oCampo != null) return !identical(oCampo, oWidgetOrigen);
+  // Celda de la grilla de detalles (TextField o combo) u otra entrada de texto.
+  return (oContexto.widget is EditableText)
+      || (oContexto.widget is DropdownButtonFormField<String>)
+      || (oContexto.findAncestorWidgetOfExactType<EditableText>() != null)
+      || (oContexto.findAncestorWidgetOfExactType<DropdownButton<String>>() != null);
+}
+
+
+/// true si el widget del contexto es un botón (botonera ABM, iconos de los campos, botones de las ventanas), directa o indirectamente.
+bool funcWidgetEsBoton(BuildContext oContexto) {
+  if (oContexto.widget is ButtonStyleButton || oContexto.widget is IconButton) return true;
+  bool bBoton = false;
+  oContexto.visitAncestorElements((Element oElement) {
+    if (oElement.widget is ButtonStyleButton || oElement.widget is IconButton) {
+      bBoton = true;
+      return false;
+    }
+    return true;
+  });
+  return bBoton;
+}
+
+
+/// Movimientos de foco que hace la aplicación por su cuenta: la ventana de aviso que abre la validación al salir de un campo (o de una celda) y la devolución del foco al
+/// control con error. Las pérdidas de foco que provocan no son "el usuario salió del campo": mientras dure la ventana y hasta que el foco vuelve al control, los campos y las
+/// celdas no validan al salir ni avisan al formulario (si no, el aviso de error reaparece en cadena: un pop-up por cada ENTER o ESC — regla 27 de 00_03_01_ABMs).
+int _iFocoDeLaAplicacion = 0;
+
+/// true si el foco se está moviendo por acción de la aplicación (ventana de aviso abierta o devolución del foco al control con error): el campo o la celda que pierde el foco
+/// no valida al salir ni avisa al formulario.
+bool funcFocoDeLaAplicacion() => _iFocoDeLaAplicacion > 0;
+
+/// Sostiene la guarda de "el foco lo mueve la aplicación" en un movimiento propio que abarca varios cuadros: el clic en la ficha de una pestaña (el contenido de la pestaña
+/// recién se está montando y el foco al primer campo habilitado de esa pestaña se aplica unos cuadros después; ver ClaseEstadoFormularioCampos._alTocarPestana en
+/// lib/generales/widgets/abm_comun.dart). Cada llamada tiene su funcSoltarFocoDeLaAplicacion.
+void funcSostenerFocoDeLaAplicacion() => _iFocoDeLaAplicacion++;
+
+/// Suelta la guarda que sostuvo funcSostenerFocoDeLaAplicacion (nunca deja el contador en negativo).
+void funcSoltarFocoDeLaAplicacion() {
+  if (_iFocoDeLaAplicacion > 0) _iFocoDeLaAplicacion--;
+}
+
+/// Pide el foco para [oFoco] cuando el foco lo mueve la aplicación (ventana de aviso que se cerró): el control que lo pierde no valida al salir (ver funcFocoDeLaAplicacion).
+void funcDevolverFocoAlControl(FocusNode oFoco) {
+  if (oFoco.context == null) return;
+  _iFocoDeLaAplicacion++;
+  try {
+    oFoco.requestFocus();
+  } finally {
+    _iFocoDeLaAplicacion--;
+  }
+}
+
+/// Muestra una ventana de la aplicación que se lleva el foco (error o aviso) y, al cerrarse, devuelve el foco a [oFocoAlCerrar] (el control con el error). Mientras está
+/// abierta y hasta devolver el foco, los movimientos de foco son propios (ver funcFocoDeLaAplicacion; regla 27 de 00_03_01_ABMs).
+Future<void> funcMostrarVentanaConFoco(Future<void> Function() funcMostrar, {FocusNode? oFocoAlCerrar}) async {
+  _iFocoDeLaAplicacion++;
+  try {
+    await funcMostrar();
+    if (oFocoAlCerrar != null) funcDevolverFocoAlControl(oFocoAlCerrar);
+  } finally {
+    _iFocoDeLaAplicacion--;
+  }
+}
+
+
+/// Valida el valor de un campo (o de una celda de la grilla de detalles) al perder el foco con la MISMA regla del Grabar (ClaseCapValidar.validarCampoAbm: obligatorio, longitud
+/// máxima y la validación propia del campo) y, si el campo define funcValidarAlPerderFoco, con esa también (regla 27 de 00_03_01_ABMs). Si hay error se muestra la ventana de error y,
+/// si se pasó [oFocoAlCerrar], el foco vuelve a ese control (regla 00_00_03: el foco permanece en el campo donde se detectó el error). Devuelve true si el valor pasó la validación.
+Future<bool> funcValidarCampoAlPerderFoco(
+  BuildContext oContexto,
+  ClaseCampoAbm oCampo,
+  String       sValor,
+  String       sIdioma, {
+  bool       bValidarObligatorio = true,
+  FocusNode? oFocoAlCerrar,
+}) async {
+  if (!oContexto.mounted) return true;
+  if (funcFocoDeLaAplicacion()) return true;     // ya hay una ventana de aviso abierta o se está devolviendo el foco: una sola ventana por vez, no se encadenan
+  final String? sError = ClaseCapValidar.validarCampoAbm(oCampo, sValor, sIdioma, bValidarObligatorio: bValidarObligatorio)
+      ?? oCampo.funcValidarAlPerderFoco?.call(sValor, sIdioma);
+  if (sError == null) return true;
+  await funcMostrarVentanaConFoco(
+    () => funcMostrarError(oContexto, sIdioma, ClaseIdiomas.getTexto('aplicacion', sIdioma), sError),
+    oFocoAlCerrar: oFocoAlCerrar,
+  );
+  return false;
 }
 
 
@@ -128,6 +229,10 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
   /// campo): sin este control, la lógica de "perdió el foco" (formateo, validaciones, funcAlPerderFocoCampo) se disparaba al entrar en modo edición y movía el foco a otro campo.
   bool _bTeniaFoco = false;
 
+  /// Valor interno del campo cuando ganó el foco: el desglose de funcAlPerderFocoCampos (regla 31 de 00_03_01_ABMs) solo se aplica si el usuario cambió el valor mientras
+  /// tenía el foco, así no se desglosa de nuevo al pasar por el campo sin editarlo.
+  String _sValorAlEntrar = '';
+
   /// true mientras la ventana del propio campo (búsqueda asistida o aviso de "sin resultados") está abierta: el foco se lo lleva la ventana y eso no es "el usuario salió del
   /// campo", así que no se avisa al formulario (funcAlPerderFocoCampo) ni se mueve el foco a otro campo (sería mover el foco del formulario mientras la ventana está abierta).
   bool _bVentanaAbierta = false;
@@ -137,6 +242,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     super.initState();
     oFoco = widget.oFocoExterno ?? oFocoInterno;
     oControl = TextEditingController(text: widget.sValor);
+    _sValorAlEntrar = widget.sValor;
     oFoco.addListener(_alCambiarFoco);                       // ← CAMBIO item 9
     // Regla UI/UX: los números con máscara se muestran formateados desde el primer momento (2.200.000 y no 2200000), no solo al salir del campo. Especial para los campos 
     //deshabilitados, que nunca reciben foco (Ejemplo: Total). Al recibir el foco se muestra el valor plano para teclear.
@@ -163,8 +269,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
   // ── Máscara dinámica ─────────────────────────────────────────────────────
 
   String? _getMascara() {
-    final String? sMascara = widget.oCampo.funcMascara?.call(widget.mapValores);
-    return sMascara ?? widget.oCampo.sMascara;
+    return widget.oCampo.getMascara(widget.mapValores);
   }
 
   // ── Entrada y salida del foco ────────────────────────────────────────────
@@ -177,6 +282,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     if (bTieneFoco == _bTeniaFoco) return;
     _bTeniaFoco = bTieneFoco;
     if (bTieneFoco) {
+      _sValorAlEntrar = widget.sValor;
       if (widget.oCampo.oTipo == EnumTipoCampoAbm.numero
           && _getMascara() != null
           && oControl.text != widget.sValor) {
@@ -196,19 +302,20 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
         widget.funcAlCambiar(sCompletado);
       }
     }
-
-    // Muestra la ventana de error si la fecha u hora no es posible, pero SOLO si el usuario se movió a otro campo de entrada. Si hizo clic en un botón (Cancelar, Fin, Grabar, selector 
-    // de fecha, borrar) — con o sin foco, habilitado o deshabilitado — no se valida: termina o descarta la edición, o corrige con un botón, y Grabar valida todo al grabar. Se espera 
-    // al próximo frame para saber dónde quedó el foco.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted)            return;
-      if (oFoco.hasFocus)      return;
-      if (!_focoEnOtroCampo()) return;
-      _validarFechaHora();
-    });
+    // Máscara de texto con separadores (ej: '999-999-9999999'): al salir del campo el último grupo se completa con ceros a la izquierda ('001-002-3' → '001-002-0000003').
+    // Se lee el texto del control (lo que ve el usuario) para que la regla sea idempotente; si los grupos anteriores no están completos o el último ya está completo, no cambia nada.
+    if (widget.oCampo.oTipo == EnumTipoCampoAbm.texto) {
+      final String? sMascara = _getMascara();
+      if (sMascara != null) {
+        final String sCompletado = funcCompletarUltimoGrupoMascara(oControl.text, sMascara);
+        if (sCompletado != oControl.text) {
+          oControl.text = sCompletado;
+          widget.funcAlCambiar(sCompletado);
+        }
+      }
+    }
 
     // Transformación del campo al salir del foco (ej: completar el RUC, llevar el Ejercicio de 2 dígitos a 4). El número se vuelve a formatear con el valor transformado.
-
     final String? sNuevo = widget.funcAlPerderFoco
         ?.call(widget.oCampo.sClave, widget.sValor, widget.mapValores);
     if (sNuevo != null && sNuevo != widget.sValor) {
@@ -217,22 +324,54 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       _mostrarNumeroFormateado(sNuevo);
     }
 
-    // Notificar al form que este campo perdió foco (para mover foco a otro campo). No aplica cuando el foco se lo llevó la ventana del propio campo.
-    if (!_bVentanaAbierta) widget.funcAlPerderFocoCampo?.call(widget.oCampo.sClave);
-
-    // Validación al perder el foco (opcional por campo). Si falla, mostrar error y re-enfocar el campo.
-    if (widget.oCampo.funcValidarAlPerderFoco != null && widget.sValor.trim().isNotEmpty) {
-      final String? sError = widget.oCampo.funcValidarAlPerderFoco!(widget.sValor, widget.sIdioma);
-      if (sError != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) async {
-          if (!mounted) return;
-          if (oFoco.hasFocus) return;
-          if (!_focoEnOtroCampo()) return;
-          await funcMostrarError(context, widget.sIdioma, ClaseIdiomas.getTexto('aplicacion', widget.sIdioma), sError);
-          if (mounted) oFoco.requestFocus();
-        });
-      }
+    // Desglose del campo al salir del foco (regla 31 de 00_03_01_ABMs): el campo que lo declara (funcAlPerderFocoCampos) devuelve varias claves de una vez, por ejemplo el
+    // importe con el I.V.A. incluido repartido en "Gravadas 10%" e "I.V.A. 10%" (ClaseIvaDesglose). Solo se aplica si el usuario cambió el valor mientras tenía el foco (no al
+    // teclear y no al pasar por el campo sin editarlo). La clave propia sigue el mismo camino que funcAlPerderFoco (texto del control, formato con máscara, aviso al formulario
+    // y valor a validar al salir) y las demás se avisan con funcAlCambiarConClave, así el formulario recalcula los totales y los espejos con funcActualizarCampos.
+    String? sValorDesglosado;
+    final Map<String, String>? mapDesglose = (widget.sValor != _sValorAlEntrar)
+        ? widget.oCampo.funcAlPerderFocoCampos?.call(widget.sValor, widget.mapValores)
+        : null;
+    if (mapDesglose != null) {
+      mapDesglose.forEach((String sClave, String sValor) {
+        if (sClave != widget.oCampo.sClave) {
+          widget.funcAlCambiarConClave?.call(sClave, sValor);
+          return;
+        }
+        if (sValor == widget.sValor) return;
+        sValorDesglosado = sValor;
+        oControl.text = sValor;
+        widget.funcAlCambiar(sValor);
+        _mostrarNumeroFormateado(sValor);
+      });
     }
+
+    // Notificar al form que este campo perdió foco (para mover foco a otro campo). No aplica cuando el foco se lo llevó la ventana del propio campo ni cuando el foco lo
+    // mueve la aplicación (ventana de aviso de la validación al salir o devolución del foco al control con error): esos movimientos no son el usuario saliendo del campo.
+    final bool bFocoDeLaAplicacion = funcFocoDeLaAplicacion();
+    if (!_bVentanaAbierta && !bFocoDeLaAplicacion) widget.funcAlPerderFocoCampo?.call(widget.oCampo.sClave);
+    if (bFocoDeLaAplicacion) return;
+
+    // Validación al perder el foco (regla 27 de 00_03_01_ABMs): la MISMA regla del Grabar (obligatorio, longitud máxima y la validación propia del campo, más funcValidarAlPerderFoco si
+    // el campo lo define). Se espera al próximo frame para saber dónde quedó el foco: se valida SOLO si el foco pasó a otro campo de entrada. Si el usuario hizo clic en un botón
+    // (Cancelar, Fin, Grabar, íconos de los campos, selector de fecha), en una ventana o en ningún lugar, no se valida: termina o descarta la edición y el Grabar valida todo igual. La
+    // fecha/hora se valida primero: si tiene error ya muestra su ventana y no se encadenan dos avisos. Si hay error se muestra la ventana de error y el foco vuelve a este campo.
+    // Valor a validar: el mismo que ve el Grabar, o sea el valor interno del formulario (mapValores, que se actualiza al instante en cada cambio), salvo que funcAlPerderFoco lo haya
+    // transformado recién o que el desglose (funcAlPerderFocoCampos) lo haya cambiado: el mapa del formulario todavía no tiene esos valores. No se usa el texto visible: los campos
+    // de número, lista y asistidos guardan un valor interno distinto (el número formateado, la opción elegida, la etiqueta).
+    final String sValorInterno = widget.mapValores[widget.oCampo.sClave] ?? widget.sValor;
+    final String? sValorTransformado = (sNuevo != null && sNuevo != widget.sValor) ? sNuevo : sValorDesglosado;
+    final String sValorValidar = sValorTransformado ?? sValorInterno;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted)            return;
+      if (oFoco.hasFocus)      return;
+      if (!widget.bHabilitado) return;
+      if (_bVentanaAbierta)    return;
+      if (!funcFocoEnOtroCampoDeEntrada(widget)) return;
+      if (!await _validarFechaHora()) return;
+      if (!mounted) return;
+      await funcValidarCampoAlPerderFoco(context, widget.oCampo, sValorValidar, widget.sIdioma, oFocoAlCerrar: oFoco);
+    });
   }
 
   /// Muestra el número formateado según la máscara. Solo cambia el texto visible: el valor interno queda plano. [sValor] permite formatear un valor recién transformado
@@ -241,23 +380,8 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     if (widget.oCampo.oTipo != EnumTipoCampoAbm.numero) return;
     final String? sMascara = _getMascara();
     if (sMascara == null) return;
-    final String sFormato = _formatearNumeroParaMostrar(sValor ?? widget.sValor, sMascara);
+    final String sFormato = funcFormatearNumeroConMascara(sValor ?? widget.sValor, sMascara);
     if (sFormato != oControl.text) oControl.text = sFormato;
-  }
-
-  /// Formatea un valor plano según la máscara del campo. funcFormatearNumero
-  /// espera la coma como separador decimal y el separador de miles sale de la
-  /// propia máscara ('999.999.999' → '.').
-  String _formatearNumeroParaMostrar(String sValor, String sMascara) {
-    if (sValor.trim().isEmpty) return '';
-    String sSeparadorMiles = '.';
-    for (int i = 0; i < sMascara.length; i++) {
-      if (sMascara[i] != '9') {
-        sSeparadorMiles = sMascara[i];
-        break;
-      }
-    }
-    return funcFormatearNumero(sValor.replaceAll('.', ','), sMascara, sSeparadorMiles);
   }
 
   // ── Ancho del campo según máscara o cantidad de caracteres ──────────────
@@ -268,11 +392,15 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   // ── Decoración común de los controles ───────────────────────────────────
 
-  /// Borde, padding interior generoso (objetivos táctiles cómodos para usuarios noveles) e hint. Un solo punto de cambio para todos los controles del campo.
+  /// Borde, padding interior e hint. Un solo punto de cambio para todos los controles del campo.
+  ///
+  /// El relleno de arriba y abajo sale de ClaseGenMedidasCampo, que fija el ALTO ÚNICO de todos los campos de una línea (bLista = true para los combos,
+  /// que tienen un piso de contenido propio).
   InputDecoration _getDecoracion(
     BuildContext oContexto, {
     String? sHint,
     Widget? oIconoDerecha,
+    bool bLista = false,
     bool bReservarSufijo = false,
   }) {
 
@@ -304,10 +432,10 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       // texto (1 px de padding + 3 px del hueco) y a 4 px del borde derecho
       // (3 px del hueco + 1 px de borde). Sin "X", mantiene el padding normal.
       contentPadding : EdgeInsets.only(
-        bottom : ClaseGenEspacios.dEspacio12,
+        bottom : bLista ? ClaseGenMedidasCampo.getRellenoVerticalLista(oContexto) : ClaseGenMedidasCampo.getRellenoVerticalTexto(oContexto),
         left   : ClaseGenEspacios.dEspacio12,
         right  : (oIconoDerecha != null) ? ClaseGenEspacios.dEspacio01 : ClaseGenEspacios.dEspacio12,
-        top    : ClaseGenEspacios.dEspacio12,
+        top    : bLista ? ClaseGenMedidasCampo.getRellenoVerticalLista(oContexto) : ClaseGenMedidasCampo.getRellenoVerticalTexto(oContexto),
       ),
 
 
@@ -437,47 +565,12 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     if (sDigitos.length >= 8) _validarFechaHora();
   }
 
-  /// true si el widget del contexto es un botón (botonera ABM, iconos de
-  /// los campos, botones de las ventanas), directa o indirectamente.
-  static bool _esBoton(BuildContext oContexto) {
-    if (oContexto.widget is ButtonStyleButton
-        || oContexto.widget is IconButton) return true;
-    bool bBoton = false;
-    oContexto.visitAncestorElements((Element oElement) {
-      if (oElement.widget is ButtonStyleButton
-          || oElement.widget is IconButton) {
-        bBoton = true;
-        return false;
-      }
-      return true;
-    });
-    return bBoton;
-  }
-
-  /// true si el foco terminó en otro campo de entrada (otro campo del
-  /// formulario o una celda de la grilla de detalles). Es la condición
-  /// POSITIVA para validar al salir del campo: si el foco está en un
-  /// botón, en una ventana o en ningún lugar, se devuelve false y no se
-  /// valida (regla 00_00_03 y el criterio de que Cancelar/Fin/Grabar no
-  /// deben interrumpirse con ventanas de validación).
-  bool _focoEnOtroCampo() {
-    final BuildContext? oContexto =
-        FocusManager.instance.primaryFocus?.context;
-    if (oContexto == null) return false;
-    if (_esBoton(oContexto)) return false;
-    final ClaseCampoFormulario? oCampo =
-        oContexto.findAncestorWidgetOfExactType<ClaseCampoFormulario>();
-    if (oCampo != null) return !identical(oCampo, widget);
-    // Celda de la grilla de detalles u otra entrada de texto.
-    return (oContexto.widget is EditableText)
-        || (oContexto.findAncestorWidgetOfExactType<EditableText>() != null);
-  }
-
   /// Muestra la ventana de error si la fecha u hora no es posible, no solo
   /// si no tiene el formato (spec 00_00_03: la ventana error es para avisar
 
   /// al usuario que se detectó un error). El campo vacío no se valida acá
-  /// (lo obligatorio se controla al grabar).
+  /// (lo obligatorio lo controla ClaseCapValidar.validarCampoAbm, al grabar y
+  /// también al salir del campo: regla 27 de 00_03_01_ABMs).
   ///
   /// Regla 00_00_03 (Input focus): si se detectó un error, el foco se
   /// mantiene en el campo donde se detectó. La ventana de error se roba el
@@ -495,13 +588,10 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
         ? ClaseCapValidar.validarFechaValida(sValor, widget.oCampo.sEtiqueta, widget.sIdioma)
         : ClaseCapValidar.validarHoraValida(sValor, widget.oCampo.sEtiqueta, widget.sIdioma);
     if (sError == null) return true;
-    await funcMostrarError(
-      context,
-      widget.sIdioma,
-      ClaseIdiomas.getTexto('aplicacion', widget.sIdioma),
-      sError,
+    await funcMostrarVentanaConFoco(
+      () => funcMostrarError(context, widget.sIdioma, ClaseIdiomas.getTexto('aplicacion', widget.sIdioma), sError),
+      oFocoAlCerrar: oFoco,
     );
-    if (mounted) oFoco.requestFocus();
     return false;
   }
 
@@ -587,8 +677,9 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
   @override
   Widget build(BuildContext oContexto) {
     // Etiqueta arriba del control. Dos usos: el campo Comentarios al pie de la grilla (la etiqueta comparte la fila del contador de caracteres y el control ocupa todo el ancho
-    // disponible) y los campos que comparten fila con ClaseCampoAbm.bEtiquetaArriba (ej: la fila 1 de la cabecera de Asientos): la etiqueta se alinea a la derecha en los campos
-    // numéricos (regla 20 de 00_03_01) y a la izquierda en el resto, y el control conserva su ancho natural.
+    // disponible) y los campos que comparten fila con ClaseCampoAbm.bEtiquetaArriba (ej: las filas de la cabecera de Asientos y de Compras): la etiqueta se alinea a la derecha en
+    // los campos numéricos (regla 20 de 00_03_01) y a la izquierda en el resto, el control conserva su ancho natural y se centra bajo la etiqueta cuando es más angosto que ella
+    // (columnas de ancho = el mayor entre la etiqueta y el control).
     if (widget.bEtiquetaArriba) {
       final bool bAlinearDerecha = (widget.oCampo.oTipo == EnumTipoCampoAbm.numero);
       final bool bComentario     = (widget.oCampo.oTipo == EnumTipoCampoAbm.comentario);
@@ -612,8 +703,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
             if (bComentario)
               _construirControl(oContexto)
             else
-              Align(
-                alignment : bAlinearDerecha ? Alignment.centerRight : Alignment.centerLeft,
+              Center(
                 child : SizedBox(
                   width : _getAnchoCampo(),
                   child : _construirControl(oContexto),
@@ -634,8 +724,8 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
           // natural: el valor del campo nunca queda cortado.
           Flexible(
             child : Padding(
-              padding : const EdgeInsets.only(
-                top   : ClaseGenEspacios.dEspacio14,
+              padding : EdgeInsets.only(
+                top   : ClaseGenMedidasCampo.getRellenoSuperiorEtiqueta(oContexto),
                 right : ClaseGenEspacios.dEspacio04,
               ),
               child : SizedBox(
@@ -654,8 +744,12 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
   }
 
   Widget _construirControl(BuildContext oContexto) {
-    // Si el campo tiene funcBuscarAsistida, se dibuja como asistido sin importar su oTipo.
-    if (widget.oCampo.funcBuscarAsistida != null) return _construirAsistido(oContexto);
+    // Si el campo tiene funcBuscarAsistida, se dibuja como asistido sin importar su oTipo. Con bAsistidaEscribible se dibuja escribible: el usuario escribe el valor y, con el
+    // campo vacío, ENTER abre la búsqueda asistida (ver ClaseCampoAbm.bAsistidaEscribible).
+    if (widget.oCampo.funcBuscarAsistida != null) {
+      if (widget.oCampo.bAsistidaEscribible) return _construirTexto(oContexto, bAsistidaEscribible: true);
+      return _construirAsistido(oContexto);
+    }
     switch (widget.oCampo.oTipo) {
       case EnumTipoCampoAbm.casillas:
         return _construirCasillas(oContexto);
@@ -719,24 +813,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
   }
 
   Future<void> _abrirBusquedaAsistida(BuildContext oContexto, String sClaveEtiqueta) async {
-    final List<Map<String, String>>? lstOpciones = await widget.oCampo.funcBuscarAsistida!.call(widget.mapValores);
-    if (!mounted) return;
-    if (lstOpciones == null || lstOpciones.isEmpty) {
-      _bVentanaAbierta = true;
-      try {
-        await funcMostrarInformacion(oContexto, widget.sIdioma, ClaseIdiomas.getTexto('aplicacion', widget.sIdioma), ClaseIdiomas.getTexto('abmNoEncontrado', widget.sIdioma));
-      } finally {
-        _bVentanaAbierta = false;
-      }
-      return;
-    }
-    _bVentanaAbierta = true;
-    final Map<String, String>? oElegido;
-    try {
-      oElegido = await funcMostrarDialogoBuscarAsistido(oContexto, widget.sIdioma, widget.oCampo.sTituloBuscar ?? widget.oCampo.sEtiqueta, lstOpciones);
-    } finally {
-      _bVentanaAbierta = false;
-    }
+    final Map<String, String>? oElegido = await _elegirOpcionAsistida(oContexto);
     if (!mounted || oElegido == null) return;
     if (widget.funcAlCambiarConClave != null) {
       widget.funcAlCambiarConClave!(widget.oCampo.sClave, oElegido['id'] ?? '');
@@ -746,6 +823,60 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     }
     // Foco al siguiente campo tras elegir (pedido del usuario), con la misma regla que ENTER/TAB (ver [funcAvanzarFocoComoTab]). La ventana ya terminó de cerrarse y el foco
     // volvió a este campo.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) funcAvanzarFocoComoTab(oFoco);
+    });
+  }
+
+  /// Abre la búsqueda asistida del campo (funcBuscarAsistida) y devuelve la opción elegida (null si se canceló o si no hay nada que listar, en cuyo caso se muestra el aviso del campo
+  /// (ClaseCampoAbm.sMensajeSinOpciones) o, si no lo tiene, "No se encontró ningún registro"). Punto único de la apertura del diálogo: lo usan el campo asistido de solo lectura
+  /// (_abrirBusquedaAsistida) y el asistido escribible (_alEnterAsistidoEscribible). Si el campo sabe dar de alta (ClaseCampoAbm.funcAgregarAsistida), la ventana abre aunque la lista
+  /// venga vacía: es el caso en que más se necesita el botón Agregar (todavía no hay nada para elegir) y la propia ventana avisa "No se encontró ningún registro" en el lugar de la lista.
+  Future<Map<String, String>?> _elegirOpcionAsistida(BuildContext oContexto) async {
+    final List<Map<String, String>>? lstOpciones = await widget.oCampo.funcBuscarAsistida!.call(widget.mapValores);
+    if (!mounted) return null;
+    if (lstOpciones == null || (lstOpciones.isEmpty && widget.oCampo.funcAgregarAsistida == null)) {
+      final String sMensaje = widget.oCampo.sMensajeSinOpciones ?? ClaseIdiomas.getTexto('abmNoEncontrado', widget.sIdioma);
+      _bVentanaAbierta = true;
+      try {
+        await funcMostrarInformacion(oContexto, widget.sIdioma, ClaseIdiomas.getTexto('aplicacion', widget.sIdioma), sMensaje);
+      } finally {
+        _bVentanaAbierta = false;
+      }
+      return null;
+    }
+    _bVentanaAbierta = true;
+    try {
+      // Si el campo sabe dar de alta (ClaseCampoAbm.funcAgregarAsistida), la búsqueda muestra el botón Agregar y devuelve la opción del registro grabado como elección.
+      final Future<Map<String, String>?> Function()? funcAgregar = (widget.oCampo.funcAgregarAsistida == null)
+          ? null
+          : () => widget.oCampo.funcAgregarAsistida!.call(widget.mapValores);
+      return await funcMostrarDialogoBuscarAsistido(
+        oContexto,
+        widget.sIdioma,
+        widget.oCampo.sTituloBuscar ?? widget.oCampo.sEtiqueta,
+        lstOpciones,
+        funcAgregar      : funcAgregar,
+        sEtiquetaAgregar : widget.oCampo.sEtiquetaAgregar,
+      );
+    } finally {
+      _bVentanaAbierta = false;
+    }
+  }
+
+  /// ENTER sobre el campo asistido escribible (ClaseCampoAbm.bAsistidaEscribible): con el campo VACÍO y habilitado abre la búsqueda asistida; con texto escrito (o con el campo
+  /// deshabilitado) avanza el foco igual que TAB (regla 26 de 00_03_02_ABMs), igual que el resto de los campos. Al elegir una opción se escribe su id en el control, se guarda en
+  /// sClave (funcAlCambiar) y el foco avanza al campo siguiente.
+  Future<void> _alEnterAsistidoEscribible(BuildContext oContexto) async {
+    if (!widget.bHabilitado || oControl.text.trim().isNotEmpty) {
+      await _alEnterCampo();
+      return;
+    }
+    final Map<String, String>? oElegido = await _elegirOpcionAsistida(oContexto);
+    if (!mounted || oElegido == null) return;
+    final String sElegido = oElegido['id'] ?? '';
+    oControl.text = sElegido;
+    widget.funcAlCambiar(sElegido);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) funcAvanzarFocoComoTab(oFoco);
     });
@@ -777,7 +908,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   // ── Texto y número ──────────────────────────────────────────────────────
 
-  Widget _construirTexto(BuildContext oContexto, {bool bNumero = false}) {
+  Widget _construirTexto(BuildContext oContexto, {bool bNumero = false, bool bAsistidaEscribible = false}) {
 
     final String? sMascara = _getMascara();
 
@@ -811,7 +942,9 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       inputFormatters : _getFormateadores(bNumero),
       onChanged       : (String sValor) =>
           _alCambiarTexto(sValor, bConMascara: !bNumero),    // ← CAMBIO item 9
-      onSubmitted     : (_) => _alEnterCampo(),              // Enter → siguiente campo
+      onSubmitted     : (_) => bAsistidaEscribible           // ENTER: campo vacío → búsqueda asistida; con texto → siguiente campo (regla 26)
+          ? _alEnterAsistidoEscribible(oContexto)
+          : _alEnterCampo(),                                 // Enter → siguiente campo
       decoration      : _getDecoracion(
         oContexto,
         sHint          : widget.oCampo.sHint,
@@ -823,11 +956,15 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   List<TextInputFormatter>? _getFormateadores(bool bNumero) {
     if (!bNumero) {
+      final String? sMascaraTexto = _getMascara();
       final List<TextInputFormatter> listFormatos = <TextInputFormatter>[
         if (widget.oCampo.bSoloDigitos)
           FilteringTextInputFormatter.digitsOnly,
         if (widget.oCampo.iAnchoCaracteres > 0)
           LengthLimitingTextInputFormatter(widget.oCampo.iAnchoCaracteres),
+        // Máscara fija de texto (ej: '999-999-9999999'): se aplica al teclear, con la misma regla de BACKSPACE que la fecha y la hora (ver ClaseFormatoMascara).
+        if (sMascaraTexto != null)
+          ClaseFormatoMascara(sMascara: sMascaraTexto),
       ];
       return listFormatos.isEmpty ? null : listFormatos;
     }
@@ -854,46 +991,52 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       children: <Widget>[
         Expanded(
           child: TextField(
-            controller   : oControl,
-            enabled      : widget.bHabilitado,
-            focusNode    : oFoco,
-            style        : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
-            keyboardType : TextInputType.datetime,
-            onChanged    : _alCambiarFecha,
-            onSubmitted  : (_) => _alEnterCampo(),   // Enter completa y va al siguiente campo
-            decoration   : _getDecoracion(oContexto, sHint: ClaseIdiomas.getTexto('hintFormatoFecha', widget.sIdioma)),
+            controller      : oControl,
+            enabled         : widget.bHabilitado,
+            focusNode       : oFoco,
+            style           : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
+            keyboardType    : TextInputType.datetime,
+            // Máscara 99/99/9999 al teclear, con la regla de BACKSPACE que borra siempre un dígito (regla 28 de 00_03_01_ABMs).
+            inputFormatters : <TextInputFormatter>[ClaseFormatoMascara(sMascara: _sMascaraFecha)],
+            onChanged       : _alCambiarFecha,
+            onSubmitted     : (_) => _alEnterCampo(),   // Enter completa y va al siguiente campo
+            decoration      : _getDecoracion(oContexto, sHint: ClaseIdiomas.getTexto('hintFormatoFecha', widget.sIdioma)),
           ),
         ),
         const SizedBox(width: ClaseGenEspacios.dEspacio04),
         // ExcludeFocus: el picker queda fuera del orden de Tab/Enter (el foco pasa al siguiente campo); el clic y el táctil siguen funcionando.
+        // Alto del campo (ClaseGenMedidasCampo): el botón conserva su ancho y no empuja la fila más alto que el control de al lado.
         ExcludeFocus(
           excluding : true,
-          child     : IconButton(
-          tooltip   : ClaseIdiomas.getTexto('campoElegirFecha', widget.sIdioma),
-          icon      : const Icon(Icons.calendar_month),
-          style     : IconButton.styleFrom(
-            tapTargetSize : MaterialTapTargetSize.shrinkWrap,
-          ),
-          onPressed : widget.bHabilitado
-              ? () async {
-                  final DateTime? fElegida = await funcMostrarSelectorFecha(
-                    oContexto,
-                    widget.sIdioma,
-                    funcParsearFecha(widget.sValor) ?? DateTime.now(),
-                    DateTime(ClaseFechas.iAnoMinimo, 1, 1),
-                    DateTime(
-                      widget.oCampo.bVigencia
-                          ? ClaseFechas.getAnoMaximoVigencia()
-                          : ClaseFechas.getAnoMaximo(),
-                      12, 31),
-                  );
-                  if (fElegida != null) {
-                    final String sFecha = funcFormatearFecha(fElegida);
-                    oControl.text = sFecha;
-                    widget.funcAlCambiar(sFecha);
-                  }
-                }
-              : null,
+          child     : SizedBox(
+            height : ClaseGenMedidasCampo.getAltoCampo(oContexto),
+            child  : IconButton(
+              tooltip   : ClaseIdiomas.getTexto('campoElegirFecha', widget.sIdioma),
+              icon      : const Icon(Icons.calendar_month),
+              style     : IconButton.styleFrom(
+                tapTargetSize : MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed : widget.bHabilitado
+                  ? () async {
+                      final DateTime? fElegida = await funcMostrarSelectorFecha(
+                        oContexto,
+                        widget.sIdioma,
+                        funcParsearFecha(widget.sValor) ?? DateTime.now(),
+                        DateTime(ClaseFechas.iAnoMinimo, 1, 1),
+                        DateTime(
+                          widget.oCampo.bVigencia
+                              ? ClaseFechas.getAnoMaximoVigencia()
+                              : ClaseFechas.getAnoMaximo(),
+                          12, 31),
+                      );
+                      if (fElegida != null) {
+                        final String sFecha = funcFormatearFecha(fElegida);
+                        oControl.text = sFecha;
+                        widget.funcAlCambiar(sFecha);
+                      }
+                    }
+                  : null,
+            ),
           ),
         ),
         if (_getMostrarBorrarCampo()) _construirBotonBorrarCampo(),
@@ -908,41 +1051,47 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       children: <Widget>[
         Expanded(
           child: TextField(
-            controller   : oControl,
-            enabled      : widget.bHabilitado,
-            focusNode    : oFoco,
-            style        : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
-            keyboardType : TextInputType.datetime,
-            onChanged    : _alCambiarHora,
-            onSubmitted  : (_) => _alEnterCampo(),   // Enter completa y va al siguiente campo
-            decoration   : _getDecoracion(oContexto, sHint: ClaseIdiomas.getTexto('hintFormatoHora', widget.sIdioma)),
+            controller      : oControl,
+            enabled         : widget.bHabilitado,
+            focusNode       : oFoco,
+            style           : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
+            keyboardType    : TextInputType.datetime,
+            // Máscara 99:99 al teclear, con la regla de BACKSPACE que borra siempre un dígito (regla 28 de 00_03_01_ABMs).
+            inputFormatters : <TextInputFormatter>[ClaseFormatoMascara(sMascara: _sMascaraHora)],
+            onChanged       : _alCambiarHora,
+            onSubmitted     : (_) => _alEnterCampo(),   // Enter completa y va al siguiente campo
+            decoration      : _getDecoracion(oContexto, sHint: ClaseIdiomas.getTexto('hintFormatoHora', widget.sIdioma)),
           ),
         ),
         const SizedBox(width: ClaseGenEspacios.dEspacio04),
         // ExcludeFocus: el picker queda fuera del orden de Tab/Enter (el foco
         // pasa al siguiente campo); el clic y el táctil siguen funcionando.
+        // Alto del campo (ClaseGenMedidasCampo): el botón conserva su ancho y no empuja la fila más alto que el control de al lado.
         ExcludeFocus(
           excluding : true,
-          child     : IconButton(
-            tooltip   : ClaseIdiomas.getTexto('campoElegirHora', widget.sIdioma),
-            icon      : const Icon(Icons.schedule),
-            style     : IconButton.styleFrom(
-              tapTargetSize : MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed : widget.bHabilitado
-                ? () async {
-                    final int? iMinutos = await funcMostrarSelectorHora(
-                      oContexto,
-                      widget.sIdioma,
-                      widget.sValor,
-                    );
-                    if (iMinutos != null) {
-                      final String sHora = funcFormatearHora(iMinutos ~/ 60, iMinutos % 60);
-                      oControl.text = sHora;
-                      widget.funcAlCambiar(sHora);
+          child     : SizedBox(
+            height : ClaseGenMedidasCampo.getAltoCampo(oContexto),
+            child  : IconButton(
+              tooltip   : ClaseIdiomas.getTexto('campoElegirHora', widget.sIdioma),
+              icon      : const Icon(Icons.schedule),
+              style     : IconButton.styleFrom(
+                tapTargetSize : MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed : widget.bHabilitado
+                  ? () async {
+                      final int? iMinutos = await funcMostrarSelectorHora(
+                        oContexto,
+                        widget.sIdioma,
+                        widget.sValor,
+                      );
+                      if (iMinutos != null) {
+                        final String sHora = funcFormatearHora(iMinutos ~/ 60, iMinutos % 60);
+                        oControl.text = sHora;
+                        widget.funcAlCambiar(sHora);
+                      }
                     }
-                  }
-                : null,
+                  : null,
+            ),
           ),
         ),
         if (_getMostrarBorrarCampo()) _construirBotonBorrarCampo(),
@@ -991,7 +1140,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       iconSize     : 20,
       focusNode    : oFoco,
       style        : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
-      decoration   : _getDecoracion(oContexto),      
+      decoration   : _getDecoracion(oContexto, bLista: true),
       items: <DropdownMenuItem<String>>[
         for (int i = 0; i < listOpciones.length; i++)
           DropdownMenuItem<String>(

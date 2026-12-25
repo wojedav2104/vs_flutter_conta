@@ -113,6 +113,7 @@ class ClaseEstadoConfiguracion extends State<ClaseConfiguracion> {
         oTipo            : EnumTipoCampoAbm.hora,
         sClave           : 'horaBackup',
         sEtiqueta        : ClaseIdiomas.getTexto('cfgCrearBackup', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('cfgGrillaHoraBackup', sIdioma),
         sGrupo           : 'cfgGrupoBackups',
       ),
       ClaseCampoAbm(
@@ -122,6 +123,7 @@ class ClaseEstadoConfiguracion extends State<ClaseConfiguracion> {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'cantidadBackups',
         sEtiqueta        : ClaseIdiomas.getTexto('cfgCantidadBackups', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('cfgGrillaCantidadBackups', sIdioma),
         sGrupo           : 'cfgGrupoBackups',
         sMascara         : '999',
       ),

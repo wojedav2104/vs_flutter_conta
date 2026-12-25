@@ -166,7 +166,7 @@ abstract final class ClaseCanValidar {
 
   /// Valida que la cuenta (y la subcuenta, si se indicó) de una fila del asiento exista en el Plan asentable del ejercicio y la sucursal.
   ///
-  /// [oCuenta]: fila del Plan que devuelve ClaseAsientosLogica.buscarCuentaEnPlan (null si no existe o si es ambigua en el Plan).
+  /// [oCuenta]: fila del Plan que devuelve ClasePlanCuentas.buscarCuentaEnPlan (null si no existe o si es ambigua en el Plan).
   /// [bCuentaEnPlan]: true si el número de cuenta existe en el Plan asentable con alguna subcuenta (permite distinguir la subcuenta inexistente de la cuenta inexistente).
   /// [sNumeroCuenta] y [sNumeroSubcuenta]: lo escrito en la fila, solo para el texto del mensaje.
   /// Devuelve el texto del error o null: cuenta inexistente o no asentable (asiErrCuentaNoExiste), subcuenta que no está en esa cuenta (asiErrSubcNoValida) o cuenta con varias

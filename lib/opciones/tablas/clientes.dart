@@ -308,6 +308,7 @@ class ClaseEstadoClientes extends State<ClaseClientes> {
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'esDiplomatico',
         sEtiqueta        : ClaseIdiomas.getTexto('cliEsDiplomatico', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('cliGrillaDiplomatico', sIdioma),
         sValorDefecto    : ClaseSiNo.no,
       ),
     ];

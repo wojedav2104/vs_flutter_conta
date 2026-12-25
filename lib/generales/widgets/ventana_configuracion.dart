@@ -5,6 +5,7 @@ import '../preferencias/preferencias.dart';
 import '../temas/espacios.dart';
 import '../temas/estilos_textos.dart';
 import '../temas/radios.dart';
+import 'ventana_mensaje.dart';
 
 
 /// Muestra la ventana de configuración con el formato de números y el formato de fechas.
@@ -22,44 +23,49 @@ Future<void> funcMostrarConfiguracion(
     builder            : (oContextoVentana) {
       return StatefulBuilder(
         builder: (oContextoVentana, setStateVentana) {
-          return AlertDialog(
-            title : Text(sTitulo, style: ClaseGenEstilosTexto.subtituloMediano(oContextoVentana)),
-            content: Column(
-              mainAxisSize : MainAxisSize.min,
-              children     : <Widget>[
-                funcConstruirSelectorFormato(
-                  oContextoVentana,
-                  oPreferencias,
-                  setStateVentana,
-                  funcAlCambiar,
-                  oIcono      : Icons.looks_one,
-                  sClave      : 'formatoNumeros',
-                  sValor      : oPreferencias.getFormatoNumeros(),
-                  sValorLatino: ClasePreferencias.sFormatoNumerosPorDefecto,
-                  funcGuardar : oPreferencias.setFormatoNumeros,
-                ),
-                const SizedBox(height: ClaseGenEspacios.dEspacio16),
-                funcConstruirSelectorFormato(
-                  oContextoVentana,
-                  oPreferencias,
-                  setStateVentana,
-                  funcAlCambiar,
-                  oIcono      : Icons.calendar_month,
-                  sClave      : 'formatoFechas',
-                  sValor      : oPreferencias.getFormatoFechas(),
-                  sValorLatino: ClasePreferencias.sFormatoFechasPorDefecto,
-                  funcGuardar : oPreferencias.setFormatoFechas,
+          return funcConstruirEnvoltorioTeclado(
+            oAlEscape  : () => Navigator.of(oContextoVentana).pop(),
+            bTomarFoco : false,   // el foco lo toma el botón Aceptar (bAutoFoco): la tecla ENTER lo activa
+            oVentana   : AlertDialog(
+              title : Text(sTitulo, style: ClaseGenEstilosTexto.subtituloMediano(oContextoVentana)),
+              content: Column(
+                mainAxisSize : MainAxisSize.min,
+                children     : <Widget>[
+                  funcConstruirSelectorFormato(
+                    oContextoVentana,
+                    oPreferencias,
+                    setStateVentana,
+                    funcAlCambiar,
+                    oIcono      : Icons.looks_one,
+                    sClave      : 'formatoNumeros',
+                    sValor      : oPreferencias.getFormatoNumeros(),
+                    sValorLatino: ClasePreferencias.sFormatoNumerosPorDefecto,
+                    funcGuardar : oPreferencias.setFormatoNumeros,
+                  ),
+                  const SizedBox(height: ClaseGenEspacios.dEspacio16),
+                  funcConstruirSelectorFormato(
+                    oContextoVentana,
+                    oPreferencias,
+                    setStateVentana,
+                    funcAlCambiar,
+                    oIcono      : Icons.calendar_month,
+                    sClave      : 'formatoFechas',
+                    sValor      : oPreferencias.getFormatoFechas(),
+                    sValorLatino: ClasePreferencias.sFormatoFechasPorDefecto,
+                    funcGuardar : oPreferencias.setFormatoFechas,
+                  ),
+                ],
+              ),
+              actions: <Widget>[
+                funcConstruirBoton(
+                  oContexto : oContextoVentana,
+                  sTexto    : sAceptar,
+                  oIcono    : Icons.check,
+                  oAlClicar : () => Navigator.of(oContextoVentana).pop(),
+                  bAutoFoco : true,
                 ),
               ],
             ),
-            actions: <Widget>[
-              FilledButton.icon(
-                onPressed : () => Navigator.of(oContextoVentana).pop(),
-                icon      : const Icon(Icons.check),
-                label     : Text(sAceptar,
-                            style: ClaseGenEstilosTexto.normalMediano(oContextoVentana)),
-              ),
-            ],
           );
         },
       );

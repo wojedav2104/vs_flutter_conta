@@ -295,6 +295,29 @@ class ContaService {
     } on DioException catch (oError) { return _mensajeError(oError); }
   }
 
+  // ── Compras (Cabecera + Detalle) ───────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarCompras() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/compras', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarCompra(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/compras', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarCompra(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/compras/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
   // ── Helpers ──────────────────────────────────────────────────
 
   Future<Options> _opcionesConAuth() async {

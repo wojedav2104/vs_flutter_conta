@@ -1,9 +1,33 @@
-build/
+# Control de versiones
+.git/
+
+# Ignorar todo build/ EXCEPTO build/web/
+build/*
+!build/web/
+
+# Bloquear los binarios y compilados gigantes dentro de build/web/
+build/web/main.dart.js
+build/web/*.wasm
+build/web/*.js.map
+build/web/canvaskit/
+
+# Ignorar las plataformas que no estoy usando ahora
+android/
+ios/
+linux/
+macos/
+windows/
+
+# Caché, dependencias y archivos autogenerados
 .dart_tool/
-ios/Pods/
-android/.gradle/
+.idea/
+.vscode/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
 *.g.dart
 *.freezed.dart
-lectura/
+
+# Documentacióon del proyecto
 Documentación/*
 !Documentación/[0-9]*

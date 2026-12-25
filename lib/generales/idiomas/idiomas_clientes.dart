@@ -37,6 +37,8 @@ abstract final class ClaseIdiomasClientes {
     'cliTelefono'           : 'Teléfono',
     'cliTipoCliente'        : 'Tipo de cliente',
     'cliTipoIdentificacion' : 'Tipo de identificación',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ───────
+    'cliGrillaDiplomatico'  : 'Agente diplomático',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -75,6 +77,8 @@ abstract final class ClaseIdiomasClientes {
     'cliTelefono'           : 'Téléphone',
     'cliTipoCliente'        : 'Type de client',
     'cliTipoIdentificacion' : 'Type d\'identification',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ───────
+    'cliGrillaDiplomatico'  : 'Agent diplomatique',
   };
 
 }

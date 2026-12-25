@@ -39,6 +39,13 @@ abstract final class ClaseIdiomasEmpresa {
     'empRamo'                     : 'Ramo o actividad',
     'empRuc'                      : 'R.U.C.',
     'empTelefono'                 : 'Teléfono N°',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ────────
+    'empGrillaEjercicio'             : 'Ejercicio',
+    'empGrillaFacturaElectronica'    : 'Factura electrónica',
+    'empGrillaIre'                   : 'I.R.E. que paga',
+    'empGrillaIrp'                   : 'Paga I.R.P.',
+    'empGrillaIva'                   : 'I.V.A. que paga',
+    'empGrillaNombre'                : 'Empresa',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -79,6 +86,13 @@ abstract final class ClaseIdiomasEmpresa {
     'empRamo'                     : 'Secteur ou activité',
     'empRuc'                      : 'R.U.C.',
     'empTelefono'                 : 'Téléphone N°',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ────────
+    'empGrillaEjercicio'             : 'Exercice',
+    'empGrillaFacturaElectronica'    : 'Facture électronique',
+    'empGrillaIre'                   : 'I.R.E. payé',
+    'empGrillaIrp'                   : 'Paie l\'I.R.P.',
+    'empGrillaIva'                   : 'T.V.A. payée',
+    'empGrillaNombre'                : 'Entreprise',
   };
 
 }

@@ -11,11 +11,11 @@ Los campos de la cabecera son:
 - Proveedor (carácter, 48, "Código y Nombre del proveedor", obligatorio). Validación: se buscará el proveedor en una tabla y se colocarán automáticamente su Tipo de Identificación y su Identificación N° en los siguientes campos
 - Tipo Id (se mostrará uno de los siguientes: R.U.C., Cédula de Identidad, Pasaporte, Cédula Extranjera, Sin Nombre, Diplomático). NOTA: Será puesto automáticamente cuando se seleccione a un proveedor
 - Identificación N° (carácter, 15, deshabilitado). NOTA: Será puesto automáticamente cuando se seleccione a un proveedor
-- Comprobante de Retención N° (carácter, 15, obligatorio). Validación: debe tener la máscara de entrada '999-999-9999999' donde cada 9 representa un dígito entre 0 y 9. Siempre debe tener 13 dígitos, nunca más ni menos.
+- Comprobante de Retención N° (carácter, 15, obligatorio). Validación: debe tener la máscara de entrada '999-999-9999999' donde cada 9 representa un dígito entre 0 y 9. Siempre debe tener 13 dígitos, nunca más ni menos; ninguno de los grupos puede estar compuesto solamente por ceros; los valores válidos son: primer grupo "001" a "999", segundo grupo "001" a "999", tercer grupo "0000001" a "9999999".
 - Timbrado N° (carácter, 8, máscara de entrada: "99999999"). Validación: debe tener 8 dígitos, ni más ni menos
 - Vigente desde el día (fecha). NOTA: La fecha de inicio de vigencia será obtenida de una tabla SQL
 - Vigente hasta el día (fecha). NOTA: La fecha de fin de vigencia será obtenida de una tabla SQL
-- Factura N° (carácter, 15, máscara de entrada: "999-999-9999999", obligatorio). Validación: Se deben escribir los 13 dígitos
+- Factura N° (carácter, 15, máscara de entrada: "999-999-9999999", obligatorio). Validación: Se deben escribir los 13 dígitos; ninguno de los grupos puede estar compuesto solamente por ceros y solamente se aceptan dígitos entre "0" y "9"; los valores válidos son: primer grupo "001" a "999", segundo grupo "001" a "999", tercer grupo "0000001" a "9999999"
 - Fecha Factura (fecha). NOTA: será puesta automáticamente cuando se elija una Factura
 - Exentas (numérico, 15, máscara de entrada: "999.999.999.999"). NOTA: será puesta automáticamente cuando se elija una Factura
 - Gravadas (numérico, 15, máscara de entrada: "999.999.999.999"). NOTA: será puesta automáticamente cuando se elija una Factura

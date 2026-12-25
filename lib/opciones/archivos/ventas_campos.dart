@@ -2,8 +2,10 @@ import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
 import '../../generales/modelos/campo_subcuenta.dart';
 import '../../generales/modelos/documentos.dart';
+import '../../generales/modelos/resolucion_asistida.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
+import '../../generales/varios/iva_desglose.dart';
 import '../../generales/varios/listas.dart';
 
 /// Campos del Libro Ventas (spec 02_04): cabecera con tres grupos
@@ -37,6 +39,7 @@ abstract final class ClaseVentasCampos {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'ejercicio',
         sEtiqueta        : ClaseIdiomas.getTexto('venEjercicio', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('venGrillaEjercicio', sIdioma),
         sMascara         : '9.999',
         sGrupo           : 'venGenerales',
       ),
@@ -72,6 +75,7 @@ abstract final class ClaseVentasCampos {
         oTipo            : EnumTipoCampoAbm.fecha,
         sClave           : 'fecha',
         sEtiqueta        : ClaseIdiomas.getTexto('venFecha', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('venGrillaFecha', sIdioma),
         sGrupo           : 'venGenerales',
       ),
       ClaseCampoAbm(
@@ -106,6 +110,7 @@ abstract final class ClaseVentasCampos {
         oTipo             : EnumTipoCampoAbm.texto,
         sClave            : 'numero',
         sEtiqueta         : ClaseIdiomas.getTexto('venNumero', sIdioma),
+        sEtiquetaGrilla   : ClaseIdiomas.getTexto('venGrillaNumeroDocumento', sIdioma),
         sGrupo            : 'venGenerales',
       ),
       ClaseCampoAbm(
@@ -116,6 +121,7 @@ abstract final class ClaseVentasCampos {
         oTipo                : EnumTipoCampoAbm.numero,
         sClave               : 'cantidadCuotas',
         sEtiqueta            : ClaseIdiomas.getTexto('venCantidadCuotas', sIdioma),
+        sEtiquetaGrilla      : ClaseIdiomas.getTexto('venGrillaCuotas', sIdioma),
         sGrupo               : 'venGenerales',
         sValorDefecto        : '0',
       ),
@@ -139,6 +145,7 @@ abstract final class ClaseVentasCampos {
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'tipoIdentificacion',
         sEtiqueta        : ClaseIdiomas.getTexto('venTipoIdentificacion', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('venGrillaTipoIdentificacion', sIdioma),
         sGrupo           : 'venGenerales',
         sValorDefecto    : ClaseTipoIdentificacion.ruc,
       ),
@@ -169,6 +176,7 @@ abstract final class ClaseVentasCampos {
         oTipo                 : EnumTipoCampoAbm.fecha,
         sClave                : 'vigenteDesde',
         sEtiqueta             : ClaseIdiomas.getTexto('venVigenteDesde', sIdioma),
+        sEtiquetaGrilla       : ClaseIdiomas.getTexto('venGrillaVigenteDesde', sIdioma),
         sGrupo                : 'venGenerales',
       ),
       ClaseCampoAbm(
@@ -178,6 +186,7 @@ abstract final class ClaseVentasCampos {
         oTipo                 : EnumTipoCampoAbm.fecha,
         sClave                : 'vigenteHasta',
         sEtiqueta             : ClaseIdiomas.getTexto('venVigenteHasta', sIdioma),
+        sEtiquetaGrilla       : ClaseIdiomas.getTexto('venGrillaVigenteHasta', sIdioma),
         sGrupo                : 'venGenerales',
       ),
       ClaseCampoAbm(
@@ -189,6 +198,7 @@ abstract final class ClaseVentasCampos {
         oTipo            : EnumTipoCampoAbm.lista,
         sClave           : 'mostrarEnLibro',
         sEtiqueta        : ClaseIdiomas.getTexto('venMostrarEnLibro', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('venGrillaLibroVentas', sIdioma),
         sGrupo           : 'venGenerales',
         sValorDefecto    : ClaseSiNo.si,
       ),
@@ -205,16 +215,18 @@ abstract final class ClaseVentasCampos {
       // ── Detalles: los importes (filas 6 a 11) y, debajo, la grilla ────
       // Mismas claves que usan los cálculos y los registros; la grilla
       // editable de detalles se muestra debajo, en esta misma pestaña.
+      // Gravadas 10% y Gravadas 5% se escriben CON el I.V.A. incluido y al salir del campo se desglosan en la base gravada y su I.V.A. (regla 31 de 00_03_01_ABMs).
       ClaseCampoAbm(
-        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('venGravadas10', sIdioma), sIdioma),
-        iAnchoCaracteres : 15,
-        iAnchoEtiqueta   : iAnchoEtiquetasPrimeraColumna,
-        iFila            :  6,
-        oTipo            : EnumTipoCampoAbm.numero,
-        sClave           : 'gravadas10',
-        sEtiqueta        : ClaseIdiomas.getTexto('venGravadas10', sIdioma),
-        sGrupo           : 'venDetalles',
-        sMascara         : '999.999.999.999',
+        funcAlPerderFocoCampos : (sValor, mapValores) => ClaseIvaDesglose.desglosarGravadas10(sValor),
+        funcValidarCampo       : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('venGravadas10', sIdioma), sIdioma),
+        iAnchoCaracteres       : 15,
+        iAnchoEtiqueta         : iAnchoEtiquetasPrimeraColumna,
+        iFila                  :  6,
+        oTipo                  : EnumTipoCampoAbm.numero,
+        sClave                 : 'gravadas10',
+        sEtiqueta              : ClaseIdiomas.getTexto('venGravadas10', sIdioma),
+        sGrupo                 : 'venDetalles',
+        sMascara               : '999.999.999.999',
       ),
       ClaseCampoAbm(
         funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('venIva10', sIdioma), sIdioma),
@@ -228,15 +240,16 @@ abstract final class ClaseVentasCampos {
         sMascara         : '999.999.999.999',
       ),
       ClaseCampoAbm(
-        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('venGravadas5', sIdioma), sIdioma),
-        iAnchoCaracteres : 15,
-        iAnchoEtiqueta   : iAnchoEtiquetasPrimeraColumna,
-        iFila            :  8,
-        oTipo            : EnumTipoCampoAbm.numero,
-        sClave           : 'gravadas5',
-        sEtiqueta        : ClaseIdiomas.getTexto('venGravadas5', sIdioma),
-        sGrupo           : 'venDetalles',
-        sMascara         : '999.999.999.999',
+        funcAlPerderFocoCampos : (sValor, mapValores) => ClaseIvaDesglose.desglosarGravadas5(sValor),
+        funcValidarCampo       : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('venGravadas5', sIdioma), sIdioma),
+        iAnchoCaracteres       : 15,
+        iAnchoEtiqueta         : iAnchoEtiquetasPrimeraColumna,
+        iFila                  :  8,
+        oTipo                  : EnumTipoCampoAbm.numero,
+        sClave                 : 'gravadas5',
+        sEtiqueta              : ClaseIdiomas.getTexto('venGravadas5', sIdioma),
+        sGrupo                 : 'venDetalles',
+        sMascara               : '999.999.999.999',
       ),
       ClaseCampoAbm(
         funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('venIva5', sIdioma), sIdioma),
@@ -422,20 +435,37 @@ abstract final class ClaseVentasCampos {
 
   // ── Columnas de la grilla de detalles ───────────────────────────────────
 
-  static List<ClaseCampoAbm> crearCamposDetalle(String sIdioma) {
+  /// Columnas de la grilla de detalles. Las dos primeras (Cuenta N° y Subc.) son asistidas escribibles: se escribe el número y se resuelve al salir de la celda, y con la
+  /// celda vacía ENTER o un toque abren la búsqueda asistida en el Plan de Cuentas del ejercicio y la sucursal de la cabecera (ver ClasePlanCuentasAsistido).
+  static List<ClaseCampoAbm> crearCamposDetalle({
+    required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarCuentas,
+    required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarSubcuentas,
+    required Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto) funcResolverCuenta,
+    required Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto) funcResolverSubcuenta,
+    required String sIdioma,
+  }) {
 
     return <ClaseCampoAbm>[
       ClaseCampoAbm(
-        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarFormatoCuenta(sValor, ClaseIdiomas.getTexto('detCuenta', sIdioma), sIdioma),
-        iAnchoCaracteres : 16,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : 'cuenta',
-        sEtiqueta        : ClaseIdiomas.getTexto('detCuenta', sIdioma),
-        sHint            : ClaseIdiomas.getTexto('detHintCuenta', sIdioma),
+        funcBuscarAsistida   : funcBuscarCuentas,
+        funcResolverAsistida : funcResolverCuenta,
+        funcValidarCampo     : (sValor, sIdioma) => ClaseCapValidar.validarFormatoCuenta(sValor, ClaseIdiomas.getTexto('detCuenta', sIdioma), sIdioma),
+        iAnchoCaracteres     : 16,
+        listClavesLimpieza   : const <String>['subcuenta', 'nombreCuenta'],
+        oTipo                : EnumTipoCampoAbm.texto,
+        sClave               : 'cuenta',
+        sEtiqueta            : ClaseIdiomas.getTexto('detCuenta', sIdioma),
+        sHint                : ClaseIdiomas.getTexto('detHintCuenta', sIdioma),
+        sTituloBuscar        : ClaseIdiomas.getTexto('detCuenta', sIdioma),
       ),
       ClaseCampoSubcuenta.crear(
-        sClave    : 'subcuenta',
-        sEtiqueta : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
+        funcBuscarAsistida   : funcBuscarSubcuentas,
+        funcResolverAsistida : funcResolverSubcuenta,
+        listClavesLimpieza   : const <String>['nombreCuenta'],
+        sClave               : 'subcuenta',
+        sEtiqueta            : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
+        sHint                : ClaseIdiomas.getTexto('detHintSubcuenta', sIdioma),
+        sTituloBuscar        : ClaseIdiomas.getTexto('detSubcuenta', sIdioma),
       ),
       ClaseCampoAbm(
         bSiempreDeshabilitado : true,

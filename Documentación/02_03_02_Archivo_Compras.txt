@@ -27,8 +27,11 @@ Grupo 3: Resolución 90/2021
 - Importe no imputable (numérico, 15, inicialmente debe ser 0). La máscara de entrada es: 999.999.999.999
 - Total del comprobante (numérico, 15, tiene que ser igual a la suma de todos los importes del Grupo 2.). La máscara de entrada es: 999.999.999.999 NOTA: cada vez que se modifica alguno de los importes del grupo 2 se debe actualizar este Total del comprobante
 
+NOTA (pestaña Resolución 90/2021, 23-dic-2026): los importes se escriben en el Grupo 1, en la pestaña Detalles (Exentas, Gravadas 10%, I.V.A. 10%, Gravadas 5%, I.V.A. 5% y Total). En esta pestaña, Importe gravado 10%, Importe gravado 5% e Importe exento se muestran siempre deshabilitados: son espejos que siguen siempre a Gravadas 10% + I.V.A. 10%, Gravadas 5% + I.V.A. 5% y Exentas del Grupo 1 respectivamente. Total del comprobante (siempre deshabilitado) es siempre igual a la suma de los 6 importes de este grupo (esos tres espejos + Importe I.R.E. Simple + Importe I.R.P. Simple + Importe no imputable) y se recalcula cada vez que cambia un importe del Grupo 1 o uno de los tres importes manuales de este grupo. COMPRASCAB no guarda los tres importes espejo: se derivan de los del Grupo 1.
+
 Validación: La compra solamente se grabará si:
-a) la suma de la columna del Debe es exactamente igual a la suma de la columna del Haber, y
-b) "Enviar a Marangatú" es No o "Total del comprobante" es igual a la suma de la columna del Debe
+a) la suma de la columna del Debe es exactamente igual a la suma de la columna del Haber,
+b) "Enviar a Marangatú" es No o "Total del comprobante" es igual a la suma de la columna del Debe, y
+c) el Timbrado N° escrito (si el tipo de comprobante lo lleva) está vigente en la Fecha de la compra: la Fecha de la compra no puede estar vacía ni ser NULL, no puede ser anterior a la Fecha de inicio de vigencia del timbrado ni posterior a su Fecha de fin de vigencia (con la Fecha de fin vacía o NULL se considera el 31/12/2099). NOTA (24-dic-2026): la vigencia se comprueba con ClaseTimbradosComun.esVigenteEnFecha en ClaseCompras._grabarCompra (clave `comErrTimbradoNoVigente`) y el backend valida lo mismo con TIM_FECINI y TIM_FECFIN
 
 Si por algún motivo no se pudo grabar, se mostrará una ventana popup con el mensaje de error respectivo

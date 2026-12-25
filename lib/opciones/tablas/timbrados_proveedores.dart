@@ -3,11 +3,10 @@ import 'package:vs_conta/generales/validaciones/cap_validar.dart';
 
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
+import '../../generales/modelos/proveedores_asistido.dart';
 import '../../generales/preferencias/preferencias.dart';
 import '../../generales/servicios/auth_service.dart';
 import '../../generales/servicios/conta_service.dart';
-import '../../generales/utilitarios/formatos.dart';
-import '../../generales/varios/listas.dart';
 import '../../generales/varios/timbrados_comun.dart';
 import '../../generales/widgets/formulario_abm.dart';
 
@@ -37,11 +36,18 @@ class ClaseEstadoTimbradosProveedores extends State<ClaseTimbradosProveedores> {
   final AuthService _oAuthService = AuthService();
   late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
 
+  /// Proveedores del servidor y alta rápida de un proveedor desde la búsqueda asistida del campo Proveedor (botón Agregar).
+  late final ClaseProveedoresAsistido _oProveedores = ClaseProveedoresAsistido(
+    funcIdioma    : getIdioma,
+    oContaService : _oContaService,
+  );
+
   @override
   void initState() {
     super.initState();
     listCampos    = crearCampos();
     listRegistros = <Map<String, dynamic>>[];
+    _oProveedores.cargar();
     _cargarTimbrados();
   }
 
@@ -51,14 +57,16 @@ class ClaseEstadoTimbradosProveedores extends State<ClaseTimbradosProveedores> {
     setState(() => listRegistros = lst);
   }
 
-  Future<List<Map<String, String>>?> _buscarProveedores(Map<String, String> mapValores) async {
-    final List<Map<String, dynamic>> lst = await _oContaService.listarProveedores();
-    if (lst.isEmpty) return null;
-    return lst.map((Map<String, dynamic> o) => <String, String>{
-      'id'       : (o['identificador'] ?? '').toString(),
-      'etiqueta' : '${(o['codigo'] ?? '').toString().trim()} - ${(o['nombre'] ?? '').toString()}',
-    }).toList();
-  }
+  /// Opciones del Proveedor: todos los proveedores de la caché; el identificador (TIM_IDEPRO) viaja como id y lo que se ve es 'Código - Nombre' (PRO_CNPROV). Sin proveedores
+  /// devuelve la lista vacía (no null): la ventana abre igual para poder dar de alta uno con el botón Agregar (ver _agregarProveedor).
+  Future<List<Map<String, String>>?> _buscarProveedores(Map<String, String> mapValores) =>
+      _oProveedores.buscarProveedores(mapValores, sClaveId: 'identificador');
+
+  /// Alta rápida de un Proveedor desde la búsqueda asistida del campo Proveedor (botón Agregar): la ventana genérica (funcMostrarAltaRapidaAsistida) con los mismos campos, reglas y
+  /// validaciones que la pantalla Proveedores (ClaseProveedoresComun, vía ClaseProveedoresAsistido). Devuelve la opción {id: identificador, etiqueta: 'Código - Nombre'} del proveedor
+  /// grabado, que el campo elige como si viniera de la lista.
+  Future<Map<String, String>?> _agregarProveedor(Map<String, String> mapValores) =>
+      _oProveedores.agregarProveedor(context, sClaveId: 'identificador');
 
   Future<String?> _grabarTimbrado(Map<String, dynamic> mapValores) async {
     final Map<String, dynamic> oDatos = <String, dynamic>{
@@ -126,107 +134,21 @@ class ClaseEstadoTimbradosProveedores extends State<ClaseTimbradosProveedores> {
     final String sIdioma = getIdioma();
 
     return <ClaseCampoAbm>[
-      // 1. Proveedor (búsqueda asistida).
+      // 1. Proveedor (búsqueda asistida; con el botón Agregar se da de alta un proveedor sin salir de esta pantalla).
       ClaseCampoAbm(
-        bObligatorio      : true,
-        iAnchoCaracteres  : 40,
-        oTipo             : EnumTipoCampoAbm.texto,
-        sClave            : 'proveedor',
-        sClaveEtiqueta    : 'proveedorEtiqueta',
-        sEtiqueta         : ClaseIdiomas.getTexto('timProveedor', sIdioma),
-        sTituloBuscar     : ClaseIdiomas.getTexto('timProveedor', sIdioma),
-        funcBuscarAsistida: _buscarProveedores,
+        bObligatorio       : true,
+        funcAgregarAsistida: _agregarProveedor,
+        funcBuscarAsistida : _buscarProveedores,
+        iAnchoCaracteres   : 40,
+        oTipo              : EnumTipoCampoAbm.texto,
+        sClave             : 'proveedor',
+        sClaveEtiqueta     : 'proveedorEtiqueta',
+        sEtiqueta          : ClaseIdiomas.getTexto('timProveedor', sIdioma),
+        sEtiquetaAgregar   : ClaseIdiomas.getTexto('catAgregarProveedor', sIdioma),
+        sTituloBuscar      : ClaseIdiomas.getTexto('timProveedor', sIdioma),
       ),
-      // 2. Número de Timbrado.
-      ClaseCampoAbm(
-        bObligatorio     : true,
-        funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarNumeroTimbrado(sValor, ClaseIdiomas.getTexto('timNumeroTimbrado', sIdioma), sIdioma),
-        iAnchoCaracteres : 8,
-        oTipo            : EnumTipoCampoAbm.numero,
-        sClave           : 'numero',
-        sEtiqueta        : ClaseIdiomas.getTexto('timNumeroTimbrado', sIdioma),
-      ),
-      // 3. Fecha Inicio.
-      ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : 10,
-        oTipo            : EnumTipoCampoAbm.fecha,
-        sClave           : 'fechaInicio',
-        sEtiqueta        : ClaseIdiomas.getTexto('timFechaInicio', sIdioma),
-      ),
-      // 4. Fecha Fin (opcional).
-      ClaseCampoAbm(
-        iAnchoCaracteres : 10,
-        oTipo            : EnumTipoCampoAbm.fecha,
-        sClave           : 'fechaFin',
-        sEtiqueta        : ClaseIdiomas.getTexto('timFechaFin', sIdioma),
-      ),
-      // 5. Medio de Generación.
-      ClaseCampoAbm(
-        bObligatorio     : true,
-        iAnchoCaracteres : funcAnchoOpcion(ClaseMedioGeneracion.getListOpciones(sIdioma)),
-        listOpciones     : ClaseMedioGeneracion.getListOpciones(sIdioma),
-        listValores      : ClaseMedioGeneracion.listValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'medioGeneracion',
-        sEtiqueta        : ClaseIdiomas.getTexto('timMedioGeneracion', sIdioma),
-        sValorDefecto    : ClaseMedioGeneracion.autoImpresores,
-      ),
-      // 6-11. Afectaciones.
-      ClaseCampoAbm(
-        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
-        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
-        listValores      : ClaseSiNo.listValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'afectaAutofactura',
-        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaAutoFactura', sIdioma),
-        sValorDefecto    : ClaseSiNo.no,
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
-        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
-        listValores      : ClaseSiNo.listValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'afectaFactura',
-        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaFactura', sIdioma),
-        sValorDefecto    : ClaseSiNo.no,
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
-        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
-        listValores      : ClaseSiNo.listValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'afectaNotaCredito',
-        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaNotaCredito', sIdioma),
-        sValorDefecto    : ClaseSiNo.no,
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
-        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
-        listValores      : ClaseSiNo.listValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'afectaNotaDebito',
-        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaNotaDebito', sIdioma),
-        sValorDefecto    : ClaseSiNo.no,
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
-        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
-        listValores      : ClaseSiNo.listValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'afectaNotaRemision',
-        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaNotaRemision', sIdioma),
-        sValorDefecto    : ClaseSiNo.no,
-      ),
-      ClaseCampoAbm(
-        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
-        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
-        listValores      : ClaseSiNo.listValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'afectaRetencion',
-        sEtiqueta        : ClaseIdiomas.getTexto('timAfectaRetencion', sIdioma),
-        sValorDefecto    : ClaseSiNo.no,
-      ),
+      // 2-11. Número, fechas, medio de generación y afectaciones: el mismo juego que comparten esta pantalla y el alta rápida desde Archivo Compras.
+      ...ClaseTimbradosComun.crearCamposProveedor(sIdioma),
     ];
   }
 

@@ -334,11 +334,15 @@ class ClaseEstadoFormularioCabeceraDetalle
 
     // 0) Ceros a la izquierda en cabecera y detalles ANTES de validar
     //    (regla de la subcuenta: '1' → '00001').
+    //    También los campos de cabecera con máscara de varios grupos (ej: '999-999-9999999') completan el último grupo con ceros a la izquierda ('001-002-3' → '001-002-0000003').
     for (final ClaseCampoAbm oCampo in widget.listCamposCabecera) {
       if (oCampo.bCompletarCeros) {
         mapValores[oCampo.sClave] =
             funcCompletarCeros(mapValores[oCampo.sClave] ?? '', oCampo.iAnchoCaracteres);
       }
+      final String sValorCampo = mapValores[oCampo.sClave] ?? '';
+      final String sCompletado = funcCompletarMascaraCampoAbm(oCampo, sValorCampo, mapValores);
+      if (sCompletado != sValorCampo) mapValores[oCampo.sClave] = sCompletado;
     }
     for (int i = 0; i < listDetalles.length; i++) {
       for (final ClaseCampoAbm oCampo in widget.listCamposDetalle) {
@@ -461,7 +465,15 @@ class ClaseEstadoFormularioCabeceraDetalle
     };
   }
 
+  /// Regla UI/UX: la fila nueva solo se agrega si la última fila de la grilla tiene escrito un número de cuenta en la columna Cuenta N° (si está vacía, el botón
+  /// "Agregar fila" queda deshabilitado). Sin filas (se borraron todas) se puede agregar la primera.
+  bool _getPuedeAgregarFila() {
+    if (listDetalles.isEmpty) return true;
+    return (listDetalles.last[ClaseGrillaDetalles.sClaveCuenta] ?? '').trim().isNotEmpty;
+  }
+
   void agregarFila() {
+    if (!_getPuedeAgregarFila()) return;
     setState(() {
       listDetalles.add(_crearFilaVacia());
       listControles.add(_crearControles(listDetalles.last));
@@ -679,6 +691,7 @@ class ClaseEstadoFormularioCabeceraDetalle
         .any((ClaseCampoAbm oCampo) => oCampo.sGrupo != null);
     final Widget oGrilla = ClaseGrillaDetalles(
       bModoEdicion      : bModoEdicion,
+      bPuedeAgregarFila : _getPuedeAgregarFila(),
       funcAgregarFila   : agregarFila,
       funcAlCambiarFila : _alCambiarFila,
       funcBorrarFila    : borrarFila,
@@ -689,6 +702,8 @@ class ClaseEstadoFormularioCabeceraDetalle
       listDetalles      : listDetalles,
       mapValores        : mapValores,
       oPie              : _construirCampoAlPie(oContexto),
+      sClaveDebe        : widget.sClaveDebe,
+      sClaveHaber       : widget.sClaveHaber,
       sFormatoNumeros   : widget.oPreferencias.getFormatoNumeros(),
       sIdioma           : getIdioma(),
     );

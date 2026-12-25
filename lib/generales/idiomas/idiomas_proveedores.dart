@@ -39,6 +39,8 @@ abstract final class ClaseIdiomasProveedores {
     'prvTelefono'           : 'Teléfono',
     'prvTipoIdentificacion' : 'Tipo de identificación',
     'prvTipoProveedor'      : 'Tipo de proveedor',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ───────
+    'prvGrillaServicioPublico' : 'Servicio público',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -79,6 +81,8 @@ abstract final class ClaseIdiomasProveedores {
     'prvTelefono'           : 'Téléphone',
     'prvTipoIdentificacion' : 'Type d\'identification',
     'prvTipoProveedor'      : 'Type de fournisseur',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ───────
+    'prvGrillaServicioPublico' : 'Service public',
   };
 
 }

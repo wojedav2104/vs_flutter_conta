@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
-import '../../generales/modelos/resolucion_asistida.dart';
+import '../../generales/modelos/plan_cuentas.dart';
+import '../../generales/modelos/plan_cuentas_asistido.dart';
 import '../../generales/preferencias/preferencias.dart';
 import '../../generales/servicios/auth_service.dart';
 import '../../generales/servicios/conta_service.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
-import '../../generales/validaciones/can_validar.dart';
-import '../../generales/varios/listas.dart';
 import '../../generales/widgets/formulario_cabecera_detalle.dart';
 import '../../generales/widgets/ventana_mensaje.dart';
 
@@ -22,9 +21,9 @@ import 'asientos_logica.dart';
 /// La especificación de los campos vive en asientos_campos.dart, la lógica contable y las validaciones en asientos_logica.dart y la conversión de datos con el backend en
 /// asientos_datos.dart.
 ///
-/// El Plan de cuentas asentable del ejercicio + sucursal de la cabecera se consulta una vez y se guarda en memoria: lo usan la búsqueda asistida de la Cuenta N° (ENTER o tap
-/// con la celda vacía), la resolución al escribir el número (el nombre de la cuenta y la subcuenta se completan al salir de la celda, y si la cuenta o la subcuenta no es
-/// asentable se muestra una ventana de aviso) y la validación al grabar.
+/// El Plan de cuentas del ejercicio + sucursal de la cabecera lo maneja ClasePlanCuentasAsistido (lib/generales/modelos/plan_cuentas_asistido.dart), igual que las demás
+/// pantallas que piden una cuenta: búsqueda asistida de la Cuenta N° con todo el Plan en árbol (las no asentables en gris y sin poder elegirse), búsqueda de la Subc.,
+/// resolución al salir de la celda (completa la subcuenta, el nombre y el ID; avisa si la cuenta no es asentable) y validación al grabar.
 class ClaseAsientos extends StatefulWidget {
 
   const ClaseAsientos({
@@ -54,8 +53,12 @@ class ClaseEstadoAsientos extends State<ClaseAsientos> {
 
   List<Map<String, dynamic>> _lstSucursalesCache = <Map<String, dynamic>>[];
 
-  /// Plan de cuentas asentable por 'ejercicio|sucursal' (caché en memoria de la pantalla).
-  final Map<String, List<Map<String, dynamic>>> _mapPlanes = <String, List<Map<String, dynamic>>>{};
+  /// Plan de cuentas compartido por la búsqueda asistida, la resolución de las celdas y la validación al grabar: es el mismo objeto de todas las pantallas que piden una cuenta.
+  late final ClasePlanCuentasAsistido _oPlanCuentas = ClasePlanCuentasAsistido(
+    funcAvisar    : _avisarCuentaNoAsentable,
+    funcIdioma    : getIdioma,
+    oContaService : _oContaService,
+  );
 
   bool _bCargado = false;
 
@@ -78,10 +81,10 @@ class ClaseEstadoAsientos extends State<ClaseAsientos> {
       sSucursal            : _iSucursal > 0 ? _iSucursal.toString() : '',
     );
     listCamposDetalle = ClaseAsientosCampos.crearCamposDetalle(
-      funcBuscarCuentas     : _buscarCuentas,
-      funcBuscarSubcuentas  : _buscarSubcuentas,
-      funcResolverCuenta    : _resolverCuenta,
-      funcResolverSubcuenta : _resolverSubcuenta,
+      funcBuscarCuentas     : _oPlanCuentas.buscarCuentas,
+      funcBuscarSubcuentas  : _oPlanCuentas.buscarSubcuentas,
+      funcResolverCuenta    : _oPlanCuentas.resolverCuenta,
+      funcResolverSubcuenta : _oPlanCuentas.resolverSubcuenta,
       sIdioma               : sIdioma,
     );
     await _cargarAsientos();
@@ -89,6 +92,13 @@ class ClaseEstadoAsientos extends State<ClaseAsientos> {
   }
 
   String getIdioma() => widget.oPreferencias.getIdioma();
+
+  /// Ventana de aviso con el error de la cuenta o la subcuenta escrita en una fila (la arma ClasePlanCuentasAsistido al resolver la celda).
+  Future<void> _avisarCuentaNoAsentable(String sMensaje) async {
+    if (!mounted) return;
+    final String sIdioma = getIdioma();
+    await funcMostrarAdvertencia(context, sIdioma, ClaseIdiomas.getTexto('aplicacion', sIdioma), sMensaje);
+  }
 
   Future<void> _cargarAsientos() async {
     final List<Map<String, dynamic>> lst = await _oContaService.listarAsientos();
@@ -151,134 +161,6 @@ class ClaseEstadoAsientos extends State<ClaseAsientos> {
     return <String, String>{'sucursalEtiqueta': (oSuc['etiqueta'] ?? '').toString()};
   }
 
-  // ── Plan de cuentas asentable (caché por ejercicio + sucursal) ───────────
-
-  /// Devuelve el Plan asentable del ejercicio + sucursal (solo las cuentas con asentable = 'S'). La primera vez lo pide al backend y lo guarda en memoria.
-  Future<List<Map<String, dynamic>>> _cargarPlan(int iEjercicio, int iSucursal) async {
-    if (iEjercicio <= 0 || iSucursal <= 0) return <Map<String, dynamic>>[];
-    final String sClave = '$iEjercicio|$iSucursal';
-    final List<Map<String, dynamic>>? listCache = _mapPlanes[sClave];
-    if (listCache != null) return listCache;
-    final List<Map<String, dynamic>> lst = await _oContaService.listarCuentas(ejercicio: iEjercicio, sucursal: iSucursal);
-    final List<Map<String, dynamic>> listAsentables = lst
-        .where((Map<String, dynamic> o) => (o['asentable'] ?? '').toString() == ClaseSiNo.si)
-        .toList();
-    _mapPlanes[sClave] = listAsentables;
-    return listAsentables;
-  }
-
-  int _getEjercicioDe(Map<String, String> mapValores) =>
-      int.tryParse((mapValores['ejercicio'] ?? '').trim()) ?? 0;
-
-  int _getSucursalDe(Map<String, String> mapValores) =>
-      int.tryParse((mapValores['sucursal'] ?? '').trim()) ?? 0;
-
-  /// Opciones de la búsqueda asistida de cuentas: el id es el número de cuenta (lo que se ve en la celda) y las claves adicionales completan la subcuenta, el nombre y el ID.
-  Future<List<Map<String, String>>?> _buscarCuentas(Map<String, String> mapValores) async {
-    final List<Map<String, dynamic>> lstPlan =
-        await _cargarPlan(_getEjercicioDe(mapValores), _getSucursalDe(mapValores));
-    if (lstPlan.isEmpty) return null;
-    return lstPlan.map(_getOpcionCuenta).toList();
-  }
-
-  /// Opciones de la búsqueda asistida de la Subc.: solo las subcuentas de la cuenta escrita en la fila.
-  Future<List<Map<String, String>>?> _buscarSubcuentas(Map<String, String> mapValores) async {
-    final String sCuenta = (mapValores['cuenta'] ?? '').trim();
-    if (sCuenta.isEmpty) return null;
-    final List<Map<String, dynamic>> lstPlan =
-        await _cargarPlan(_getEjercicioDe(mapValores), _getSucursalDe(mapValores));
-    final List<Map<String, String>> listOpciones = lstPlan
-        .where((Map<String, dynamic> o) =>
-            (o['numeroCuenta'] ?? '').toString().trim() == sCuenta &&
-            (o['numeroSubcuenta'] ?? '').toString().trim().isNotEmpty)
-        .map(_getOpcionCuenta)
-        .toList();
-    return listOpciones.isEmpty ? null : listOpciones;
-  }
-
-  Map<String, String> _getOpcionCuenta(Map<String, dynamic> o) {
-    final Map<String, String> mapFila = ClaseAsientosLogica.mapFilaDesdePlan(o);
-    final String sNumero   = mapFila['cuenta'] ?? '';
-    final String sSub      = mapFila['subcuenta'] ?? '';
-    final String sEtiqueta = (o['etiquetaCuenta'] ?? '').toString().trim();
-    return <String, String>{
-      ...mapFila,
-      'id'       : sNumero,
-      'etiqueta' : sEtiqueta.isNotEmpty ? sEtiqueta : (sSub.isEmpty ? sNumero : '$sNumero  $sSub  ${mapFila['nombreCuenta'] ?? ''}'),
-    };
-  }
-
-
-
-  // ── Resolución silenciosa de las celdas Cuenta N° y Subc. ─────────────────
-
-  /// Error de la cuenta de una fila del asiento contra el Plan asentable del ejercicio y la sucursal (null si la cuenta es asentable). Lo usan la ventana de aviso al salir de la
-  /// celda y la validación previa a la grabación.
-  Future<String?> _validarCuentaEnPlan(
-      List<Map<String, dynamic>> lstPlan, Map<String, dynamic>? oCuenta, String sCuenta, String sSubcuenta, String sIdioma) {
-    return ClaseCanValidar.validarCuentaEnPlan(
-      oCuenta,
-      sIdioma,
-      bCuentaEnPlan    : ClaseAsientosLogica.getCuentaEnPlan(lstPlan, sCuenta),
-      sNumeroCuenta    : sCuenta,
-      sNumeroSubcuenta : sSubcuenta,
-    );
-  }
-
-  /// Ventana de aviso cuando la cuenta o la subcuenta escrita en una fila no es asentable en el Plan del ejercicio y la sucursal (regla: el aviso aparece al salir de la celda,
-  /// sin esperar a grabar; al grabar, el mismo texto se informa como "Fila N: …").
-  Future<void> _avisarCuentaNoAsentable(List<Map<String, dynamic>> lstPlan, String sCuenta, String sSubcuenta) async {
-    final String sIdioma = getIdioma();
-    final Map<String, dynamic>? oCuenta = ClaseAsientosLogica.buscarCuentaEnPlan(lstPlan, sCuenta, sSubcuenta);
-    final String? sError = await _validarCuentaEnPlan(lstPlan, oCuenta, sCuenta, sSubcuenta, sIdioma);
-    if (sError == null || !mounted) return;
-    await funcMostrarAdvertencia(context, sIdioma, ClaseIdiomas.getTexto('aplicacion', sIdioma), sError);
-  }
-
-  /// Resolución de la Cuenta N° escrita en una fila: completa el número de cuenta, la subcuenta, el nombre y el ID desde el Plan asentable. Si la cuenta no existe o no es asentable
-  /// se muestra una ventana de aviso, se limpian la subcuenta cargada (era de la cuenta anterior), el nombre y el ID, y el resultado lleva bError = true para que la celda conserve el
-  /// foco y el usuario corrija el número de cuenta allí mismo. Si la cuenta existe pero tiene varias subcuentas (o la Subc. cargada no corresponde a la nueva cuenta) no se avisa nada:
-  /// se limpian en silencio la subcuenta, el nombre y el ID y el foco sigue su avance normal hasta la celda Subc. para que el usuario escriba allí el número de la subcuenta.
-  Future<ClaseResolucionAsistida?> _resolverCuenta(Map<String, String> mapValores, String sTexto) async {
-    final int iEjercicio = _getEjercicioDe(mapValores);
-    final int iSucursal  = _getSucursalDe(mapValores);
-    if (iEjercicio <= 0 || iSucursal <= 0) return null;
-    final List<Map<String, dynamic>> lstPlan = await _cargarPlan(iEjercicio, iSucursal);
-    final String sSub = (mapValores['subcuenta'] ?? '').trim();
-    Map<String, dynamic>? oCuenta = ClaseAsientosLogica.buscarCuentaEnPlan(lstPlan, sTexto, sSub);
-    if (oCuenta == null && sSub.isNotEmpty) {
-      // La subcuenta cargada puede ser de la cuenta anterior: se busca solo por el número de cuenta y la resolución normaliza la subcuenta.
-      oCuenta = ClaseAsientosLogica.buscarCuentaEnPlan(lstPlan, sTexto, '');
-    }
-    if (oCuenta == null) {
-      final Map<String, String> mapLimpieza = <String, String>{...ClaseAsientosLogica.getMapSinCuenta(), 'subcuenta': ''};
-      if (ClaseAsientosLogica.getCuentaEnPlan(lstPlan, sTexto)) {
-        // La cuenta existe en el Plan: la Subc. la escribe el usuario en la celda siguiente (sin ventana de aviso ni foco de vuelta a esta celda).
-        return ClaseResolucionAsistida(mapCambios: mapLimpieza);
-      }
-      await _avisarCuentaNoAsentable(lstPlan, sTexto, sSub);
-      return ClaseResolucionAsistida(bError: true, mapCambios: mapLimpieza);
-    }
-    return ClaseResolucionAsistida(mapCambios: ClaseAsientosLogica.mapFilaDesdePlan(oCuenta));
-  }
-
-  /// Resolución de la Subc. escrita en una fila: valida que existan el número de la cuenta y el de la subcuenta y completa el nombre y el ID de la cuenta. Si la subcuenta no está
-  /// en la cuenta del Plan se muestra una ventana de aviso y se limpian el nombre y el ID; el resultado lleva bError = true para que la celda conserve el foco y el usuario corrija
-  /// la subcuenta allí mismo.
-  Future<ClaseResolucionAsistida?> _resolverSubcuenta(Map<String, String> mapValores, String sTexto) async {
-    final int iEjercicio = _getEjercicioDe(mapValores);
-    final int iSucursal  = _getSucursalDe(mapValores);
-    final String sCuenta = (mapValores['cuenta'] ?? '').trim();
-    if (iEjercicio <= 0 || iSucursal <= 0 || sCuenta.isEmpty) return ClaseResolucionAsistida(mapCambios: ClaseAsientosLogica.getMapSinCuenta());
-    final List<Map<String, dynamic>> lstPlan = await _cargarPlan(iEjercicio, iSucursal);
-    final Map<String, dynamic>? oCuenta = ClaseAsientosLogica.buscarCuentaEnPlan(lstPlan, sCuenta, sTexto);
-    if (oCuenta == null) {
-      await _avisarCuentaNoAsentable(lstPlan, sCuenta, sTexto);
-      return ClaseResolucionAsistida(bError: true, mapCambios: ClaseAsientosLogica.getMapSinCuenta());
-    }
-    return ClaseResolucionAsistida(mapCambios: ClaseAsientosLogica.mapFilaDesdePlan(oCuenta));
-  }
-
   // ── Grabación y borrado ──────────────────────────────────────────────────
 
   /// Graba el asiento en el backend. Antes de enviar, cada fila del detalle se resuelve contra el Plan asentable del ejercicio + sucursal: la cuenta que no existe (o es
@@ -299,7 +181,7 @@ class ClaseEstadoAsientos extends State<ClaseAsientos> {
     final int iEjercicio = int.tryParse(sEjercicio) ?? 0;
     final int iSucursal  = int.tryParse((oRegistro['sucursal'] ?? '').toString().trim()) ?? 0;
 
-    final List<Map<String, dynamic>> lstPlan = await _cargarPlan(iEjercicio, iSucursal);
+    final List<Map<String, dynamic>> lstPlan = await _oPlanCuentas.cargarPlan(iEjercicio, iSucursal);
     final dynamic oDetalles = oRegistro[ClaseFormularioCabeceraDetalle.sClaveDetalles];
     final List<Map<String, dynamic>> listDetalles = <Map<String, dynamic>>[];
     int iFila = 0;
@@ -308,9 +190,10 @@ class ClaseEstadoAsientos extends State<ClaseAsientos> {
         iFila++;
         final Map<String, String> mapFila = Map<String, String>.from(oFila as Map);
         final String sCuenta = (mapFila['cuenta'] ?? '').trim();
-        final String sSub    = (mapFila['subcuenta'] ?? '').trim();
-        final Map<String, dynamic>? oCuenta = ClaseAsientosLogica.buscarCuentaEnPlan(lstPlan, sCuenta, sSub);
-        final String? sErrorCuenta = await _validarCuentaEnPlan(lstPlan, oCuenta, sCuenta, sSub, sIdioma);
+        // Una cuenta asentable nunca tiene subcuenta: la Subc. escrita se descarta (no se valida ni se graba) y la fila se graba con la cuenta asentable.
+        final String sSub    = ClasePlanCuentas.getCuentaAsentable(lstPlan, sCuenta) ? '' : (mapFila['subcuenta'] ?? '').trim();
+        final Map<String, dynamic>? oCuenta = ClasePlanCuentas.buscarCuentaEnPlan(lstPlan, sCuenta, sSub);
+        final String? sErrorCuenta = await _oPlanCuentas.validarCuentaEnPlan(lstPlan, oCuenta, sCuenta, sSub, sIdioma);
         if (sErrorCuenta != null) {
           return ClaseCapValidar.funcMensajeFila(sIdioma, iFila, sErrorCuenta);
         }

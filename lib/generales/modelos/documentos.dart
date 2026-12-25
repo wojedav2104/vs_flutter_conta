@@ -112,6 +112,23 @@ abstract final class ClaseTipoIdentificacion {
     return ClaseIdiomas.getTexto(_mapClaves[sValor] ?? sValor, sIdioma);
   }
 
+  /// Valor interno del combo a partir del código de TIPOS_DOC_ID (el TDI_CODIGO que la API manda en tipoDocumentoCodigo). Espejo de _tipoIdentificacionCompras del backend
+  /// (vs_api_firebird/lib/routes/conta_routes.dart): se usa cuando el proveedor llega sin 'tipoIdentificacion' resuelto. Sin código conocido vale R.U.C.
+  static String getValorDesdeCodigoTdi(String sCodigoTdi) {
+    switch (sCodigoTdi.trim()) {
+      case '1' : return cedula;
+      case '2' : return pasaporte;
+      case '3' : return cedulaExtranjera;
+      case '4' : return cedulaExtranjera;
+      case '5' : return sinNombre;
+      case '6' : return diplomatico;
+      case '7' : return sinNombre;
+      case '8' : return ruc;
+      case '9' : return sinNombre;
+      default  : return ruc;
+    }
+  }
+
   static List<String> getListOpciones(String sIdioma) {
     return listValores.map((String s) => getEtiqueta(s, sIdioma)).toList();
   }

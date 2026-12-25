@@ -57,6 +57,15 @@ abstract final class ClaseIdiomasVentas {
     'venTipoDoc13'            : 'Boleto o Ticket de Transporte Aéreo',
     'venTipoDoc14'            : 'Entrada a espectáculos públicos',
     // ── Validaciones cruzadas ────────────────────────────────────────────
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ──────
+    'venGrillaCuotas'             : 'Cuotas',
+    'venGrillaEjercicio'          : 'Ejercicio',
+    'venGrillaFecha'              : 'Fecha',
+    'venGrillaLibroVentas'        : 'Libro Ventas',
+    'venGrillaNumeroDocumento'    : 'N° de documento',
+    'venGrillaTipoIdentificacion' : 'Tipo de identificación',
+    'venGrillaVigenteDesde'       : 'Vigente desde',
+    'venGrillaVigenteHasta'       : 'Vigente hasta',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -115,6 +124,15 @@ abstract final class ClaseIdiomasVentas {
     'venTipoDoc13'            : 'Billet ou ticket de transport aérien',
     'venTipoDoc14'            : 'Billet d\'entrée à des spectacles publics',
     // ── Validations croisées ─────────────────────────────────────────────
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ──────
+    'venGrillaCuotas'             : 'Versements',
+    'venGrillaEjercicio'          : 'Exercice',
+    'venGrillaFecha'              : 'Date',
+    'venGrillaLibroVentas'        : 'Livre des ventes',
+    'venGrillaNumeroDocumento'    : 'N° de document',
+    'venGrillaTipoIdentificacion' : 'Type d\'identification',
+    'venGrillaVigenteDesde'       : 'Valide depuis',
+    'venGrillaVigenteHasta'       : 'Valide jusqu\'au',
   };
 
 }

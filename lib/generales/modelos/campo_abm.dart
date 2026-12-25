@@ -19,6 +19,7 @@ class ClaseCampoAbm {
     required this.oTipo,
     required this.sClave,
     required this.sEtiqueta,
+    this.bAsistidaEscribible    = false,
     this.bColumnaExpansible     = false,
     this.bCompletarCeros        = false,
     this.bEnGrilla              = true,
@@ -46,8 +47,13 @@ class ClaseCampoAbm {
     this.sMascara,
     this.sValorDefecto,
     this.sClaveEtiqueta,
+    this.sEtiquetaGrilla,
+    this.sEtiquetaAgregar,
+    this.sMensajeSinOpciones,
     this.sTituloBuscar,
     this.funcActualizarEstado,
+    this.funcAgregarAsistida,
+    this.funcAlPerderFocoCampos,
     this.funcBuscarAsistida,
     this.funcMascara,
     this.funcResolverAsistida,
@@ -57,6 +63,12 @@ class ClaseCampoAbm {
 
   // ── Propiedades ─────────────────────────────────────────────────────────
 
+  /// true para dibujar el campo asistido (funcBuscarAsistida) como campo de texto ESCRIBIBLE en la cabecera del formulario en lugar de solo lectura con etiqueta (ej: el Timbrado N°
+  /// de Compras). El usuario escribe el valor (con su máscara, largo y filtros) y, con el campo VACÍO y habilitado, ENTER abre la búsqueda asistida; con texto escrito o con el campo
+  /// deshabilitado, ENTER avanza al campo siguiente igual que TAB (misma regla que el campo asistido de solo lectura, que solo busca cuando está vacío). Al elegir una opción se guarda
+  /// su id en sClave (la etiqueta solo se ve en la lista: no se copia al campo).
+  bool              bAsistidaEscribible;
+
   /// Al grabar, el valor se completa con ceros a la izquierda hasta
   /// iAnchoCaracteres (ej: códigos de cliente: '123' → '000123').
   bool              bColumnaExpansible;
@@ -64,9 +76,9 @@ class ClaseCampoAbm {
   bool              bEnGrilla;
   bool              bEsTotal;
 
-  /// true para mostrar la etiqueta arriba del control en lugar de a su izquierda (campos que comparten fila, ej: la fila 1 de la cabecera de Asientos). Con la etiqueta
-  /// arriba, el ancho natural del campo es el MAYOR entre el del control y el de la etiqueta (se apilan), la etiqueta se alinea a la derecha en los campos numéricos (regla 20
-  /// de 00_03_01) y a la izquierda en el resto, y el control conserva su ancho natural.
+  /// true para mostrar la etiqueta arriba del control en lugar de a su izquierda (campos que comparten fila, ej: la fila 1 de la cabecera de Asientos y las filas de Compras).
+  /// Con la etiqueta arriba, el ancho natural del campo es el MAYOR entre el del control y el de la etiqueta (se apilan), la etiqueta se alinea a la derecha en los campos
+  /// numéricos (regla 20 de 00_03_01) y a la izquierda en el resto, y el control conserva su ancho natural centrado bajo la etiqueta cuando es más angosto que ella.
   bool              bEtiquetaArriba;
   bool              bMayusculas;
   bool              bObligatorio;
@@ -98,8 +110,16 @@ class ClaseCampoAbm {
 
   String            sClave;
   String            sEtiqueta;
+
+  /// Título de la columna de este campo en la grilla lateral de registros, cuando debe ser distinto de la etiqueta del formulario (ej: formulario "Ejercicio contable" → grilla
+  /// "Ejercicio"). Reglas: sin signos de pregunta y los números de documento no se abrevian ("Factura N°", "Timbrado N°"). Si es null se usa sEtiqueta (ver getEtiquetaGrilla()).
+  String?           sEtiquetaGrilla;
   String?           sGrupo;
   String?           sHint;
+
+  /// Máscara de entrada estática del campo (ej: '999-999-9999999'). En los campos de texto con una máscara de 2 o más grupos (separadores), al salir del campo o al grabar el
+  /// último grupo se completa con ceros a la izquierda ('001-002-3' → '001-002-0000003', ver funcCompletarUltimoGrupoMascara en formatos.dart). La máscara dinámica de funcMascara
+  /// manda sobre esta (ver getMascara()).
   String?           sMascara;
 
   /// Clave adicional donde se guarda la etiqueta visible del campo asistido (ej: 'paisEtiqueta' para 'PRY - Paraguay'). El ID del registro elegido va en sClave. Si es null, el campo 
@@ -108,6 +128,13 @@ class ClaseCampoAbm {
 
   /// Título del diálogo de búsqueda asistida. Default: sEtiqueta.
   String?           sTituloBuscar;
+
+  /// Texto del botón Agregar de la búsqueda asistida (lo usa funcAgregarAsistida). null = el texto traducido de la clave 'abmAgregar' ('Agregar' / 'Ajouter').
+  String?           sEtiquetaAgregar;
+
+  /// Texto del aviso que se muestra cuando la búsqueda asistida (funcBuscarAsistida) devuelve null (no hay nada que buscar). null = el texto traducido de la clave
+  /// 'abmNoEncontrado' ('No se encontró ningún registro'). Ej: el Timbrado N° de Compras avisa que falta el Proveedor o la Fecha de la compra.
+  String?           sMensajeSinOpciones;
 
   /// Valor con el que se inicializa el campo al agregar un registro (ej: 'S' para los campos que se crean con "Sí").
   String?           sValorDefecto;
@@ -127,10 +154,23 @@ class ClaseCampoAbm {
   final String? Function(String sValor, String sIdioma)? funcValidarAlPerderFoco;
 
   /// Búsqueda asistida (ENTER sobre campo vacío → lista). Recibe los valores actuales del formulario (mapValores) para filtrar las opciones (ej: las cuentas del ejercicio y la
-  /// sucursal elegidos). Devuelve [{id, etiqueta}, ...] o null si no hay opciones. Al elegir, el widget guarda el id en sClave y la etiqueta en sClaveEtiqueta; en la grilla editable
-  /// de detalles, además, cada clave adicional de la opción elegida (ej: subcuenta, nombreCuenta) se guarda en la fila con ese mismo nombre. Si es null, el campo se comporta como
-  /// texto normal.
+  /// sucursal elegidos). Devuelve [{id, etiqueta}, ...], una lista vacía o null: null = no hay nada que buscar (se muestra el aviso "No se encontró ningún registro"); lista vacía =
+  /// la celda no tiene opciones en este contexto (ej: la Subc. de una cuenta asentable, que nunca tiene subcuentas: no se muestra aviso y ENTER avanza como TAB). Al elegir, el
+  /// widget guarda el id en sClave y la etiqueta en sClaveEtiqueta; en la grilla editable de detalles, además, cada clave adicional de la opción elegida (ej: subcuenta,
+  /// nombreCuenta) se guarda en la fila con ese mismo nombre. Si es null, el campo se comporta como texto normal.
   final Future<List<Map<String, String>>?> Function(Map<String, String> mapValores)? funcBuscarAsistida;
+
+  /// Alta rápida desde la búsqueda asistida (botón Agregar del diálogo). Recibe los valores actuales del formulario (mapValores) para prellenar el registro nuevo (ej: el
+  /// proveedor de la compra) y devuelve la opción del registro grabado ({id, etiqueta}, con la misma forma que las de funcBuscarAsistida) para que el diálogo la elija, o null
+  /// si se canceló el alta. La ventana de alta la abre esta función (ver funcMostrarVentanaFormulario). Si es null, la búsqueda no muestra el botón Agregar.
+  final Future<Map<String, String>?> Function(Map<String, String> mapValores)? funcAgregarAsistida;
+
+  /// Desglose al salir del campo (opcional): devuelve VARIAS claves del formulario para aplicar de una vez. La clave propia de este campo sigue el mismo camino que
+  /// funcAlPerderFoco (texto del control, formato con máscara, aviso al formulario y valor a validar al salir) y las demás se avisan con funcAlCambiarConClave, que recalcula
+  /// los totales y los espejos con funcActualizarCampos. Solo se llama si el usuario cambió el valor del campo mientras tenía el foco (no al teclear y no al pasar por el
+  /// campo sin editarlo). Uso: el desglose del I.V.A. incluido en "Gravadas 10%" y "Gravadas 5%" de Compras y Ventas (ClaseIvaDesglose, lib/generales/varios/iva_desglose.dart;
+  /// regla 31 de 00_03_01_ABMs). Si es null, el campo no desglosa nada.
+  final Map<String, String>? Function(String sValor, Map<String, String> mapValores)? funcAlPerderFocoCampos;
 
   /// Resolución silenciosa del texto escrito en la celda asistida escribible de la grilla editable de detalles, al salir de la celda (sin ventana). Recibe los valores del formulario
   /// (cabecera + fila) y el texto escrito; devuelve el resultado de la resolución (ClaseResolucionAsistida): las claves de la fila a actualizar (ej: {cuenta: '1.01', subcuenta:
@@ -138,6 +178,44 @@ class ClaseCampoAbm {
   /// al cerrarla, la celda recupera el foco: el foco permanece en el campo donde ocurrió el error y no se avanza a la celda siguiente). Si está definida, la celda se dibuja
   /// escribible (el usuario escribe el código) en lugar de solo lectura con búsqueda.
   final Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto)? funcResolverAsistida;
+
+  // ── Título en la grilla lateral ──────────────────────────────────────────
+
+  /// Título de la columna de este campo en la grilla lateral de registros de los formularios ABM. Default: sEtiqueta (el texto del formulario).
+  String getEtiquetaGrilla() => sEtiquetaGrilla ?? sEtiqueta;
+
+  // ── Texto visible del valor en la grilla lateral ─────────────────────────
+
+  /// Texto que muestra la grilla lateral para el valor guardado de este campo. En los campos de lista y de casillas traduce el código guardado con la MISMA correspondencia del
+  /// combo (listValores → listOpciones; ej: 'S' → 'Sí', 'L' → 'Local', el ID del tipo de documento → 'R.U.C.'); en el resto devuelve el valor tal cual. Regla 28 de
+  /// 00_03_02_ABMs: la grilla nunca muestra un código interno ni un _IDENTI, siempre el mismo texto que ve el usuario en el control.
+  String getTextoValor(String sValor) {
+    final List<String> listOp = listOpciones ?? const <String>[];
+    final List<String> listVa = listValores  ?? listOp;
+    if (sValor.isEmpty || listOp.isEmpty || listVa.isEmpty) return sValor;
+    if (oTipo == EnumTipoCampoAbm.casillas) {
+      // En las casillas el valor guardado son los códigos marcados separados por coma (ej: 'FAC,NCR' → 'Factura, Nota de crédito').
+      return sValor
+          .split(',')
+          .map((String s) {
+            final int i = listVa.indexOf(s.trim());
+            return (i >= 0 && i < listOp.length) ? listOp[i] : s;
+          })
+          .join(', ');
+    }
+    if (oTipo != EnumTipoCampoAbm.lista) return sValor;
+    final int i = listVa.indexOf(sValor);
+    return (i >= 0 && i < listOp.length) ? listOp[i] : sValor;
+  }
+
+  // ── Máscara efectiva ─────────────────────────────────────────────────────
+
+  /// Máscara de entrada que realmente se aplica al campo: la dinámica de funcMascara (según los valores actuales del formulario, ej: el número de documento según el tipo de
+  /// documento elegido) manda sobre sMascara; si no hay, es sMascara y, si tampoco hay, null. Único punto de cambio: lo usan el campo de formulario (para dibujar, enmascarar al
+  /// teclear y completar el último grupo al salir) y el grabado de los formularios (para completar el último grupo antes de validar).
+  String? getMascara(Map<String, String> mapValores) {
+    return funcMascara?.call(mapValores) ?? sMascara;
+  }
 
   // ── Anchos ────────────────────────────────────────────────────────────────
 

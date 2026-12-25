@@ -24,6 +24,16 @@ abstract final class ClaseIdiomasTimbrados {
     'timDocumentosElectronicos' : 'Documentos electrónicos',
     // ── Error de máscara del último documento ─────────────────────────
     'timErrorUltimoDocFormato' : 'Formato inválido. Debe ser 999-999-9999999 con los valores en rango: establecimiento 001-999, punto de expedición 001-999, número 0000001-9999999',  
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ────────
+    'timGrillaAfectaAutoFactura'  : 'Afecta a AutoFacturas',
+    'timGrillaAfectaFactura'      : 'Afecta a Facturas',
+    'timGrillaAfectaNotaCredito'  : 'Afecta a Notas de Crédito',
+    'timGrillaAfectaNotaDebito'   : 'Afecta a Notas de Débito',
+    'timGrillaAfectaNotaRemision' : 'Afecta a Notas de Remisión',
+    'timGrillaAfectaRetencion'    : 'Afecta a Retenciones',
+    'timGrillaFechaFin'           : 'Fecha de Fin',
+    'timGrillaFechaInicio'        : 'Fecha de Inicio',
+    'timGrillaTimbrado'           : 'Timbrado N°',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -49,6 +59,16 @@ abstract final class ClaseIdiomasTimbrados {
     'timDocumentosElectronicos' : 'Documents électroniques',
     // ── Erreur de masque du dernier document ──────────────────────────
     'timErrorUltimoDocFormato' : 'Format invalide. Doit être 999-999-9999999 avec les valeurs dans les plages : établissement 001-999, point d\'expédition 001-999, numéro 0000001-9999999',
+    // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ────────
+    'timGrillaAfectaAutoFactura'  : 'Affecte les AutoFactures',
+    'timGrillaAfectaFactura'      : 'Affecte les Factures',
+    'timGrillaAfectaNotaCredito'  : 'Affecte les Notes de Crédit',
+    'timGrillaAfectaNotaDebito'   : 'Affecte les Notes de Débit',
+    'timGrillaAfectaNotaRemision' : 'Affecte les Notes de Remise',
+    'timGrillaAfectaRetencion'    : 'Affecte les Retenues',
+    'timGrillaFechaFin'           : 'Date de Fin',
+    'timGrillaFechaInicio'        : 'Date de Début',
+    'timGrillaTimbrado'           : 'Timbrado N°',
   };
 
 }

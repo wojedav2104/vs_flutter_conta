@@ -32,20 +32,11 @@ abstract final class ClaseAsientosDatos {
       'cuenta'       : (o['numeroCuenta']    ?? '').toString().trim(),
       'subcuenta'    : (o['numeroSubcuenta'] ?? '').toString().trim(),
       'nombreCuenta' : (o['nombreCuenta']    ?? '').toString(),
-      'debe'         : _importeATexto(o['debe']),
-      'haber'        : _importeATexto(o['haber']),
+      'debe'         : funcImporteATexto(o['debe']),
+      'haber'        : funcImporteATexto(o['haber']),
       'concepto'     : (o['concepto']        ?? '').toString(),
       'cuentaId'     : (o['cuenta']          ?? '').toString().trim(),
     };
-  }
-
-  /// Importe del backend → texto plano del formulario ('2000000' o '2000000.5'); un importe en cero queda vacío.
-  static String _importeATexto(dynamic oValor) {
-    final double dValor = (oValor is num)
-        ? oValor.toDouble()
-        : (funcParsearNumero('$oValor') ?? 0);
-    if (dValor == 0) return '';
-    return funcFormatearNumeroPlano(dValor);
   }
 
   /// Filas de detalle limpias del backend → lista de asientos internos, para recargar la pantalla desde el servidor.

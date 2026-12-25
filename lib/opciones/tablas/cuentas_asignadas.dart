@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
+import '../../generales/modelos/plan_cuentas_asistido.dart';
 import '../../generales/preferencias/preferencias.dart';
 import '../../generales/servicios/auth_service.dart';
 import '../../generales/servicios/conta_service.dart';
 import '../../generales/validaciones/cap_validar.dart';
 import '../../generales/validaciones/can_validar.dart';
-import '../../generales/varios/listas.dart';
 import '../../generales/widgets/formulario_abm.dart';
 
 /// Pantalla de la tabla Cuentas asignadas (ABM de múltiples registros).
@@ -15,8 +15,9 @@ import '../../generales/widgets/formulario_abm.dart';
 /// Estas cuentas se utilizan cuando la aplicación necesita realizar procesos sin intervención del usuario (asientos de compra/venta, cierre del ejercicio, etc.).
 /// Cada registro corresponde a un ejercicio contable y a una sucursal (no puede haber dos registros con el mismo ejercicio y la misma sucursal).
 ///
-/// La sucursal y las 16 cuentas se eligen por búsqueda asistida (ENTER): las cuentas salen del Plan de Cuentas del ejercicio y la sucursal del registro, y solo se ofrecen las
-/// cuentas asentables. Se guarda el identificador de cada cuenta (0 = sin asignar). Al menos una de las 16 cuentas debe estar asignada para poder grabar.
+/// La sucursal y las 16 cuentas se eligen por búsqueda asistida (ENTER): las cuentas salen del Plan de Cuentas del ejercicio y la sucursal del registro, con el mismo
+/// comportamiento que el resto de las pantallas que piden una cuenta (regla de UI/UX): todo el Plan en árbol y las cuentas no asentables en gris y sin poder elegirse. Se guarda
+/// el identificador de cada cuenta (0 = sin asignar). Al menos una de las 16 cuentas debe estar asignada para poder grabar.
 class ClaseCuentasAsignadas extends StatefulWidget {
 
   const ClaseCuentasAsignadas({
@@ -47,6 +48,12 @@ class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
 
   final AuthService _oAuthService = AuthService();
   late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
+
+  /// Plan de cuentas de la búsqueda asistida: el mismo objeto de todas las pantallas que piden una cuenta (no resuelve celdas, por eso no lleva ventana de aviso).
+  late final ClasePlanCuentasAsistido _oPlanCuentas = ClasePlanCuentasAsistido(
+    funcIdioma    : getIdioma,
+    oContaService : _oContaService,
+  );
 
   int  _iSucursal = 0;
   bool _bCargado  = false;
@@ -105,22 +112,26 @@ class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
     }).toList();
   }
 
-  /// Solo las cuentas asentables del Plan del ejercicio y la sucursal que están en el formulario (Nota 2 de la spec 01_08).
-  Future<List<Map<String, String>>?> _buscarCuentas(Map<String, String> mapValores) async {
-    final int iEjercicio = int.tryParse((mapValores['ejercicio'] ?? '').toString().trim()) ?? 0;
-    final int iSucursal  = int.tryParse((mapValores['sucursal']  ?? '').toString().trim()) ?? 0;
-    if (iEjercicio <= 0 || iSucursal <= 0) return null;
-    final List<Map<String, dynamic>> lst = await _oContaService.listarCuentas(ejercicio: iEjercicio, sucursal: iSucursal);
-    final List<Map<String, String>> lstOpciones = lst
-        .where((Map<String, dynamic> o) => (o['asentable'] ?? ClaseSiNo.no).toString().trim() == ClaseSiNo.si)
-        .map((Map<String, dynamic> o) => <String, String>{
-          'id'       : ((o['identificador'] as num?)?.toInt() ?? 0).toString(),
-          'etiqueta' : (o['etiquetaCuenta'] ?? '').toString(),
-        })
-        .where((Map<String, String> o) => o['id'] != '0' && (o['etiqueta'] ?? '').isNotEmpty)
-        .toList();
-    return lstOpciones.isEmpty ? null : lstOpciones;
-  }
+  /// Búsqueda asistida de las 16 cuentas: TODO el Plan del ejercicio y la sucursal que están en el formulario, en árbol, con las cuentas no asentables en gris y sin poder
+  /// elegirse (Nota 2 de la spec 01_08, con el mismo comportamiento que el resto de las pantallas que piden una cuenta). La opción guarda el identificador de la cuenta.
+  Future<List<Map<String, String>>?> _buscarCuentas(Map<String, String> mapValores) =>
+      _oPlanCuentas.buscarCuentas(
+        mapValores,
+        funcCrearOpcion : _crearOpcionCuenta,
+        funcIncluir     : _esCuentaAsignable,
+      );
+
+  /// Opción de búsqueda de una cuenta asignable: el id es su identificador (lo que guarda el campo) y la etiqueta, la etiqueta del Plan.
+  Map<String, String> _crearOpcionCuenta(Map<String, dynamic> oCuenta) => <String, String>{
+    'id'       : _getIdCuenta(oCuenta).toString(),
+    'etiqueta' : (oCuenta['etiquetaCuenta'] ?? '').toString(),
+  };
+
+  /// Solo las filas del Plan con identificador y etiqueta: sin identificador la cuenta no se puede guardar en el registro.
+  bool _esCuentaAsignable(Map<String, dynamic> oCuenta) =>
+      _getIdCuenta(oCuenta) > 0 && (oCuenta['etiquetaCuenta'] ?? '').toString().trim().isNotEmpty;
+
+  int _getIdCuenta(Map<String, dynamic> oCuenta) => (oCuenta['identificador'] as num?)?.toInt() ?? 0;
 
   // ── Auto-cálculos ────────────────────────────────────────────────────────
 
@@ -237,6 +248,7 @@ class ClaseEstadoCuentasAsignadas extends State<ClaseCuentasAsignadas> {
         oTipo            : EnumTipoCampoAbm.numero,
         sClave           : 'ejercicio',
         sEtiqueta        : ClaseIdiomas.getTexto('ctaEjercicio', sIdioma),
+        sEtiquetaGrilla  : ClaseIdiomas.getTexto('ctaGrillaEjercicio', sIdioma),
         sMascara         : '9.999',
         sValorDefecto    : DateTime.now().year.toString(),
       ),

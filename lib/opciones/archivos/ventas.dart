@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/campo_abm.dart';
+import '../../generales/modelos/plan_cuentas_asistido.dart';
 import '../../generales/preferencias/preferencias.dart';
+import '../../generales/servicios/auth_service.dart';
+import '../../generales/servicios/conta_service.dart';
 import '../../generales/widgets/formulario_cabecera_detalle.dart';
+import '../../generales/widgets/ventana_mensaje.dart';
 
 import 'ventas_campos.dart';
 import 'ventas_logica.dart';
@@ -20,6 +24,11 @@ import 'ventas_logica.dart';
 /// auto-cálculos y las validaciones cruzadas en ventas_logica.dart. La
 /// pantalla todavía no tiene endpoints en ContaService: la lista arranca vacía
 /// hasta conectar con la Base de Datos.
+///
+/// Las cuentas del detalle usan el Plan de Cuentas del ejercicio y la sucursal
+/// de la cabecera igual que Asientos (ClasePlanCuentasAsistido): búsqueda
+/// asistida en árbol, resolución al salir de la celda y aviso si la cuenta no
+/// es asentable.
 class ClaseVentas extends StatefulWidget {
 
   const ClaseVentas({
@@ -35,6 +44,18 @@ class ClaseVentas extends StatefulWidget {
 
 class ClaseEstadoVentas extends State<ClaseVentas> {
 
+  final AuthService _oAuthService = AuthService();
+  late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
+
+  /// Plan de cuentas del detalle: el mismo objeto de todas las pantallas que piden una cuenta. Las filas de Ventas no traen la columna oculta cuentaId, por eso
+  /// bConCuentaId va en false.
+  late final ClasePlanCuentasAsistido _oPlanCuentas = ClasePlanCuentasAsistido(
+    bConCuentaId  : false,
+    funcAvisar    : _avisarCuentaNoAsentable,
+    funcIdioma    : getIdioma,
+    oContaService : _oContaService,
+  );
+
   late final List<ClaseCampoAbm>        listCamposCabecera;
   late final List<ClaseCampoAbm>        listCamposDetalle;
   List<Map<String, dynamic>>           listRegistros = <Map<String, dynamic>>[];
@@ -43,7 +64,13 @@ class ClaseEstadoVentas extends State<ClaseVentas> {
   void initState() {
     super.initState();
     listCamposCabecera = ClaseVentasCampos.crearCamposCabecera(getIdioma());
-    listCamposDetalle  = ClaseVentasCampos.crearCamposDetalle(getIdioma());
+    listCamposDetalle  = ClaseVentasCampos.crearCamposDetalle(
+      funcBuscarCuentas     : _oPlanCuentas.buscarCuentas,
+      funcBuscarSubcuentas  : _oPlanCuentas.buscarSubcuentas,
+      funcResolverCuenta    : _oPlanCuentas.resolverCuenta,
+      funcResolverSubcuenta : _oPlanCuentas.resolverSubcuenta,
+      sIdioma               : getIdioma(),
+    );
   }
 
   @override
@@ -63,6 +90,13 @@ class ClaseEstadoVentas extends State<ClaseVentas> {
   }
 
   String getIdioma() => widget.oPreferencias.getIdioma();
+
+  /// Ventana de aviso con el error de la cuenta o la subcuenta escrita en una fila (la arma ClasePlanCuentasAsistido al resolver la celda).
+  Future<void> _avisarCuentaNoAsentable(String sMensaje) async {
+    if (!mounted) return;
+    final String sIdioma = getIdioma();
+    await funcMostrarAdvertencia(context, sIdioma, ClaseIdiomas.getTexto('aplicacion', sIdioma), sMensaje);
+  }
 
 }
 

@@ -53,6 +53,8 @@ abstract final class ClaseGenEstilosTexto {
   // ── Variantes de negocio ─────────────────────────────────────────────────
   static TextStyle importeNormal   (BuildContext oContexto) => _estilo(oContexto, oTextTheme.labelMedium  , sFamilia: _sFamiliaMono);
   static TextStyle importeResaltado(BuildContext oContexto) => _estilo(oContexto, oTextTheme.labelMedium  , sFamilia: _sFamiliaMono, oPeso: FontWeight.w900);
+  /// Texto de las listas de selección de la búsqueda asistida: monoespaciada para que la columna del código de cuenta y la sangría del árbol de cuentas queden alineadas.
+  static TextStyle listaAsistida   (BuildContext oContexto) => _estilo(oContexto, oTextTheme.bodyLarge    , sFamilia: _sFamiliaMono).copyWith(letterSpacing: 0);
   static TextStyle normalChico     (BuildContext oContexto) => _estilo(oContexto, oTextTheme.bodySmall    , sFamilia: _sFamiliaBase, color: Theme.of(oContexto).colorScheme.onSurfaceVariant);
   static TextStyle normalMediano   (BuildContext oContexto) => _estilo(oContexto, oTextTheme.bodyMedium   , sFamilia: _sFamiliaBase);
   static TextStyle normalGrande    (BuildContext oContexto) => _estilo(oContexto, oTextTheme.bodyLarge    , sFamilia: _sFamiliaBase);
@@ -77,10 +79,17 @@ abstract final class ClaseGenEstilosTexto {
     return textoCampo(oContexto).copyWith(fontWeight: FontWeight.w600);
   }
 
-    /// Encabezado de la grilla lateral de registros: en negritas para
-  /// distinguirlo de las celdas de abajo (regla UI/UX).
+  // ── Grillas de registros y de detalles ───────────────────────────────────
+
+  /// Valores de las celdas de la grilla lateral de registros: fuente no proporcional (Roboto Mono), con el mismo tamaño y el mismo color que normalChico y sin espaciado
+  /// extra entre letras, para que títulos y datos queden alineados por carácter (regla 23 de 00_03_01_ABMs).
+  static TextStyle celdaGrilla(BuildContext oContexto) =>
+      _estilo(oContexto, oTextTheme.bodySmall, sFamilia: _sFamiliaMono, color: Theme.of(oContexto).colorScheme.onSurfaceVariant).copyWith(letterSpacing: 0);
+
+  /// Encabezado de la grilla lateral de registros: en negritas para distinguirlo de las celdas de abajo (regla UI/UX) y en fuente no proporcional (Roboto Mono) igual que
+  /// los valores de las columnas (regla 23 de 00_03_01_ABMs).
   static TextStyle encabezadoGrilla(BuildContext oContexto) =>
-      normalChico(oContexto).copyWith(fontWeight: FontWeight.bold);
+      _estilo(oContexto, oTextTheme.bodySmall, sFamilia: _sFamiliaMono, oPeso: FontWeight.bold).copyWith(letterSpacing: 0);
 
   /// Encabezado de la grilla de detalles (Asientos, Compras): mismos forecolor
   /// y negritas que encabezadoGrilla (los dos encabezados se ven iguales);

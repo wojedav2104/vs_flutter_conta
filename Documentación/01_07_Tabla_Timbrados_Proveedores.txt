@@ -3,8 +3,10 @@ Los campos de la tabla de Timbrados de Proveedores son:
 - R.U.C. del Proveedor (carácter, 15, "RUC proveedor", obligatorio, deshabilitado). NOTA: Será puesto automáticamente más adelante
 - Timbrado N° (carácter; 8; obligatorio). Validación: debe tener exactamente 8 dígitos, ni más ni menos
 - Fecha de inicio de vigencia (fecha; obligatorio). Validación: no puede ser anterior a 01/01/2020
-- Fecha de fin de vigencia (fecha; opcional). Validación: si se escribe, no puede ser igual ni menor que la fecha de inicio de vigencia
+- Fecha de fin de vigencia (fecha; opcional). Validación: si se escribe, no puede ser igual ni menor que la fecha de inicio de vigencia. Puede quedar vacía y en la base se guarda como NULL: es lo normal en la Facturación Electrónica (Documentos Electrónicos), cuyos timbrados tienen fecha de inicio de vigencia pero no fecha de fin de vigencia (con ese medio de generación la fecha de fin debe quedar vacía)
 - Afecta a (checkbox con las opciones: Factura, Nota de Crédito, Nota de Débito, Nota de Remisión; obligatorio). Validación: se debe seleccionar al menos una de las opciones
 - Medio de generación (listbox con las opciones: AutoImpresores, PreImpresos, Comprobantes Virtuales, Documentos Electrónicos)
 
 Lo que está entre comillas debe mostrarse como "hint" del campo.
+
+NOTA (24-dic-2026): vigencia en una fecha. Un timbrado está vigente en una fecha solamente si la fecha es igual o posterior a su Fecha de inicio de vigencia y, cuando tiene Fecha de fin de vigencia, igual o anterior a ella (las dos inclusive; sin Fecha de fin vale solo el inicio). Una fecha vacía o NULL NO cumple ninguna vigencia: sin fecha (ej: la Fecha de la compra vacía, NULL o a medio escribir) ningún timbrado es elegible. Punto único de la regla: ClaseTimbradosComun.esVigenteEnFecha (lib/generales/varios/timbrados_comun.dart); en Compras la usan ClaseCompras._buscarTimbrados y ClaseCompras._agregarTimbrado (lib/opciones/archivos/compras.dart): sin Fecha de la compra la lista del Timbrado N° no se abre (ver 02_03_01)

@@ -107,12 +107,33 @@ class ClaseCapValidar {
 
   // ── Documentos de compra/venta ────────────────────────────────────────
 
-  /// El valor debe tener la forma de un número de documento (999-999-9999999).
+  /// Dígitos del número de documento con máscara 999-999-9999999: solamente se aceptan dígitos entre "0" y "9" y los guiones de la máscara (con o sin ellos). Devuelve los 13
+  /// dígitos sin guiones, o null si la forma no es válida (faltan dígitos o hay otro carácter, ej: letras).
+  static String? _getDigitosNumeroDocumento(String sValor) {
+    final String sDigitos = sValor.trim().replaceAll('-', '');
+    return RegExp(r'^\d{13}$').hasMatch(sDigitos) ? sDigitos : null;
+  }
+
+  /// Grupos del número de documento con máscara 999-999-9999999: ninguno puede estar compuesto solamente por ceros. Valores válidos: primer grupo "001" a "999",
+  /// segundo grupo "001" a "999", tercer grupo "0000001" a "9999999". Recibe el valor con o sin los guiones de la máscara. Único punto de cambio: lo usan
+  /// validarNumeroDocumento (Compras, Ventas, Retenciones Clientes y Proveedores) y validarUltimoDocumento (Timbrados Propios).
+  static bool esNumeroDocumentoValido(String sValor) {
+    final String? sDigitos = _getDigitosNumeroDocumento(sValor);
+    if (sDigitos == null) return false;
+    return int.parse(sDigitos.substring(0, 3)) >= 1
+        && int.parse(sDigitos.substring(3, 6)) >= 1
+        && int.parse(sDigitos.substring(6))     >= 1;
+  }
+
+  /// El valor debe ser un número de documento con máscara 999-999-9999999: exactamente 13 dígitos y con los grupos válidos (ver esNumeroDocumentoValido).
   static String? validarNumeroDocumento(
       String sValor, String sEtiqueta, String sIdioma) {
-    final String sDigitos = sValor.replaceAll(RegExp(r'[^0-9]'), '');
-    if (sDigitos.length != 13) {
+    if (_getDigitosNumeroDocumento(sValor) == null) {
       return ClaseIdiomas.getTexto('validNumeroDocumento', sIdioma)
+          .replaceAll('{0}', sEtiqueta);
+    }
+    if (!esNumeroDocumentoValido(sValor)) {
+      return ClaseIdiomas.getTexto('validNumeroDocumentoGrupo', sIdioma)
           .replaceAll('{0}', sEtiqueta);
     }
     return null;
@@ -660,24 +681,17 @@ class ClaseCapValidar {
     return null;
   }
 
-  /// Último Documento del Timbrado: opcional (vacío = OK). Si tiene valor, debe cumplir la máscara 999-999-9999999 con los grupos en rango: establecimiento 001-999, 
-  /// punto de expedición 001-999, número 0000001-9999999.
+  /// Último Documento del Timbrado: opcional (vacío = OK). Si tiene valor, debe cumplir la máscara 999-999-9999999 con los grupos válidos: establecimiento 001-999, 
+  /// punto de expedición 001-999, número 0000001-9999999. Ningún grupo puede estar compuesto solamente por ceros y solamente se aceptan dígitos entre "0" y "9"
+  /// (ver esNumeroDocumentoValido).
   static String? validarUltimoDocumento(String sValor, String sEtiqueta, String sIdioma) {
-    final String s = sValor.trim();
-    if (s.isEmpty) return null;  // opcional
-    final String sError = ClaseIdiomas.getTexto('validUltimoDocumentoFormato', sIdioma).replaceAll('{0}', sEtiqueta);
-    final List<String> parts = s.split('-');
-    if (parts.length != 3) return sError;
-    if (parts[0].length != 3 || parts[1].length != 3 || parts[2].length != 7) return sError;
-    if (!RegExp(r'^\d{3}$').hasMatch(parts[0]) ||
-        !RegExp(r'^\d{3}$').hasMatch(parts[1]) ||
-        !RegExp(r'^\d{7}$').hasMatch(parts[2])) return sError;
-    final int g1 = int.parse(parts[0]);
-    final int g2 = int.parse(parts[1]);
-    final int g3 = int.parse(parts[2]);
-    if (g1 < 1 || g1 > 999)     return sError;
-    if (g2 < 1 || g2 > 999)     return sError;
-    if (g3 < 1 || g3 > 9999999) return sError;
+    if (sValor.trim().isEmpty) return null;  // opcional
+    if (_getDigitosNumeroDocumento(sValor) == null) {
+      return ClaseIdiomas.getTexto('validUltimoDocumentoFormato', sIdioma).replaceAll('{0}', sEtiqueta);
+    }
+    if (!esNumeroDocumentoValido(sValor)) {
+      return ClaseIdiomas.getTexto('validNumeroDocumentoGrupo', sIdioma).replaceAll('{0}', sEtiqueta);
+    }
     return null;
   }
 
@@ -778,10 +792,12 @@ class ClaseCapValidar {
         .replaceAll('{1}', sError);
   }
 
-  /// Valida el valor de un campo ABM: obligatorio, longitud máxima (según iAnchoCaracteres para texto y números) y la validación propia del campo.
-  static String? validarCampoAbm(ClaseCampoAbm oCampo, String sValor, String sIdioma) {
+  /// Valida el valor de un campo ABM: obligatorio, longitud máxima (según iAnchoCaracteres para texto y números) y la validación propia del campo. Es la MISMA regla que usa el
+  /// Grabar y la que corre al perder el foco un campo (regla 27 de 00_03_01_ABMs). Con [bValidarObligatorio] en false se saltea solo el control de vacío: lo usa la grilla de
+  /// detalles para las filas sin importe (el Grabar las descarta, igual que esta validación) y así el usuario puede pasar por la celda vacía de una fila nueva.
+  static String? validarCampoAbm(ClaseCampoAbm oCampo, String sValor, String sIdioma, {bool bValidarObligatorio = true}) {
     String? sError;
-    if (oCampo.bObligatorio) {
+    if (oCampo.bObligatorio && bValidarObligatorio) {
       sError = validarObligatorio(sValor, oCampo.sEtiqueta, sIdioma);
     }
     if (sError == null && (oCampo.oTipo == EnumTipoCampoAbm.texto || oCampo.oTipo == EnumTipoCampoAbm.numero)) {

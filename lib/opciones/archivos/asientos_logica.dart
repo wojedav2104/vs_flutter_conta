@@ -4,7 +4,7 @@ import '../../generales/validaciones/cap_validar.dart';
 
 /// Lógica contable y validaciones de la pantalla Asientos (spec 02_02_Archivo_Asientos), separada de la interfaz.
 ///
-/// El Plan de cuentas asentable del ejercicio + sucursal se consulta una sola vez y se guarda en memoria (caché de la pantalla): estas funciones trabajan sobre esa lista.
+/// El Plan de cuentas lo maneja ClasePlanCuentasAsistido (lib/generales/modelos/plan_cuentas_asistido.dart), el mismo que usan las demás pantallas que piden una cuenta.
 abstract final class ClaseAsientosLogica {
 
   // ── Validación del registro completo ─────────────────────────────────────
@@ -26,70 +26,14 @@ abstract final class ClaseAsientosLogica {
 
   // ── Ejercicio ─────────────────────────────────────────────────────────────
 
-  /// Completa el Ejercicio tecleado con 2 dígitos al año de 4 dígitos ('26' → '2026'; spec 02_02: el ejercicio va de 2020 al año actual). También devuelve el valor plano cuando
-  /// llega con el separador de miles ('2.026' → '2026'). Devuelve null si no hay nada que cambiar (vacío, 4 dígitos u otra cantidad: el rango lo valida ClaseCapValidar.validarEjercicio).
-  static String? completarEjercicio(String sValor) {
-    final String sDigitos = sValor.replaceAll(RegExp(r'[^0-9]'), '');
-    if (sDigitos.length == 2) return '20$sDigitos';
-    return (sDigitos.isNotEmpty && sDigitos != sValor) ? sDigitos : null;
-  }
+  /// Completa el Ejercicio tecleado con 2 dígitos al año de 4 dígitos ('26' → '2026'). La regla vive en funcCompletarEjercicio (lib/generales/utilitarios/formatos.dart), compartida
+  /// con Compras y con el Plan de Cuentas.
+  static String? completarEjercicio(String sValor) => funcCompletarEjercicio(sValor);
 
-  /// Valor del Ejercicio listo para validar y grabar ('26' → '2026', '2.026' → '2026'); cualquier otro valor queda tal cual (sin espacios).
-  static String normalizarEjercicio(String sValor) => completarEjercicio(sValor) ?? sValor.trim();
+  /// Valor del Ejercicio listo para validar y grabar ('26' → '2026', '2.026' → '2026'). La regla vive en funcNormalizarEjercicio (lib/generales/utilitarios/formatos.dart).
+  static String normalizarEjercicio(String sValor) => funcNormalizarEjercicio(sValor);
 
-  // ── Plan de cuentas: búsqueda de la cuenta de una fila ───────────────────
-
-  /// Busca la cuenta en el Plan asentable por número de cuenta y, si se indicó, por número de subcuenta (la subcuenta se guarda con 5 dígitos: '1' → '00001').
-  ///
-  /// Sin subcuenta escrita: prefiere la cuenta sin subcuenta; si no hay, devuelve la única coincidencia de ese número; si hay varias, devuelve null (ambiguo: el usuario debe
-  /// escribir la subcuenta). Devuelve null si la cuenta no existe en el Plan.
-  static Map<String, dynamic>? buscarCuentaEnPlan(
-      List<Map<String, dynamic>> listPlan, String sNumeroCuenta, String sNumeroSubcuenta) {
-    final String sCuenta = _texto(sNumeroCuenta);
-    if (sCuenta.isEmpty) return null;
-    final List<Map<String, dynamic>> listCuenta = listPlan
-        .where((Map<String, dynamic> o) => _texto(o['numeroCuenta']) == sCuenta)
-        .toList();
-    if (listCuenta.isEmpty) return null;
-    final String sSub = _texto(sNumeroSubcuenta);
-    if (sSub.isNotEmpty) {
-      final String sSub5 = funcCompletarCeros(sSub, 5);
-      for (final Map<String, dynamic> o in listCuenta) {
-        if (_texto(o['numeroSubcuenta']) == sSub5) return o;
-      }
-      return null;
-    }
-    for (final Map<String, dynamic> o in listCuenta) {
-      if (_texto(o['numeroSubcuenta']).isEmpty) return o;
-    }
-    return (listCuenta.length == 1) ? listCuenta.first : null;
-  }
-
-  /// true si el número de cuenta existe en el Plan asentable con alguna subcuenta (aunque la subcuenta escrita en la fila no esté en ella): permite distinguir la subcuenta
-  /// inexistente de la cuenta inexistente en el mensaje de error.
-  static bool getCuentaEnPlan(List<Map<String, dynamic>> listPlan, String sNumeroCuenta) {
-    final String sCuenta = _texto(sNumeroCuenta);
-    if (sCuenta.isEmpty) return false;
-    return listPlan.any((Map<String, dynamic> o) => _texto(o['numeroCuenta']) == sCuenta);
-  }
-
-  /// Claves de la fila de detalle que completa la cuenta encontrada en el Plan: número de cuenta, número de subcuenta, nombre de la cuenta y el identificador que viaja al backend.
-  static Map<String, String> mapFilaDesdePlan(Map<String, dynamic> oCuenta) {
-    return <String, String>{
-      'cuenta'       : _texto(oCuenta['numeroCuenta']),
-      'subcuenta'    : _texto(oCuenta['numeroSubcuenta']),
-      'nombreCuenta' : (oCuenta['nombre'] ?? '').toString(),
-      'cuentaId'     : _texto(oCuenta['identificador']),
-    };
-  }
-
-  /// Claves de la fila que se limpian cuando una cuenta o subcuenta escrita no existe en el Plan (la ventana de aviso ya se mostró al salir de la celda; al grabar, el mismo error
-  /// se informa como "Fila N: …").
-  static Map<String, String> getMapSinCuenta() => const <String, String>{
-    'nombreCuenta' : '',
-    'cuentaId'     : '',
-  };
-
-  static String _texto(dynamic oValor) => (oValor == null) ? '' : oValor.toString().trim();
+  // El Plan de cuentas (búsqueda asistida, claves de presentación, búsqueda y resolución de la cuenta de una fila y validación contra el Plan) vive en ClasePlanCuentas
+  // (lib/generales/modelos/plan_cuentas.dart) y ClasePlanCuentasAsistido (lib/generales/modelos/plan_cuentas_asistido.dart): es el mismo para todas las pantallas que piden una cuenta.
 
 }
