@@ -37,8 +37,10 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
     this.funcActualizarCampos,
     this.funcActualizarFila,
     this.funcAlPerderFoco,
+    this.funcAlTocarPestana,
     this.funcBorrar,
     this.funcGrabar,
+    this.funcRegistroBloqueado,
     this.funcValidarRegistro,
     required this.listCamposCabecera,
     required this.listCamposDetalle,
@@ -98,11 +100,21 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
 
   final String? Function(String sClave, String sValor, Map<String, String> mapValores)? funcAlPerderFoco;
 
+  /// Aviso del clic en la ficha de una pestaña (regla 32 de 00_03_01_ABMs): recibe la clave del grupo tocado, los valores internos de la cabecera y si hay edición abierta, y
+  /// devuelve los campos que el padre quiere cambiar (o null si ninguno). Los campos se aplican igual que al escribir en un campo (mapValores + funcActualizarCampos). Lo usa
+  /// Compras para escribir el comentario por defecto al abrir la pestaña Detalles (ClaseCompras._alTocarPestana).
+  final Map<String, String>? Function(String sGrupo, Map<String, String> mapValores, bool bModoEdicion)? funcAlTocarPestana;
+
   /// Callback de grabación al backend. Recibe el registro completo (campos de la cabecera + la clave [sClaveDetalles] con las filas + _pk_servidor/_pk_identificador). Devuelve null si OK, string si falló. Si es null, graba solo en listRegistros (modo sin persistencia).
   final Future<String?> Function(Map<String, dynamic> oRegistro)? funcGrabar;
 
   /// Callback de borrado al backend. Recibe el registro a borrar (cabecera + 'detalles'). Devuelve null si OK, string si falló. Si es null, borra solo de listRegistros.
   final Future<String?> Function(Map<String, dynamic> oRegistro)? funcBorrar;
+
+  /// true si el registro no se puede Modificar ni Borrar desde esta pantalla (con él seleccionado, los dos botones quedan deshabilitados; Agregar y Encontrar siguen igual).
+  /// Lo usa Asientos: el asiento de una compra (lo marca el backend con 'bloqueado') se cambia o se borra desde Compras, que al grabar rehace su asiento. Si es null, ningún
+  /// registro está bloqueado.
+  final bool Function(Map<String, dynamic> oRegistro)? funcRegistroBloqueado;
 
   @override
   State<ClaseFormularioCabeceraDetalle> createState() =>
@@ -332,6 +344,10 @@ class ClaseEstadoFormularioCabeceraDetalle
   Future<void> grabar() async {
     final String sIdioma = getIdioma();
 
+    // Regla 34 de 00_03_01_ABMs: solo el ALTA (Agregar) deja el formulario listo para cargar el registro siguiente al terminar la grabación; al modificar se vuelve al modo
+    // consulta mostrando el registro modificado, como siempre.
+    final bool bAlta = iRegistro < 0;
+
     // 0) Ceros a la izquierda en cabecera y detalles ANTES de validar
     //    (regla de la subcuenta: '1' → '00001').
     //    También los campos de cabecera con máscara de varios grupos (ej: '999-999-9999999') completan el último grupo con ceros a la izquierda ('001-002-3' → '001-002-0000003').
@@ -438,6 +454,12 @@ class ClaseEstadoFormularioCabeceraDetalle
       ClaseIdiomas.getTexto('grabacionExitosa', sIdioma),
       iSegundosAutoCierre : 3,
     );
+
+    // Regla 34 de 00_03_01_ABMs: tras un ALTA exitosa el formulario queda EXACTAMENTE como si el usuario hubiera hecho clic en Agregar (campos vacíos con sus valores por
+    // defecto y habilitados, una fila de detalle vacía, Agregar/Borrar/Modificar/Encontrar/Fin deshabilitados, Grabar y Cancelar habilitados y el foco en sFocoInicial o en el
+    // primer campo habilitado), así carga el registro siguiente sin volver a tocar el botón; el modo edición se abandona solo con Cancelar, que vuelve a mostrar el registro
+    // recién grabado (iRegistroAnterior). En las tablas de un solo registro el botón Agregar ya está deshabilitado (bTablaUnSoloRegistro) y no se hace nada.
+    if (mounted && bAlta && _getPuedeSeguirAgregando()) agregar();
   }
 
   Future<void> encontrar() async {
@@ -556,8 +578,9 @@ class ClaseEstadoFormularioCabeceraDetalle
     });
   }
 
-  /// Deja seleccionado el registro recién grabado dentro de la lista que recargó el padre (regla UI/UX: tras grabar se muestra el registro agregado o modificado, no el
-  /// primero). Si no se encuentra (ej: la recarga de la lista falló), se cierra la edición sin selección, como antes.
+  /// Deja seleccionado el registro recién grabado dentro de la lista que recargó el padre (regla UI/UX: mientras está la ventana de "grabación exitosa" se ve el registro
+  /// agregado o modificado, no el primero). Si no se encuentra (ej: la recarga de la lista falló), se cierra la edición sin selección, como antes. Tras un ALTA ese índice
+  /// queda como iRegistroAnterior: agregar() (regla 34 de 00_03_01_ABMs) vacía el formulario para el registro siguiente y Cancelar vuelve a este.
   void _seleccionarGrabado(Map<String, dynamic> mapGrabar, Set<String> setPksAntes) {
     final int iIndice = ClaseRegistroGrabado.indiceGrabado(widget.listRegistros, mapGrabar, setPksAntes);
     iRegistroAnterior = -1;
@@ -615,14 +638,36 @@ class ClaseEstadoFormularioCabeceraDetalle
         && (oCampo.funcActualizarEstado?.call(mapValores) ?? true);
   }
 
+  /// Clic en la ficha de una pestaña (regla 32 de 00_03_01_ABMs): el padre puede devolver campos a cambiar en la cabecera (ej: el comentario por defecto de Compras). Los campos
+  /// se aplican igual que al escribir en un campo (mapValores + funcActualizarCampos); la pestaña y el foco los maneja ClaseFormularioCampos (regla 30).
+  void _alTocarPestana(String sGrupo) {
+    final Map<String, String>? mapCambios = widget.funcAlTocarPestana?.call(sGrupo, mapValores, bModoEdicion);
+    if (mapCambios == null || mapCambios.isEmpty) return;
+    setState(() {
+      mapValores.addAll(mapCambios);
+      final Map<String, String>? mapActualizaciones = widget.funcActualizarCampos?.call(mapValores);
+      if (mapActualizaciones != null) mapValores.addAll(mapActualizaciones);
+    });
+  }
+
   // ── Botonera ─────────────────────────────────────────────────────────────
+
+  /// true si el botón Agregar está habilitado en modo consulta (la MISMA condición de _getBotonesHabilitados): las tablas de un solo registro no ofrecen Agregar cuando ya
+  /// tienen su registro. Lo usa grabar() para dejar el formulario listo para el registro siguiente (regla 34 de 00_03_01_ABMs).
+  bool _getPuedeSeguirAgregando() => !(widget.bTablaUnSoloRegistro && widget.listRegistros.isNotEmpty);
+
+  /// true si el registro seleccionado está bloqueado para Modificar y Borrar (funcRegistroBloqueado; en Asientos, el asiento de una compra).
+  bool _getRegistroBloqueado() {
+    if (iRegistro < 0 || iRegistro >= widget.listRegistros.length) return false;
+    return widget.funcRegistroBloqueado?.call(widget.listRegistros[iRegistro]) ?? false;
+  }
 
   Set<EnumBotonAbm> _getBotonesHabilitados() {
     return <EnumBotonAbm>{
       if (!bModoEdicion
           && !(widget.bTablaUnSoloRegistro && widget.listRegistros.isNotEmpty))
         EnumBotonAbm.agregar,
-      if (iRegistro >= 0 && !bModoEdicion) ...<EnumBotonAbm>[
+      if (iRegistro >= 0 && !bModoEdicion && !_getRegistroBloqueado()) ...<EnumBotonAbm>[
         EnumBotonAbm.modificar,
         EnumBotonAbm.borrar,
       ],
@@ -714,6 +759,7 @@ class ClaseEstadoFormularioCabeceraDetalle
       // etiqueta (sucursal → sucursalEtiqueta), igual que en ClaseFormularioAbm.
       funcAlCambiarCampoConClave : _alCambiarCampo,
       funcAlPerderFoco           : widget.funcAlPerderFoco,
+      funcAlTocarPestana         : _alTocarPestana,
       funcEsHabilitado           : _getHabilitado,
       // Regla UI/UX (Compras): la grilla de detalles se muestra dentro de su
       // pestaña, debajo de los campos del grupo.
@@ -728,6 +774,7 @@ class ClaseEstadoFormularioCabeceraDetalle
     );
 
     return ClaseAndamiajeAbm(
+      bModoEdicion    : bModoEdicion,
       funcAlClicar    : _alClicarBoton,
       funcSeleccionar : seleccionar,
       iRegistro       : iRegistro,

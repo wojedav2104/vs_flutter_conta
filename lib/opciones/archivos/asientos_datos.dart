@@ -2,8 +2,9 @@ import '../../generales/utilitarios/formatos.dart';
 
 /// Conversión de datos entre el backend (Firebird, /api/conta/asientos) y los registros internos del formulario de Asientos.
 ///
-/// Registro interno: la cabecera (ejercicio, sucursal, sucursalEtiqueta, fecha, numero, comentarios) más 'detalles' con las filas { cuenta (número visible),
-/// subcuenta, nombreCuenta, debe, haber, concepto, cuentaId (identificador de la cuenta) }.
+/// Registro interno: la cabecera (ejercicio, sucursal, sucursalEtiqueta, fecha, numero, comentarios, bloqueado) más 'detalles' con las filas { cuenta (número visible),
+/// subcuenta, nombreCuenta, debe, haber, concepto }. 'bloqueado' (true) marca el asiento de una compra (COMPRASCAB.CMC_IDEASC = ASIENTOSCAB.ASC_IDENTI): no se modifica ni se borra
+/// desde Asientos, se cambia o se borra la compra, que al grabar rehace su asiento.
 abstract final class ClaseAsientosDatos {
 
   /// Asiento del backend (GET /api/conta/asientos) → registro interno del formulario.
@@ -18,6 +19,7 @@ abstract final class ClaseAsientosDatos {
       'fecha'            : (o['fecha']            ?? '').toString(),
       'numero'           : (o['numero']           ?? '').toString(),
       'comentarios'      : (o['comentarios']      ?? '').toString(),
+      'bloqueado'        : o['bloqueado'] == true,
       'detalles'         : <Map<String, String>>[
         if (oDetalles is List)
           for (final dynamic oFila in oDetalles) detalleDesdeApi(oFila as Map<String, dynamic>),
@@ -25,8 +27,8 @@ abstract final class ClaseAsientosDatos {
     };
   }
 
-  /// Fila de detalle del backend → fila interna. 'cuenta' es el número visible (numeroCuenta) y el identificador de la cuenta viaja en 'cuentaId'; los importes en cero se
-  /// muestran vacíos (en la grilla, un cero es una fila sin importe en ese lado).
+  /// Fila de detalle del backend → fila interna: 'cuenta' es el número visible (numeroCuenta) y los importes en cero se muestran vacíos (en la grilla, un cero es una fila sin
+  /// importe en ese lado). El identificador de la cuenta no se guarda en la fila: al grabar lo aporta la cuenta resuelta del Plan (ver detalleGrabar).
   static Map<String, String> detalleDesdeApi(Map<String, dynamic> o) {
     return <String, String>{
       'cuenta'       : (o['numeroCuenta']    ?? '').toString().trim(),
@@ -35,7 +37,6 @@ abstract final class ClaseAsientosDatos {
       'debe'         : funcImporteATexto(o['debe']),
       'haber'        : funcImporteATexto(o['haber']),
       'concepto'     : (o['concepto']        ?? '').toString(),
-      'cuentaId'     : (o['cuenta']          ?? '').toString().trim(),
     };
   }
 

@@ -405,11 +405,12 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       ),
 
       // Campo oculto: transporta el IDENTIFICADOR de la cuenta de nivel superior al backend (regla: la existencia de un registro SIEMPRE se valida por identificador, jamás por nombre).
+      // Es un campo técnico: no lo escribe el usuario y no se valida (ver ClaseCapValidar.validarCampoAbm); los 10 caracteres son solo la referencia de un IDENTI INTEGER.
       ClaseCampoAbm(
         bEnGrilla             : false,
         bOculto               : true,
         bSiempreDeshabilitado : true,
-        iAnchoCaracteres      : 1,
+        iAnchoCaracteres      : 10,
         oTipo                 : EnumTipoCampoAbm.texto,
         sClave                : '${sPrefijo}CuentaSuperiorId',
         sEtiqueta             : 'ID padre',

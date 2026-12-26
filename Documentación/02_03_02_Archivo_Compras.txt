@@ -31,7 +31,7 @@ NOTA (pestaña Resolución 90/2021, 23-dic-2026): los importes se escriben en el
 
 Validación: La compra solamente se grabará si:
 a) la suma de la columna del Debe es exactamente igual a la suma de la columna del Haber,
-b) "Enviar a Marangatú" es No o "Total del comprobante" es igual a la suma de la columna del Debe, y
+b) "Enviar a Marangatú" es No o "Total del comprobante" es igual a la suma de la columna del Debe y a la suma de la columna del Haber (si hay diferencias, no se graba). NOTA (26-dic-2026): el Total del comprobante se compara con las dos sumas (ClaseComprasLogica.validarRegistro → ClaseCapValidar.validarTotalIgualDebeHaber, clave `validTotalIgualDebe`); el backend hace la misma comprobación en _grabarCompra, y
 c) el Timbrado N° escrito (si el tipo de comprobante lo lleva) está vigente en la Fecha de la compra: la Fecha de la compra no puede estar vacía ni ser NULL, no puede ser anterior a la Fecha de inicio de vigencia del timbrado ni posterior a su Fecha de fin de vigencia (con la Fecha de fin vacía o NULL se considera el 31/12/2099). NOTA (24-dic-2026): la vigencia se comprueba con ClaseTimbradosComun.esVigenteEnFecha en ClaseCompras._grabarCompra (clave `comErrTimbradoNoVigente`) y el backend valida lo mismo con TIM_FECINI y TIM_FECFIN
 
 Si por algún motivo no se pudo grabar, se mostrará una ventana popup con el mensaje de error respectivo

@@ -11,6 +11,7 @@ import '../temas/temas.dart';
 import '../utilitarios/formatos.dart';
 import '../validaciones/cap_validar.dart';
 import '../varios/listas.dart';
+import 'combo_por_letra.dart';
 import 'dialogo_buscar_asistido.dart';
 import 'ventana_mensaje.dart';
 
@@ -1129,41 +1130,54 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   // ── Lista (dropdown) ─────────────────────────────────────────────────────
 
+  /// Elige un valor del combo: por el propio dropdown o por la letra pulsada (regla 35 de 00_03_01_ABMs, ClaseComboPorLetra). El foco avanza solo cuando lo pide el combo: al elegir
+  /// del dropdown o cuando la letra identificaba a una sola opción; al recorrer con la misma letra las opciones que empiezan igual el foco se queda en el combo para poder seguir ciclando.
+  void _elegirDeLista(String sNuevo, {required bool bAvanzarFoco}) {
+    widget.funcAlCambiar(sNuevo);
+    if (!bAvanzarFoco) return;
+    // Al elegir del dropdown, el foco vuelve a este campo. Esperar un
+    // frame (para que el dropdown termine de cerrarse) y avanzar.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      oFoco.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) oFoco.nextFocus();
+      });
+    });
+  }
+
   Widget _construirLista(BuildContext oContexto) {
     final List<String> listOpciones = widget.oCampo.listOpciones ?? <String>[];
     final List<String> listValores  = widget.oCampo.listValores  ?? listOpciones;
-    return DropdownButtonFormField<String> (
-      key          : ValueKey<String> ('${widget.oCampo.sClave}_${widget.sValor}'),
-      initialValue : listValores.contains(widget.sValor) ? widget.sValor : null,
-      isExpanded   : true,
-      isDense      : true,
-      iconSize     : 20,
-      focusNode    : oFoco,
-      style        : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
-      decoration   : _getDecoracion(oContexto, bLista: true),
-      items: <DropdownMenuItem<String>>[
-        for (int i = 0; i < listOpciones.length; i++)
-          DropdownMenuItem<String>(
-            value : listValores[i],
-            child : Text(listOpciones[i],
-                style: _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto))),
-          ),
-      ],
-      onChanged: widget.bHabilitado
-          ? (String? sNuevo) {
-              if (sNuevo == null) return;
-              widget.funcAlCambiar(sNuevo);
-              // Al elegir del dropdown, el foco vuelve a este campo. Esperar un
-              // frame (para que el dropdown termine de cerrarse) y avanzar.
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) return;
-                oFoco.requestFocus();
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) oFoco.nextFocus();
-                });
-              });
-            }
-          : null,
+    return ClaseComboPorLetra(
+      bHabilitado  : widget.bHabilitado,
+      listOpciones : listOpciones,
+      listValores  : listValores,
+      funcAlElegir : (String sValor, bool bAvanzarFoco) => _elegirDeLista(sValor, bAvanzarFoco: bAvanzarFoco),
+      oCombo       : DropdownButtonFormField<String> (
+        key          : ValueKey<String> ('${widget.oCampo.sClave}_${widget.sValor}'),
+        initialValue : listValores.contains(widget.sValor) ? widget.sValor : null,
+        isExpanded   : true,
+        isDense      : true,
+        iconSize     : 20,
+        focusNode    : oFoco,
+        style        : _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto)),
+        decoration   : _getDecoracion(oContexto, bLista: true),
+        items: <DropdownMenuItem<String>>[
+          for (int i = 0; i < listOpciones.length; i++)
+            DropdownMenuItem<String>(
+              value : listValores[i],
+              child : Text(listOpciones[i],
+                  style: _estiloTexto(oContexto, ClaseGenEstilosTexto.textoCampo(oContexto))),
+            ),
+        ],
+        onChanged: widget.bHabilitado
+            ? (String? sNuevo) {
+                if (sNuevo == null) return;
+                _elegirDeLista(sNuevo, bAvanzarFoco: true);
+              }
+            : null,
+      ),
     );
 
   }

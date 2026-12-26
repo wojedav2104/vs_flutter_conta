@@ -29,6 +29,6 @@ Grupo 3: Resolución 90/2021
 
 Validación: La venta solamente se grabará si:
 a) la suma de la columna del Debe es exactamente igual a la suma de la columna del Haber, y
-b) "Enviar a Marangatú" es No o "Total del comprobante" es igual a la suma de la columna del Debe
+b) "Enviar a Marangatú" es No o "Total del comprobante" es igual a la suma de la columna del Debe y a la suma de la columna del Haber (si hay diferencias, no se graba). NOTA (26-dic-2026): el Total del comprobante se compara con las dos sumas (ClaseVentasLogica.validarRegistro → ClaseCapValidar.validarTotalIgualDebeHaber, clave `validTotalIgualDebe`)
 
 Si por algún motivo no se pudo grabar, se mostrará una ventana popup con el mensaje de error respectivo

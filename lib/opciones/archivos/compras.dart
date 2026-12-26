@@ -32,6 +32,10 @@ import 'compras_logica.dart';
 /// campo vacío, ENTER lista los timbrados activos del proveedor elegido que están vigentes en la Fecha de la compra, y al escribir el número (o elegirlo de la lista) se copian la
 /// vigencia desde y hasta del timbrado del proveedor.
 ///
+/// Al backend (POST /api/conta/compras) los registros de tablas relacionadas viajan SIEMPRE por su IDENTIFICADOR, nunca por un código ni por un nombre: la sucursal, el
+/// proveedor, el tipo de documento, el timbrado y la cuenta de cada fila del detalle. Los identificadores los resuelve _grabarCompra con las cachés de la pantalla
+/// (_lstSucursales, _oProveedores, _lstTiposDocCompra y _lstTimbradosProveedor) y con la cuenta resuelta del Plan (oCuenta).
+///
 /// Las cuentas del detalle usan el Plan de Cuentas del ejercicio y la sucursal de la cabecera igual que Asientos (ClasePlanCuentasAsistido): búsqueda asistida en árbol, resolución
 /// al salir de la celda y aviso si la cuenta no es asentable.
 class ClaseCompras extends StatefulWidget {
@@ -52,10 +56,8 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
   final AuthService _oAuthService = AuthService();
   late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
 
-  /// Plan de cuentas del detalle: el mismo objeto de todas las pantallas que piden una cuenta. Las filas de Compras no traen la columna oculta cuentaId, por eso
-  /// bConCuentaId va en false.
+  /// Plan de cuentas del detalle: el mismo objeto de todas las pantallas que piden una cuenta.
   late final ClasePlanCuentasAsistido _oPlanCuentas = ClasePlanCuentasAsistido(
-    bConCuentaId  : false,
     funcAvisar    : _avisarCuentaNoAsentable,
     funcIdioma    : getIdioma,
     oContaService : _oContaService,
@@ -71,10 +73,13 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
   late final List<ClaseCampoAbm>        listCamposDetalle;
   List<Map<String, dynamic>>           listRegistros = <Map<String, dynamic>>[];
 
-  /// Sucursales y timbrados de proveedores del servidor: alimentan las búsquedas asistidas y los datos que se copian a la cabecera (la etiqueta 'Código - Nombre' de la sucursal, la
-  /// del proveedor, su tipo de identificación, su identificación y la vigencia del Timbrado N°). Los proveedores viven en _oProveedores.
+  /// Sucursales, timbrados de proveedores y tipos de documento de compras del servidor: alimentan las búsquedas asistidas y los datos que se copian a la cabecera (la etiqueta
+  /// 'Código - Nombre' de la sucursal, la del proveedor, su tipo de identificación, su identificación y la vigencia del Timbrado N°). Los proveedores viven en _oProveedores.
+  /// _lstTiposDocCompra es la tabla relacionada del campo Tipo de comprobante (DOC_COMPRAS): código del frente ('01'..'18') → identificador (DOC_IDENTI), que es lo que viaja al
+  /// backend.
   List<Map<String, dynamic>> _lstSucursales         = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _lstTimbradosProveedor = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _lstTiposDocCompra     = <Map<String, dynamic>>[];
 
   bool _bCargado = false;
 
@@ -89,10 +94,12 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       _oContaService.listarSucursales(),
       _oContaService.listarProveedores(),
       _oContaService.listarTimbradosProveedores(),
+      _oContaService.listarTiposDocCompra(),
     ]);
     _lstSucursales                = listRespuestas[0];
     _oProveedores.lstProveedores  = listRespuestas[1];
     _lstTimbradosProveedor        = listRespuestas[2];
+    _lstTiposDocCompra            = listRespuestas[3];
     final String sIdioma = getIdioma();
     listCamposCabecera = ClaseComprasCampos.crearCamposCabecera(
       funcAgregarProveedor  : _agregarProveedor,
@@ -100,6 +107,7 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       funcBuscarProveedores : _buscarProveedores,
       funcBuscarSucursales  : _buscarSucursales,
       funcBuscarTimbrados   : _buscarTimbrados,
+      funcComentario        : _comentarCompra,
       sEjercicio            : ClaseFechas.getAnoMaximo().toString(),
       sIdioma               : sIdioma,
       sSucursal             : _getSucursalPorDefecto(),
@@ -136,6 +144,17 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
   /// Proveedor del servidor por su código (null si no existe): la caché y las reglas viven en ClaseProveedoresAsistido ('codigo' es el id de la búsqueda en Compras).
   Map<String, dynamic>? _getProveedorPorCodigo(String sCodigo) =>
       _oProveedores.getProveedor(sCodigo, sClaveId: 'codigo');
+
+  /// Identificador (DOC_IDENTI) del tipo de documento de compras con ese código del frente ('01'..'18'); 0 si no está en la lista del servidor. Al backend la compra viaja con
+  /// este identificador, nunca con el código.
+  int _getTipoDocumentoId(String sCodigo) {
+    final String sClave = sCodigo.trim();
+    if (sClave.isEmpty) return 0;
+    for (final Map<String, dynamic> o in _lstTiposDocCompra) {
+      if ((o['codigo'] ?? '').toString().trim() == sClave) return (o['identificador'] as num?)?.toInt() ?? 0;
+    }
+    return 0;
+  }
 
   /// Timbrado activo del proveedor con ese número (null si no existe). Es el mismo criterio que usa el backend al grabar.
   Map<String, dynamic>? _getTimbrado(String sCodigoProveedor, String sNumeroTimbrado) {
@@ -174,6 +193,7 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
     return ClaseFormularioCabeceraDetalle(
       funcActualizarCampos : _actualizarCampos,
       funcAlPerderFoco     : _alPerderFocoCampo,
+      funcAlTocarPestana   : _alTocarPestana,
       funcBorrar           : _borrarCompra,
       funcGrabar           : _grabarCompra,
       funcValidarRegistro  : _validarRegistro,
@@ -208,6 +228,22 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
   /// Transformación de la cabecera al salir de un campo: el Ejercicio tecleado con 2 dígitos se completa al año de 4 dígitos ('26' → '2026'); los demás campos no cambian.
   String? _alPerderFocoCampo(String sClave, String sValor, Map<String, String> mapValores) =>
       (sClave == 'ejercicio') ? funcCompletarEjercicio(sValor) : null;
+
+  /// Comentario por defecto de la compra (regla 32 de 00_03_01_ABMs): el campo Comentarios sale vacío o con el texto de la regla; en los dos casos se recalcula con el NOMBRE
+  /// del proveedor (%P, no 'Código - Nombre'), el N° de comprobante (%N) y la Fecha de la compra (%D) de mapValores ('Nuestra compra a %P según comprobante N° %N de fecha
+  /// %D', regla en ClaseComprasLogica.comentarioPorDefecto) y, si falta alguno de los tres datos, el texto de la regla se borra. El comentario escrito por el usuario nunca se
+  /// pisa. La llaman los campos Fecha, N° de comprobante y Proveedor al salir del campo (funcAlPerderFocoCampos, solo si el usuario cambió el valor: el comentario está al día
+  /// en el instante en que cambia uno de los tres datos) y el clic en la ficha de la pestaña Detalles (_alTocarPestana).
+  Map<String, String>? _comentarCompra(Map<String, String> mapValores) {
+    final Map<String, dynamic>? oProveedor = _getProveedorPorCodigo((mapValores['proveedorCodigo'] ?? '').trim());
+    final String sProveedor = (oProveedor == null) ? '' : (oProveedor['nombre'] ?? '').toString();
+    return ClaseComprasLogica.comentarioPorDefecto(mapValores, sProveedor, getIdioma());
+  }
+
+  /// Clic en la ficha de una pestaña (regla 32 de 00_03_01_ABMs): al abrir la pestaña Detalles se aplica la misma regla del comentario por defecto (_comentarCompra), así el
+  /// texto se escribe aunque el usuario vaya directo a Detalles. En modo consulta (campos deshabilitados) no se escribe nada.
+  Map<String, String>? _alTocarPestana(String sGrupo, Map<String, String> mapValores, bool bModoEdicion) =>
+      (!bModoEdicion || sGrupo != 'comDetalles') ? null : _comentarCompra(mapValores);
 
   // ── Búsquedas asistidas de la cabecera (Sucursal, Proveedor y Timbrado del proveedor) ────────────────────
 
@@ -410,9 +446,11 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
 
   // ── Grabación y borrado ──────────────────────────────────────────────────
 
-  /// Graba la compra en el backend. Antes de enviar se validan la sucursal, el proveedor y el timbrado contra los datos cargados (el timbrado tiene que existir activo para el
-  /// proveedor y estar vigente en la Fecha de la compra: con la fecha vacía o NULL ningún timbrado es elegible y la compra no se graba) y cada fila del detalle contra el Plan asentable
-  /// del ejercicio y la sucursal (la cuenta que no existe o no es asentable se informa como "Fila N: …" y no se envía nada). Al grabar OK se recarga la lista desde el servidor.
+  /// Graba la compra en el backend. Antes de enviar se validan la sucursal, el tipo de documento, el proveedor y el timbrado contra los datos cargados (el timbrado tiene que
+  /// existir activo para el proveedor y estar vigente en la Fecha de la compra: con la fecha vacía o NULL ningún timbrado es elegible y la compra no se graba) y cada fila del detalle
+  /// contra el Plan asentable del ejercicio y la sucursal (la cuenta que no existe o no es asentable se informa como "Fila N: …" y no se envía nada). Al servidor viajan los
+  /// IDENTIFICADORES de los registros relacionados (sucursal, proveedor, tipo de documento, timbrado y cuenta de cada fila), nunca códigos ni nombres. Al grabar OK se recarga la
+  /// lista desde el servidor.
   Future<String?> _grabarCompra(Map<String, dynamic> oRegistro) async {
     final String sIdioma = getIdioma();
     // El Ejercicio se normaliza igual que en la pantalla ('26' → '2026'): el año que viaja al backend siempre tiene 4 dígitos.
@@ -425,14 +463,28 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
     final Map<String, dynamic>? oSucursal = _getSucursalPorCodigo(sSucursalCodigo);
     if (oSucursal == null) return ClaseIdiomas.getTexto('comErrSucursalNoExiste', sIdioma);
     final int iSucursal = (oSucursal['identificador'] as num?)?.toInt() ?? 0;
+    if (iSucursal <= 0) return ClaseIdiomas.getTexto('comErrSucursalNoExiste', sIdioma);
 
     final String sProveedorCodigo = (oRegistro['proveedorCodigo'] ?? '').toString().trim();
-    if (_getProveedorPorCodigo(sProveedorCodigo) == null) return ClaseIdiomas.getTexto('comErrProveedorNoExiste', sIdioma);
+    final Map<String, dynamic>? oProveedor = _getProveedorPorCodigo(sProveedorCodigo);
+    if (oProveedor == null) return ClaseIdiomas.getTexto('comErrProveedorNoExiste', sIdioma);
+    final int iProveedor = (oProveedor['identificador'] as num?)?.toInt() ?? 0;
+    if (iProveedor <= 0) return ClaseIdiomas.getTexto('comErrProveedorNoExiste', sIdioma);
+
+    // Tipo de documento: viaja el identificador de DOC_COMPRAS (_lstTiposDocCompra trae código '01'..'18' → identificador), nunca el código. Si la lista del servidor vino
+    // vacía (la lectura del catálogo falló al abrir la pantalla) se reintenta una vez: si sigue vacía el problema es el catálogo DOC_COMPRAS de la base, no el tipo elegido.
+    if (_lstTiposDocCompra.isEmpty) _lstTiposDocCompra = await _oContaService.listarTiposDocCompra();
+    final int iTipoDocumentoId = _getTipoDocumentoId((oRegistro['tipoDocumento'] ?? '').toString());
+    if (iTipoDocumentoId <= 0) {
+      return ClaseIdiomas.getTexto(_lstTiposDocCompra.isEmpty ? 'comErrCatalogoTipoDoc' : 'comErrTipoDocNoExiste', sIdioma);
+    }
 
     // Timbrado del proveedor: si la compra lleva Timbrado N° (tipos de comprobante con máscara), el timbrado activo del proveedor tiene que estar VIGENTE en la Fecha de la compra
     // (ClaseTimbradosComun.esVigenteEnFecha: desde la Fecha de inicio inclusive y hasta la Fecha de fin inclusive; sin Fecha de fin vale hasta el 31/12/2099). Con la Fecha de la compra
-    // vacía o NULL ningún timbrado es elegible: la compra no se graba. El Timbrado N° en blanco (tipo de comprobante sin máscara) no se valida.
+    // vacía o NULL ningún timbrado es elegible: la compra no se graba. El Timbrado N° en blanco (tipo de comprobante sin máscara) no se valida y viaja 0 (sin timbrado). Al backend
+    // va el identificador del timbrado (TIM_IDENTI), nunca su número.
     final String sTimbrado = (oRegistro['timbrado'] ?? '').toString().trim();
+    int iTimbradoId = 0;
     if (sTimbrado.isNotEmpty) {
       final Map<String, dynamic>? oTimbrado = _getTimbrado(sProveedorCodigo, sTimbrado);
       if (oTimbrado == null) return ClaseIdiomas.getTexto('comErrTimbradoNoExiste', sIdioma);
@@ -440,6 +492,8 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       if (!ClaseTimbradosComun.esVigenteEnFecha(oTimbrado, fFechaCompra)) {
         return ClaseIdiomas.getTexto('comErrTimbradoNoVigente', sIdioma);
       }
+      iTimbradoId = (oTimbrado['identificador'] as num?)?.toInt() ?? 0;
+      if (iTimbradoId <= 0) return ClaseIdiomas.getTexto('comErrTimbradoNoExiste', sIdioma);
     }
 
     final List<Map<String, dynamic>> lstPlan = await _oPlanCuentas.cargarPlan(iEjercicio, iSucursal);
@@ -456,12 +510,13 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
         final Map<String, dynamic>? oCuenta = ClasePlanCuentas.buscarCuentaEnPlan(lstPlan, sCuenta, sSub);
         final String? sErrorCuenta = await _oPlanCuentas.validarCuentaEnPlan(lstPlan, oCuenta, sCuenta, sSub, sIdioma);
         if (sErrorCuenta != null) return ClaseCapValidar.funcMensajeFila(sIdioma, iFila, sErrorCuenta);
-        mapFila['subcuenta'] = sSub;
-        listDetalles.add(ClaseComprasDatos.detalleGrabar(mapFila));
+        // validarCuentaEnPlan devolvió null: la cuenta existe en el Plan (oCuenta no es null). La fila viaja con el identificador de la cuenta (cuenta), como en Asientos.
+        listDetalles.add(ClaseComprasDatos.detalleGrabar(mapFila, oCuenta!));
       }
     }
 
-    final String? sError = await _oContaService.grabarCompra(ClaseComprasDatos.cuerpoGrabar(oRegistro, iEjercicio, listDetalles));
+    final String? sError = await _oContaService.grabarCompra(
+        ClaseComprasDatos.cuerpoGrabar(oRegistro, iEjercicio, iSucursal, iProveedor, iTipoDocumentoId, iTimbradoId, listDetalles));
     if (sError == null) await _cargarCompras();
     return sError;
   }

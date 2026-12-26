@@ -13,7 +13,8 @@ import '../../generales/validaciones/cap_validar.dart';
 ///
 /// Detalle: Cuenta N° (asistida escribible: se escribe el número y se resuelve al salir, o ENTER/tap con la celda vacía abre la búsqueda), Subc. (carácter, 5, igual que en
 /// Compras: solo dígitos entre 0 y 9, se completa con ceros a la izquierda al salir de la celda y se valida entre 00001 y 99999), Nombre de la cuenta (deshabilitado, lo completa
-/// la cuenta), Debe, Haber y Concepto (columna expansible). El ID de la cuenta (cuentaId) viaja al backend en una columna oculta.
+/// la cuenta), Debe, Haber y Concepto (columna expansible). Al backend la fila viaja con el identificador de la cuenta (lo aporta la cuenta resuelta del Plan: ver
+/// ClaseAsientosDatos.detalleGrabar), nunca con el número.
 abstract final class ClaseAsientosCampos {
 
   /// Cabecera. Recibe los valores por defecto del ejercicio y de la sucursal (los del encabezado de la pantalla) y la búsqueda asistida de sucursales.
@@ -108,7 +109,7 @@ abstract final class ClaseAsientosCampos {
         funcBuscarAsistida   : funcBuscarCuentas,
         funcResolverAsistida : funcResolverCuenta,
         iAnchoCaracteres     : 16,
-        listClavesLimpieza   : const <String>['subcuenta', 'nombreCuenta', 'cuentaId'],
+        listClavesLimpieza   : const <String>['subcuenta', 'nombreCuenta'],
         oTipo                : EnumTipoCampoAbm.texto,
         sClave               : 'cuenta',
         sEtiqueta            : ClaseIdiomas.getTexto('detCuenta', sIdioma),
@@ -160,17 +161,6 @@ abstract final class ClaseAsientosCampos {
         sClave            : 'concepto',
         sEtiqueta         : ClaseIdiomas.getTexto('detConcepto', sIdioma),
         sHint             : ClaseIdiomas.getTexto('detHintConcepto', sIdioma),
-      ),
-
-      // Columna oculta: transporta el IDENTIFICADOR de la cuenta al backend (la existencia de un registro siempre se valida por identificador, jamás por el número).
-      ClaseCampoAbm(
-        bEnGrilla             : false,
-        bOculto               : true,
-        bSiempreDeshabilitado : true,
-        iAnchoCaracteres      : 10,
-        oTipo                 : EnumTipoCampoAbm.texto,
-        sClave                : 'cuentaId',
-        sEtiqueta             : 'ID de la cuenta',
       ),
     ];
 

@@ -70,11 +70,15 @@ abstract final class ClaseIdiomasCompras {
     'comTipoDoc18'            : 'Entrada a espectáculos públicos',
     // ── Validaciones cruzadas ────────────────────────────────────────────
     'comErrorNumeroFormato'   : 'El formato del N° de documento no es válido para el Tipo de documento seleccionado',
+    'comErrCatalogoTipoDoc'   : 'No se pudo leer la lista de tipos de documento del servidor',
+    'comErrTipoDocNoExiste'   : 'El tipo de documento no existe',
     'comErrSucursalNoExiste'  : 'La sucursal no existe',
     'comErrProveedorNoExiste' : 'El proveedor no existe',
     'comErrTimbradoNoExiste'  : 'El Timbrado N° no existe para este proveedor',
     'comErrTimbradoNoVigente' : 'El Timbrado N° no está vigente en la Fecha de la compra',
     'comFaltaProveedorFecha'  : 'Escribe primero el Proveedor y la Fecha de la compra',
+    // ── Comentario por defecto (se escribe al abrir la pestaña Detalles; %P nombre del proveedor, %N N° de comprobante, %D Fecha de la compra) ──
+    'comComentarioCompra'     : 'Nuestra compra a %P según comprobante N° %N de fecha %D',
     // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ──────
     'comGrillaCuotas'             : 'Cuotas',
     'comGrillaEjercicio'          : 'Ejercicio',
@@ -157,11 +161,15 @@ abstract final class ClaseIdiomasCompras {
     'comTipoDoc18'            : 'Entrée à des spectacles publics',
     // ── Validations croisées ─────────────────────────────────────────────
     'comErrorNumeroFormato'   : 'Le format du N° de document n\'est pas valide pour le type de document sélectionné',
+    'comErrCatalogoTipoDoc'   : 'Impossible de lire la liste des types de document du serveur',
+    'comErrTipoDocNoExiste'   : 'Le type de document n\'existe pas',
     'comErrSucursalNoExiste'  : 'La succursale n\'existe pas',
     'comErrProveedorNoExiste' : 'Le fournisseur n\'existe pas',
     'comErrTimbradoNoExiste'  : 'Le n° de timbrado n\'existe pas pour ce fournisseur',
     'comErrTimbradoNoVigente' : 'Le n° de timbrado n\'est pas valide à la Date de l\'achat',
     'comFaltaProveedorFecha'  : 'Saisis d\'abord le Fournisseur et la Date de l\'achat',
+    // ── Commentaire par défaut (écrit à l'ouverture de l'onglet Détails ; %P nom du fournisseur, %N N° du justificatif, %D Date de l'achat) ──
+    'comComentarioCompra'     : 'Notre achat à %P selon le justificatif N° %N en date du %D',
     // ── Titres de la grille latérale de registres (sEtiquetaGrilla) ──────
     'comGrillaCuotas'             : 'Versements',
     'comGrillaEjercicio'          : 'Exercice',

@@ -1,8 +1,9 @@
 /// Ubicación del registro recién grabado dentro de la lista que el padre recargó desde el backend.
 ///
-/// Regla UI/UX: después de grabar, el formulario (ABM o Cabecera/Detalle) debe mostrar el registro que se agregó o se modificó, no el primero de la lista. El formulario
-/// guarda la PK compuesta del registro grabado y el conjunto de PKs que había antes de grabar; con eso ubica el registro en la lista nueva, sin que el padre tenga que
-/// informar nada más.
+/// Regla UI/UX: después de grabar, el formulario (ABM o Cabecera/Detalle) muestra el registro que se agregó o se modificó, no el primero de la lista, mientras está la ventana
+/// de "grabación exitosa" (tras un ALTA el formulario queda como si se hubiera hecho clic en Agregar y Cancelar vuelve a este registro; regla 34 de 00_03_01_ABMs). El
+/// formulario guarda la PK compuesta del registro grabado y el conjunto de PKs que había antes de grabar; con eso ubica el registro en la lista nueva, sin que el padre tenga
+/// que informar nada más.
 abstract final class ClaseRegistroGrabado {
 
   /// Clave única 'servidor|identificador' de un registro (cadena vacía si no tiene PK o si el identificador es 0: registro todavía no grabado).

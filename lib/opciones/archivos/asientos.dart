@@ -23,7 +23,7 @@ import 'asientos_logica.dart';
 ///
 /// El Plan de cuentas del ejercicio + sucursal de la cabecera lo maneja ClasePlanCuentasAsistido (lib/generales/modelos/plan_cuentas_asistido.dart), igual que las demás
 /// pantallas que piden una cuenta: búsqueda asistida de la Cuenta N° con todo el Plan en árbol (las no asentables en gris y sin poder elegirse), búsqueda de la Subc.,
-/// resolución al salir de la celda (completa la subcuenta, el nombre y el ID; avisa si la cuenta no es asentable) y validación al grabar.
+/// resolución al salir de la celda (completa la subcuenta y el nombre; avisa si la cuenta no es asentable) y validación al grabar.
 class ClaseAsientos extends StatefulWidget {
 
   const ClaseAsientos({
@@ -117,22 +117,26 @@ class ClaseEstadoAsientos extends State<ClaseAsientos> {
       );
     }
     return ClaseFormularioCabeceraDetalle(
-      funcActualizarCampos : _actualizarCampos,
-      funcAlPerderFoco     : _alPerderFocoCampo,
-      funcBorrar           : _borrarAsiento,
-      funcGrabar           : _grabarAsiento,
-      funcValidarRegistro  : _validarRegistro,
-      listCamposCabecera   : listCamposCabecera,
-      listCamposDetalle    : listCamposDetalle,
-      listRegistros        : listRegistros,
-      oPreferencias        : widget.oPreferencias,
-      sClaveCampoAlPie     : 'comentarios',
-      sTitulo              : ClaseIdiomas.getTexto('menuAsientos', getIdioma()),
+      funcActualizarCampos  : _actualizarCampos,
+      funcAlPerderFoco      : _alPerderFocoCampo,
+      funcBorrar            : _borrarAsiento,
+      funcGrabar            : _grabarAsiento,
+      funcRegistroBloqueado : _registroBloqueado,
+      funcValidarRegistro   : _validarRegistro,
+      listCamposCabecera    : listCamposCabecera,
+      listCamposDetalle     : listCamposDetalle,
+      listRegistros         : listRegistros,
+      oPreferencias         : widget.oPreferencias,
+      sClaveCampoAlPie      : 'comentarios',
+      sTitulo               : ClaseIdiomas.getTexto('menuAsientos', getIdioma()),
     );
   }
 
   String? _validarRegistro(Map<String, dynamic> oRegistro) =>
       ClaseAsientosLogica.validarRegistro(oRegistro, getIdioma());
+
+  /// true si el asiento es el de una compra (lo marca el backend con 'bloqueado'): en Asientos no se modifica ni se borra, se cambia o se borra la compra, que al grabar rehace su asiento.
+  bool _registroBloqueado(Map<String, dynamic> oRegistro) => oRegistro['bloqueado'] == true;
 
   /// Transformación de la cabecera al salir de un campo: el Ejercicio tecleado con 2 dígitos se completa al año de 4 dígitos ('26' → '2026'); los demás campos no cambian.
   String? _alPerderFocoCampo(String sClave, String sValor, Map<String, String> mapValores) =>

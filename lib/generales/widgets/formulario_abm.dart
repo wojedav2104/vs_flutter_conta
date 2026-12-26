@@ -240,6 +240,10 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   Future<void> grabar() async {
     final String sIdioma = getIdioma();
 
+    // Regla 34 de 00_03_01_ABMs: solo el ALTA (Agregar) deja el formulario listo para cargar el registro siguiente al terminar la grabación; al modificar se vuelve al modo
+    // consulta mostrando el registro modificado, como siempre.
+    final bool bAlta = iRegistro < 0;
+
     // 0) Ceros a la izquierda ANTES de validar (regla de la subcuenta:
     //    '1' → '00001' y recién entonces se valida como de 5 dígitos).
     //    También los campos con máscara de varios grupos (ej: '999-999-9999999') completan el último grupo con ceros a la izquierda ('001-002-3' → '001-002-0000003').
@@ -307,6 +311,12 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
     // Regla UI/UX: la ventana de "grabación exitosa" se cierra sola a los 3 segundos si el usuario no la cierra antes.
     await _mostrarInformacion(ClaseIdiomas.getTexto('grabacionExitosa', sIdioma), iSegundosAutoCierre : 3);
 
+    // Regla 34 de 00_03_01_ABMs: tras un ALTA exitosa el formulario queda EXACTAMENTE como si el usuario hubiera hecho clic en Agregar (campos vacíos con sus valores por
+    // defecto y habilitados, Agregar/Borrar/Modificar/Encontrar/Fin deshabilitados, Grabar y Cancelar habilitados y el foco en sFocoInicial o en el primer campo habilitado),
+    // así carga el registro siguiente sin volver a tocar el botón; el modo edición se abandona solo con Cancelar, que vuelve a mostrar el registro recién grabado
+    // (iRegistroAnterior). En las tablas de un solo registro (Empresa, Configuración) el botón Agregar ya está deshabilitado (bTablaUnSoloRegistro) y no se hace nada.
+    if (mounted && bAlta && _getPuedeSeguirAgregando()) agregar();
+
   }
 
   Future<void> encontrar() async {
@@ -335,8 +345,9 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
     });
   }
 
-  /// Deja seleccionado el registro recién grabado dentro de la lista que recargó el padre (regla UI/UX: tras grabar se muestra el registro agregado o modificado, no el
-  /// primero). Si no se encuentra (ej: la recarga de la lista falló), se cierra la edición sin selección, como antes.
+  /// Deja seleccionado el registro recién grabado dentro de la lista que recargó el padre (regla UI/UX: mientras está la ventana de "grabación exitosa" se ve el registro
+  /// agregado o modificado, no el primero). Si no se encuentra (ej: la recarga de la lista falló), se cierra la edición sin selección, como antes. Tras un ALTA ese índice
+  /// queda como iRegistroAnterior: agregar() (regla 34 de 00_03_01_ABMs) vacía el formulario para el registro siguiente y Cancelar vuelve a este.
   void _seleccionarGrabado(Map<String, dynamic> mapGrabar, Set<String> setPksAntes) {
     final int iIndice = ClaseRegistroGrabado.indiceGrabado(widget.listRegistros, mapGrabar, setPksAntes);
     iRegistroAnterior = -1;
@@ -380,6 +391,10 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   }
 
   // ── Botonera ─────────────────────────────────────────────────────────────
+
+  /// true si el botón Agregar está habilitado en modo consulta (la MISMA condición de _getBotonesHabilitados): las tablas de un solo registro (Empresa, Configuración) no
+  /// ofrecen Agregar cuando ya tienen su registro. Lo usa grabar() para dejar el formulario listo para el registro siguiente (regla 34 de 00_03_01_ABMs).
+  bool _getPuedeSeguirAgregando() => !(widget.bTablaUnSoloRegistro && widget.listRegistros.isNotEmpty);
 
   Set<EnumBotonAbm> _getBotonesHabilitados() {
     return <EnumBotonAbm>{
@@ -444,6 +459,7 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   Widget build(BuildContext oContexto) {
 
     return ClaseAndamiajeAbm(
+      bModoEdicion    : bModoEdicion,
       funcAlClicar    : _alClicarBoton,
       funcSeleccionar : seleccionar,
       iRegistro       : iRegistro,

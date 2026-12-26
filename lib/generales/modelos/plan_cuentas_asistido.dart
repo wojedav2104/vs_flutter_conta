@@ -20,12 +20,8 @@ class ClasePlanCuentasAsistido {
   ClasePlanCuentasAsistido({
     required this.funcIdioma,
     required this.oContaService,
-    this.bConCuentaId = true,
     this.funcAvisar,
   });
-
-  /// true cuando las filas del formulario tienen la columna oculta cuentaId (Asientos): la resolución y la búsqueda la completan.
-  final bool bConCuentaId;
 
   /// Ventana de aviso al usuario cuando la cuenta o la subcuenta escrita no es asentable: la pantalla la arma con su contexto. Null en las pantallas que no resuelven celdas.
   final Future<void> Function(String sMensaje)? funcAvisar;
@@ -102,7 +98,7 @@ class ClasePlanCuentasAsistido {
   // ── Búsqueda asistida (ENTER o tap con la celda vacía) ────────────────────
 
   /// Opciones de la búsqueda asistida de la Cuenta N°: TODO el Plan del ejercicio y la sucursal en orden de árbol, con las cuentas no asentables en gris y sin poder elegirse.
-  /// El id de cada opción es el número de cuenta (lo que se ve en la celda) y las claves adicionales completan la subcuenta, el nombre y el ID. Sin Plan (sin ejercicio,
+  /// El id de cada opción es el número de cuenta (lo que se ve en la celda) y las claves adicionales completan la subcuenta y el nombre. Sin Plan (sin ejercicio,
   /// sucursal no encontrada o backend sin datos) devuelve null. [funcCrearOpcion] reemplaza la opción por defecto (Cuentas Asignadas guarda el identificador como id) y
   /// [funcIncluir] descarta filas del Plan.
   Future<List<Map<String, String>>?> buscarCuentas(
@@ -135,7 +131,7 @@ class ClasePlanCuentasAsistido {
 
   /// Opción de búsqueda a partir de una fila del Plan. La presentación en árbol y el estado deshabilitado de las cuentas no asentables los agrega ClasePlanCuentas.getOpciones.
   Map<String, String> _crearOpcionCuenta(Map<String, dynamic> oCuenta) {
-    final Map<String, String> mapFila = ClasePlanCuentas.mapFilaDesdePlan(oCuenta, bConCuentaId: bConCuentaId);
+    final Map<String, String> mapFila = ClasePlanCuentas.mapFilaDesdePlan(oCuenta);
     return <String, String>{
       ...mapFila,
       'id'       : mapFila['cuenta'] ?? '',
@@ -177,11 +173,11 @@ class ClasePlanCuentasAsistido {
     await funcAvisar!(sError);
   }
 
-  /// Resolución de la Cuenta N° escrita en una fila: completa el número de cuenta, la subcuenta, el nombre y (si la pantalla lo usa) el ID desde el Plan asentable. Si la cuenta
-  /// no existe o no es asentable se muestra una ventana de aviso, se limpian la subcuenta cargada (era de la cuenta anterior), el nombre y el ID, y el resultado lleva
-  /// bError = true para que la celda conserve el foco y el usuario corrija el número de cuenta allí mismo. Las cuentas asentables nunca tienen subcuenta: si la cuenta es
-  /// asentable, la Subc. que hubiera escrita se borra en silencio. Si la cuenta existe pero tiene varias subcuentas (o la Subc. cargada no corresponde a la nueva cuenta) no se
-  /// avisa nada: se limpian en silencio la subcuenta, el nombre y el ID y el foco sigue su avance normal hasta la celda Subc. para que el usuario escriba allí el número.
+  /// Resolución de la Cuenta N° escrita en una fila: completa el número de cuenta, la subcuenta y el nombre desde el Plan asentable. Si la cuenta no existe o no es asentable se
+  /// muestra una ventana de aviso, se limpian la subcuenta cargada (era de la cuenta anterior) y el nombre, y el resultado lleva bError = true para que la celda conserve el foco
+  /// y el usuario corrija el número de cuenta allí mismo. Las cuentas asentables nunca tienen subcuenta: si la cuenta es asentable, la Subc. que hubiera escrita se borra en
+  /// silencio. Si la cuenta existe pero tiene varias subcuentas (o la Subc. cargada no corresponde a la nueva cuenta) no se avisa nada: se limpian en silencio la subcuenta y el
+  /// nombre y el foco sigue su avance normal hasta la celda Subc. para que el usuario escriba allí el número.
   Future<ClaseResolucionAsistida?> resolverCuenta(Map<String, String> mapValores, String sTexto) async {
     final int iEjercicio = getEjercicioDe(mapValores);
     final int iSucursal  = await getSucursalDe(mapValores);
@@ -195,7 +191,7 @@ class ClasePlanCuentasAsistido {
     }
     if (oCuenta == null) {
       final Map<String, String> mapLimpieza = <String, String>{
-        ...ClasePlanCuentas.getMapSinCuenta(bConCuentaId: bConCuentaId),
+        ...ClasePlanCuentas.getMapSinCuenta(),
         'subcuenta': '',
       };
       if (ClasePlanCuentas.getCuentaEnPlan(lstPlan, sTexto)) {
@@ -206,28 +202,28 @@ class ClasePlanCuentasAsistido {
       return ClaseResolucionAsistida(bError: true, mapCambios: mapLimpieza);
     }
     // Cuenta asentable: mapFilaDesdePlan trae la subcuenta vacía, así que la Subc. escrita se borra en silencio (no se valida).
-    return ClaseResolucionAsistida(mapCambios: ClasePlanCuentas.mapFilaDesdePlan(oCuenta, bConCuentaId: bConCuentaId));
+    return ClaseResolucionAsistida(mapCambios: ClasePlanCuentas.mapFilaDesdePlan(oCuenta));
   }
 
-  /// Resolución de la Subc. escrita en una fila: valida que existan el número de la cuenta y el de la subcuenta y completa el nombre y (si la pantalla lo usa) el ID de la
-  /// cuenta. Si la cuenta es asentable (nunca tiene subcuenta) la Subc. escrita se borra en silencio, sin ventana de aviso: la cuenta asentable no se valida contra la
-  /// subcuenta. Si la subcuenta no está en la cuenta del Plan se muestra una ventana de aviso y se limpian el nombre y el ID; el resultado lleva bError = true para que la celda
-  /// conserve el foco y el usuario corrija la subcuenta allí mismo.
+  /// Resolución de la Subc. escrita en una fila: valida que existan el número de la cuenta y el de la subcuenta y completa el nombre de la cuenta. Si la cuenta es asentable
+  /// (nunca tiene subcuenta) la Subc. escrita se borra en silencio, sin ventana de aviso: la cuenta asentable no se valida contra la subcuenta. Si la subcuenta no está en la
+  /// cuenta del Plan se muestra una ventana de aviso y se limpia el nombre; el resultado lleva bError = true para que la celda conserve el foco y el usuario corrija la subcuenta
+  /// allí mismo.
   Future<ClaseResolucionAsistida?> resolverSubcuenta(Map<String, String> mapValores, String sTexto) async {
     final int iEjercicio = getEjercicioDe(mapValores);
     final int iSucursal  = await getSucursalDe(mapValores);
     final String sCuenta = (mapValores['cuenta'] ?? '').trim();
     if (iEjercicio <= 0 || iSucursal <= 0 || sCuenta.isEmpty) {
-      return ClaseResolucionAsistida(mapCambios: ClasePlanCuentas.getMapSinCuenta(bConCuentaId: bConCuentaId));
+      return ClaseResolucionAsistida(mapCambios: ClasePlanCuentas.getMapSinCuenta());
     }
     final List<Map<String, dynamic>> lstPlan = await cargarPlan(iEjercicio, iSucursal);
     // Con una cuenta asentable, buscarCuentaEnPlan devuelve la fila de la cuenta (subcuenta vacía): la Subc. escrita se borra y no se valida.
     final Map<String, dynamic>? oCuenta = ClasePlanCuentas.buscarCuentaEnPlan(lstPlan, sCuenta, sTexto);
     if (oCuenta == null) {
       await _avisarCuentaNoAsentable(lstPlan, sCuenta, sTexto);
-      return ClaseResolucionAsistida(bError: true, mapCambios: ClasePlanCuentas.getMapSinCuenta(bConCuentaId: bConCuentaId));
+      return ClaseResolucionAsistida(bError: true, mapCambios: ClasePlanCuentas.getMapSinCuenta());
     }
-    return ClaseResolucionAsistida(mapCambios: ClasePlanCuentas.mapFilaDesdePlan(oCuenta, bConCuentaId: bConCuentaId));
+    return ClaseResolucionAsistida(mapCambios: ClasePlanCuentas.mapFilaDesdePlan(oCuenta));
   }
 
 }

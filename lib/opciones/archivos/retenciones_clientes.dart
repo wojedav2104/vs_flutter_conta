@@ -45,10 +45,8 @@ class ClaseEstadoRetencionesClientes extends State<ClaseRetencionesClientes> {
   final AuthService _oAuthService = AuthService();
   late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
 
-  /// Plan de cuentas del detalle: el mismo objeto de todas las pantallas que piden una cuenta. Las filas de Retenciones no traen la columna oculta cuentaId, por eso
-  /// bConCuentaId va en false.
+  /// Plan de cuentas del detalle: el mismo objeto de todas las pantallas que piden una cuenta.
   late final ClasePlanCuentasAsistido _oPlanCuentas = ClasePlanCuentasAsistido(
-    bConCuentaId  : false,
     funcAvisar    : _avisarCuentaNoAsentable,
     funcIdioma    : getIdioma,
     oContaService : _oContaService,

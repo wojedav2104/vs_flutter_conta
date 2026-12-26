@@ -15,6 +15,7 @@ import '../temas/temas.dart';
 import '../utilitarios/formatos.dart';
 import '../validaciones/detalle_validar.dart';
 import '../widgets/campo_formulario.dart';
+import 'combo_por_letra.dart';
 import 'dialogo_buscar_asistido.dart';
 import 'ventana_mensaje.dart';
 
@@ -364,40 +365,47 @@ class ClaseGrillaDetalles extends StatelessWidget {
       case EnumTipoCampoAbm.lista:
         final List<String> listOpciones = oCampo.listOpciones ?? <String>[];
         final List<String> listValores  = oCampo.listValores  ?? listOpciones;
-        return DropdownButtonFormField<String>(
-          key          : ValueKey<String>('${oCampo.sClave}_${iFila}_$sValor'),
-          initialValue : listValores.contains(sValor) ? sValor : null,
-          isExpanded   : true,
-          // isDense en el combo (no solo en la decoración): sin él los ítems se dibujan en una caja de 48 px y la celda quedaba más alta que el resto de la fila.
-          isDense      : true,
-          style        : bHabilitado
-              ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
-                  color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
-              : ClaseGenEstilosTexto.textoCampo(oContexto),
-          decoration   : InputDecoration(
-            isDense   : true,
-            filled    : true,
-            fillColor : bHabilitado
-                ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
-                : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
-            // Alto único de las celdas (ClaseGenMedidasCampo): el relleno vertical de un combo descuenta su piso de contenido.
-            contentPadding : EdgeInsets.symmetric(
-              horizontal : ClaseGenEspacios.dEspacio08,
-              vertical   : ClaseGenMedidasCampo.getRellenoVerticalLista(oContexto),
-            ),
-            border    : const OutlineInputBorder(),
-          ),
-          items: <DropdownMenuItem<String>>[
-            for (int i = 0; i < listOpciones.length; i++)
-              DropdownMenuItem<String>(
-                value : listValores[i],
-                child : Text(listOpciones[i],
-                    style: ClaseGenEstilosTexto.textoCampo(oContexto)),
+        // Selección por letra (regla 35 de 00_03_01_ABMs): la misma de los campos de formulario, sin avanzar el foco (igual que elegir del dropdown en una celda).
+        return ClaseComboPorLetra(
+          bHabilitado  : bHabilitado,
+          listOpciones : listOpciones,
+          listValores  : listValores,
+          funcAlElegir : (String sValor, bool bAvanzarFoco) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
+          oCombo       : DropdownButtonFormField<String>(
+            key          : ValueKey<String>('${oCampo.sClave}_${iFila}_$sValor'),
+            initialValue : listValores.contains(sValor) ? sValor : null,
+            isExpanded   : true,
+            // isDense en el combo (no solo en la decoración): sin él los ítems se dibujan en una caja de 48 px y la celda quedaba más alta que el resto de la fila.
+            isDense      : true,
+            style        : bHabilitado
+                ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
+                    color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
+                : ClaseGenEstilosTexto.textoCampo(oContexto),
+            decoration   : InputDecoration(
+              isDense   : true,
+              filled    : true,
+              fillColor : bHabilitado
+                  ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
+                  : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
+              // Alto único de las celdas (ClaseGenMedidasCampo): el relleno vertical de un combo descuenta su piso de contenido.
+              contentPadding : EdgeInsets.symmetric(
+                horizontal : ClaseGenEspacios.dEspacio08,
+                vertical   : ClaseGenMedidasCampo.getRellenoVerticalLista(oContexto),
               ),
-          ],
-          onChanged: bHabilitado
-              ? (String? sNuevo) => funcAlCambiarFila(iFila, oCampo.sClave, sNuevo ?? '')
-              : null,
+              border    : const OutlineInputBorder(),
+            ),
+            items: <DropdownMenuItem<String>>[
+              for (int i = 0; i < listOpciones.length; i++)
+                DropdownMenuItem<String>(
+                  value : listValores[i],
+                  child : Text(listOpciones[i],
+                      style: ClaseGenEstilosTexto.textoCampo(oContexto)),
+                ),
+            ],
+            onChanged: bHabilitado
+                ? (String? sNuevo) => funcAlCambiarFila(iFila, oCampo.sClave, sNuevo ?? '')
+                : null,
+          ),
         );
       case EnumTipoCampoAbm.numero:
         return ClaseCeldaNumero(
@@ -1007,7 +1015,7 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
     });
   }
 
-  /// Aplica a la fila las claves adicionales que trae la opción elegida además de id y etiqueta (ej: subcuenta, nombreCuenta, cuentaId).
+  /// Aplica a la fila las claves adicionales que trae la opción elegida además de id y etiqueta (ej: subcuenta, nombreCuenta).
   void _aplicarClavesAdicionales(Map<String, String> oElegido) {
     for (final MapEntry<String, String> oEntrada in oElegido.entries) {
       if (oEntrada.key == 'id' || oEntrada.key == 'etiqueta') continue;
@@ -1102,7 +1110,7 @@ class ClaseEstadoCeldaAsistida extends State<ClaseCeldaAsistida> {
 /// Celda asistida escribible de la grilla de detalles: columnas con funcBuscarAsistida y funcResolverAsistida (ej: Cuenta N° de Asientos).
 ///
 /// El usuario escribe el código libremente; al salir de la celda se resuelve en silencio (funcResolverAsistida, sin ventana) y se aplican a la fila las claves que devuelva
-/// (ej: subcuenta, nombreCuenta, cuentaId). Si la resolución detecta un error (bError), la ventana de aviso ya la mostró la pantalla y el foco vuelve a esta celda: el foco permanece
+/// (ej: subcuenta, nombreCuenta). Si la resolución detecta un error (bError), la ventana de aviso ya la mostró la pantalla y el foco vuelve a esta celda: el foco permanece
 /// en la celda donde ocurrió el error (no se avanza a la siguiente) para que el usuario lo corrija. Con la celda vacía, ENTER o un toque abren la búsqueda asistida (si la celda no
 /// tiene opciones en el contexto, lista vacía: ej: la Subc. de una cuenta asentable, no se muestra aviso y ENTER avanza como TAB); con texto, ENTER
 /// avanza a la celda siguiente como TAB (regla 26) y la "X" limpia la celda junto con las claves de limpieza del campo (listClavesLimpieza).
@@ -1311,7 +1319,7 @@ class ClaseEstadoCeldaAsistidaEscribible extends State<ClaseCeldaAsistidaEscribi
     });
   }
 
-  /// Limpia la celda: la clave del campo y las claves de limpieza (ej: subcuenta, nombreCuenta y cuentaId al limpiar la cuenta).
+  /// Limpia la celda: la clave del campo y las claves de limpieza (ej: subcuenta y nombreCuenta al limpiar la cuenta).
   void _borrar() {
     widget.funcAlCambiar(widget.oCampo.sClave, '');
     for (final String sClave in widget.oCampo.listClavesLimpieza) {

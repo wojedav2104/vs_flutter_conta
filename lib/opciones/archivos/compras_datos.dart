@@ -6,8 +6,10 @@ import '../../generales/utilitarios/formatos.dart';
 /// tipoIdentificacion, identificacion, timbrado, vigenteDesde, vigenteHasta, esFacturaElectronica, tipoAfectacion, mostrarEnLibro, los importes del Grupo 1 y del Grupo 3,
 /// enviarMarangatu, comentarios) más 'detalles' con las filas { cuenta, subcuenta, nombreCuenta, debe, haber, concepto }.
 ///
-/// Las claves ocultas 'sucursalCodigo' y 'proveedorCodigo' (códigos) viajan al backend; lo que el usuario ve en esos campos es el texto 'Código - Nombre' que guardan 'sucursal' y
-/// 'proveedor' (columnas SUC_CNSUCU y PRO_CNPROV): al usuario nunca se le muestra un identificador interno.
+/// Las claves 'sucursalCodigo' y 'proveedorCodigo' (códigos de la pantalla) son el id de las búsquedas asistidas; lo que el usuario ve en esos campos es el texto
+/// 'Código - Nombre' que guardan 'sucursal' y 'proveedor' (columnas SUC_CNSUCU y PRO_CNPROV): al usuario nunca se le muestra un identificador interno. Al backend viajan
+/// siempre los IDENTIFICADORES de los registros relacionados (sucursal, proveedor, tipo de documento, timbrado y cuenta de cada fila), nunca códigos ni nombres: los resuelve
+/// ClaseCompras._grabarCompra desde sus cachés y del Plan de Cuentas.
 abstract final class ClaseComprasDatos {
 
   /// Compra del backend (GET /api/conta/compras) → registro interno del formulario.
@@ -74,21 +76,25 @@ abstract final class ClaseComprasDatos {
     return listDatos.map(compraDesdeApi).toList();
   }
 
-  /// Cuerpo del POST /api/conta/compras a partir de la cabecera del formulario y de las filas ya resueltas (ver detalleGrabar).
+  /// Cuerpo del POST /api/conta/compras a partir de la cabecera del formulario, de los identificadores de los registros relacionados y de las filas ya resueltas (ver detalleGrabar).
+  /// Los registros de tablas relacionadas viajan SIEMPRE por su identificador: 'sucursal' (SUC_IDENTI), 'proveedor' (PRO_IDENTI), 'tipoDocumento' (DOC_IDENTI), 'timbrado'
+  /// (TIM_IDENTI, 0 = sin timbrado) y, en cada fila del detalle, 'cuenta' (CUE_IDENTI) — nunca códigos ni nombres.
   /// Los importes gravado 10%, gravado 5% y exento no se envían: no son columnas de COMPRASCAB (se derivan de los importes del Grupo 1); el Total del comprobante sí viaja porque es
-  /// el que se compara con la suma del Debe cuando la compra se envía a Marangatú.
-  static Map<String, dynamic> cuerpoGrabar(Map<String, dynamic> oRegistro, int iEjercicio, List<Map<String, dynamic>> listDetalles) {
+  /// el que se compara con la suma del Debe y la del Haber cuando la compra se envía a Marangatú.
+  static Map<String, dynamic> cuerpoGrabar(
+      Map<String, dynamic> oRegistro, int iEjercicio, int iSucursal, int iProveedor, int iTipoDocumentoId, int iTimbradoId,
+      List<Map<String, dynamic>> listDetalles) {
     return <String, dynamic>{
       'identificador'       : int.tryParse((oRegistro['_pk_identificador'] ?? 0).toString()) ?? 0,
       'ejercicio'           : iEjercicio,
-      'sucursalCodigo'      : (oRegistro['sucursalCodigo']       ?? '').toString().trim(),
+      'sucursal'            : iSucursal,
       'fecha'               : (oRegistro['fecha']                ?? '').toString().trim(),
       'hora'                : (oRegistro['hora']                 ?? '').toString().trim(),
-      'tipoDocumento'       : (oRegistro['tipoDocumento']        ?? '').toString().trim(),
+      'tipoDocumento'       : iTipoDocumentoId,
       'numero'              : (oRegistro['numero']               ?? '').toString().trim(),
       'cantidadCuotas'      : funcParsearEnteroMiles((oRegistro['cantidadCuotas'] ?? '').toString()),
-      'proveedorCodigo'     : (oRegistro['proveedorCodigo']      ?? '').toString().trim(),
-      'timbradoNumero'      : (oRegistro['timbrado']             ?? '').toString().trim(),
+      'proveedor'           : iProveedor,
+      'timbrado'            : iTimbradoId,
       'esFacturaElectronica': (oRegistro['esFacturaElectronica'] ?? '').toString(),
       'tipoAfectacion'      : (oRegistro['tipoAfectacion']       ?? '').toString(),
       'mostrarEnLibro'      : (oRegistro['mostrarEnLibro']       ?? '').toString(),
@@ -107,15 +113,15 @@ abstract final class ClaseComprasDatos {
     };
   }
 
-  /// Fila de detalle del POST: { numeroCuenta, numeroSubcuenta, debe, haber, concepto }. La cuenta viaja por su número (y la subcuenta, si la tiene): el backend la resuelve en
-  /// el Plan asentable del ejercicio y la sucursal (las filas de Compras no tienen cuentaId).
-  static Map<String, dynamic> detalleGrabar(Map<String, String> mapFila) {
+  /// Fila de detalle del POST: { cuenta (identificador de la cuenta en el Plan), debe, haber, concepto }. La cuenta viaja por su identificador, igual que en Asientos: la
+  /// existencia de un registro se valida siempre por identificador, jamás por el número (el backend vuelve a comprobar que sea una cuenta asentable del ejercicio y la sucursal).
+  static Map<String, dynamic> detalleGrabar(Map<String, String> mapFila, Map<String, dynamic> oCuenta) {
+    final dynamic oIdentificador = oCuenta['identificador'];
     return <String, dynamic>{
-      'numeroCuenta'    : (mapFila['cuenta']    ?? '').toString().trim(),
-      'numeroSubcuenta' : (mapFila['subcuenta'] ?? '').toString().trim(),
-      'debe'            : funcParsearNumero(mapFila['debe']  ?? '') ?? 0,
-      'haber'           : funcParsearNumero(mapFila['haber'] ?? '') ?? 0,
-      'concepto'        : (mapFila['concepto'] ?? '').toString().trim(),
+      'cuenta'   : (oIdentificador is num) ? oIdentificador.toInt() : (int.tryParse('$oIdentificador') ?? 0),
+      'debe'     : funcParsearNumero(mapFila['debe']  ?? '') ?? 0,
+      'haber'    : funcParsearNumero(mapFila['haber'] ?? '') ?? 0,
+      'concepto' : (mapFila['concepto'] ?? '').toString().trim(),
     };
   }
 

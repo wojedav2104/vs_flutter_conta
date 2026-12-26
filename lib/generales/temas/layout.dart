@@ -50,7 +50,8 @@ abstract final class ClaseGenLayout {
   static const int    iCaracteresGrillaCerrada  =   25;
   static const int    iFilasPorPagina           =   25;
 
-  static const int    iMaxCaracteresCampoGrilla =   20;
+  static const int    iMaxCaracteresColumnaGrilla  =   25;   // tope de caracteres de una columna de la grilla lateral: un dato más largo se ve cortado con puntos suspensivos
+  static const int    iMinCaracteresColumnaParcial =    4;   // mínimo de la columna recortada al espacio que sobra en la grilla lateral: 3 caracteres visibles + los puntos suspensivos
 
   /// Recalcula dEscala para una ventana de dAncho x dAlto píxeles lógicos. Toma la menor de las dos proporciones frente al diseño de referencia (1920x1080), nunca agranda por 
   /// encima de 1.0 y usa dEscalaMinima como piso. La llama main.dart al abrir y al redimensionar la ventana.

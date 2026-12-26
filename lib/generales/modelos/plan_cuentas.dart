@@ -135,22 +135,20 @@ abstract final class ClasePlanCuentas {
     return listPlan.any((Map<String, dynamic> o) => _texto(o['numeroCuenta']) == sCuenta);
   }
 
-  /// Claves de la fila de detalle que completa la cuenta encontrada en el Plan: número de cuenta, número de subcuenta y nombre de la cuenta. Con [bConCuentaId] agrega el
-  /// identificador que viaja al backend (las filas de Asientos tienen la columna oculta cuentaId; las de Compras, Ventas y Retenciones no).
-  static Map<String, String> mapFilaDesdePlan(Map<String, dynamic> oCuenta, {bool bConCuentaId = true}) {
+  /// Claves de la fila de detalle que completa la cuenta encontrada en el Plan: número de cuenta, número de subcuenta y nombre de la cuenta. El identificador de la cuenta no se
+  /// copia a la fila: al grabar lo aporta la cuenta resuelta del Plan (ver ClaseAsientosDatos.detalleGrabar y ClaseComprasDatos.detalleGrabar).
+  static Map<String, String> mapFilaDesdePlan(Map<String, dynamic> oCuenta) {
     return <String, String>{
       'cuenta'       : _texto(oCuenta['numeroCuenta']),
       'subcuenta'    : _texto(oCuenta['numeroSubcuenta']),
       'nombreCuenta' : (oCuenta['nombre'] ?? '').toString(),
-      if (bConCuentaId) 'cuentaId': _texto(oCuenta['identificador']),
     };
   }
 
   /// Claves de la fila que se limpian cuando una cuenta o subcuenta escrita no existe en el Plan (la ventana de aviso ya se mostró al salir de la celda; al grabar, el mismo error
   /// se informa como "Fila N: …").
-  static Map<String, String> getMapSinCuenta({bool bConCuentaId = true}) => <String, String>{
+  static Map<String, String> getMapSinCuenta() => <String, String>{
     'nombreCuenta' : '',
-    if (bConCuentaId) 'cuentaId': '',
   };
 
   // ── Orden de las filas del Plan en la búsqueda asistida ──────────────────

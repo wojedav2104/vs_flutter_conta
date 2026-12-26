@@ -156,19 +156,22 @@ abstract final class ClaseVentasLogica {
     );
     if (sErrorVigencia != null) return sErrorVigencia;
 
-    // Marangatú: el Total del comprobante debe ser igual a la suma del Debe.
+    // Marangatú: el Total del comprobante debe ser igual a la suma del Debe y a la suma del Haber del detalle (si hay diferencias, no se graba).
     if ((oRegistro['enviarMarangatu'] ?? '') == ClaseSiNo.si) {
-      double dDebe = 0;
+      double dDebe  = 0;
+      double dHaber = 0;
       final dynamic oDetalles =
           oRegistro[ClaseFormularioCabeceraDetalle.sClaveDetalles];
       if (oDetalles is List) {
         for (final dynamic oFila in oDetalles) {
-          dDebe += funcParsearNumero(((oFila as Map)['debe'] ?? '').toString()) ?? 0;
+          final Map<String, dynamic> mapFila = (oFila as Map).cast<String, dynamic>();
+          dDebe  += funcParsearNumero((mapFila['debe']  ?? '').toString()) ?? 0;
+          dHaber += funcParsearNumero((mapFila['haber'] ?? '').toString()) ?? 0;
         }
       }
       final double dTotal = funcParsearNumero(
           (oRegistro['totalComprobante'] ?? '').toString()) ?? 0;
-      final String? sErrorTotal = ClaseCapValidar.validarTotalIgualDebe(dTotal, dDebe, sIdioma);
+      final String? sErrorTotal = ClaseCapValidar.validarTotalIgualDebeHaber(dTotal, dDebe, dHaber, sIdioma);
       if (sErrorTotal != null) return sErrorTotal;
     }
     return null;

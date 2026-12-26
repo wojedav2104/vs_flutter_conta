@@ -16,6 +16,7 @@ import '../temas/temas.dart';
 import '../utilitarios/formatos.dart';
 import '../validaciones/cap_validar.dart';
 import '../widgets/campo_formulario.dart';
+import '../widgets/icono_expandir_grilla.dart';
 import '../widgets/ventana_mensaje.dart';
 
 /// Botones de la botonera ABM.
@@ -118,6 +119,7 @@ class ClaseFormularioCampos extends StatefulWidget {
     this.funcAlCambiarCampoConClave,
     this.funcAlPerderFoco,
     this.funcAlPerderFocoCampo,
+    this.funcAlTocarPestana,
     required this.funcEsHabilitado,
     this.funcEtiquetaGrupo,
     this.funcExtraGrupo,
@@ -137,6 +139,10 @@ class ClaseFormularioCampos extends StatefulWidget {
 
   /// Notificación de pérdida de foco. Se pasa a cada ClaseCampoFormulario.
   final void Function(String sClave)? funcAlPerderFocoCampo;
+
+  /// Aviso del clic (o toque) en la ficha de una pestaña (regla 32 de 00_03_01_ABMs): recibe la clave del grupo tocado y corre después de mostrar la pestaña y ANTES de mover el
+  /// foco a su primer campo habilitado (regla 30), así el campo recibe los valores que el padre cambie en ese aviso. Es el mismo punto único para todas las pantallas con pestañas.
+  final void Function(String sGrupo)? funcAlTocarPestana;
 
   final bool Function(ClaseCampoAbm oCampo)        funcEsHabilitado;
 
@@ -235,6 +241,8 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
     final List<String> listGrupos = _getListGrupos();
     if (iIndice < 0 || iIndice >= listGrupos.length) return;
     final String sGrupo = listGrupos[iIndice];
+    // Regla 32 de 00_03_01_ABMs: el formulario avisa del clic en la ficha (ej: Compras escribe el comentario por defecto al abrir Detalles) antes de mover el foco.
+    widget.funcAlTocarPestana?.call(sGrupo);
     final ClaseCampoAbm? oCampo = _getPrimerCampoHabilitado(
       widget.listCampos.where((ClaseCampoAbm o) => o.sGrupo == sGrupo),
     );
@@ -521,7 +529,8 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
 
 
 /// Grilla lateral de registros: filtro, orden por columna, paginación, menú contextual por celda y cambio de ancho (mínimo ↔ ancho total del formulario). Lleva su propio estado;
-/// solo la selección (iRegistro) y el ancho (bGrillaMaximizada) viven en el padre.
+/// solo la selección (iRegistro) y el ancho (bGrillaMaximizada) viven en el padre. El botón para expandir/contraer la grilla está en la barra de abajo, a la izquierda de la
+/// grilla, así queda siempre en el mismo lugar con los dos anchos (regla 31 de 00_03_02_ABMs).
 ///
 /// El foco del teclado vive en la grilla (item 23): al ingresar recibe el foco y las flechas arriba/abajo mueven la selección entre las filas.
 class ClaseGrillaRegistros extends StatefulWidget {
@@ -529,6 +538,7 @@ class ClaseGrillaRegistros extends StatefulWidget {
   const ClaseGrillaRegistros({
     super.key,
     this.bMaximizada = false,
+    this.bModoEdicion = false,
     required this.funcAlternarAncho,
     required this.funcSeleccionar,
     required this.iRegistro,
@@ -540,6 +550,10 @@ class ClaseGrillaRegistros extends StatefulWidget {
 
   /// true si la grilla está en su ancho máximo: tapa el formulario y muestra todas las columnas que van a la grilla.
   final bool                       bMaximizada;
+
+  /// true si el formulario está en modo edición: el campo Buscar, el botón Actualizar, el botón para expandir/contraer la grilla y la opción «Buscar por este valor» del menú
+  /// contextual quedan deshabilitados y el filtro ya escrito sigue aplicado (reglas 30 y 31 de 00_03_02_ABMs).
+  final bool                       bModoEdicion;
 
   /// Alterna la grilla entre su ancho mínimo (el actual) y el ancho total del formulario.
   final VoidCallback               funcAlternarAncho;
@@ -707,9 +721,11 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
           value : 'copiarValor',
           child : Text(ClaseIdiomas.getTexto('menuCopiarValor', widget.sIdioma)),
         ),
+        // Regla 30 de 00_03_02_ABMs: en modo edición «Buscar por este valor» queda deshabilitado, igual que el campo Buscar y el botón Actualizar.
         PopupMenuItem<String>(
-          value : 'buscarValor',
-          child : Text(ClaseIdiomas.getTexto('menuBuscarValor', widget.sIdioma)),
+          value   : 'buscarValor',
+          enabled : !widget.bModoEdicion,
+          child   : Text(ClaseIdiomas.getTexto('menuBuscarValor', widget.sIdioma)),
         ),
         PopupMenuItem<String>(
           value : 'copiarFila',
@@ -763,49 +779,139 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     }
   }
 
-  /// Separación horizontal entre columnas de la grilla (regla UI/UX): los nombres y los valores de las columnas vecinas nunca se tocan.
-  EdgeInsets _getPaddingCelda() => EdgeInsets.symmetric(
-      horizontal: ClaseGenEspacios.dEspacio08 * ClaseGenLayout.dEscala);
+  /// Tamaño del icono de la flechita de orden: lo usa el Icon del encabezado y el cálculo del hueco que se reserva en la columna ordenada.
+  static const double _dTamanoFlechaOrden = 14.0;
 
-  /// Columnas visibles de la grilla: en el ancho mínimo muestra los primeros 3 campos en grilla (spec 00_03_01 regla 21: pocos campos, los más importantes); con la grilla
-  /// maximizada muestra todos los campos que van a la grilla. Regla: los campos Comentarios nunca se muestran en la grilla lateral.
-  List<ClaseCampoAbm> _getListColumnas() {
-    final List<ClaseCampoAbm> listGrilla = widget.listCampos
-        .where((ClaseCampoAbm o) =>
-            o.bEnGrilla && o.oTipo != EnumTipoCampoAbm.comentario)
-        .toList();
-    return widget.bMaximizada ? listGrilla : listGrilla.take(3).toList();
+  /// Ancho de un carácter del texto de la grilla (fuente monoespaciada celdaGrilla) en píxeles ya escalados por ventana y texto grande. Se mide con TextPainter igual que
+  /// ClaseCampoAbm.medirAnchoCaracter, y es la unidad de la separación fija entre columnas (2 caracteres) y del tope de ancho de una columna (ClaseGenLayout.iMaxCaracteresColumnaGrilla).
+  double _getAnchoCaracterGrilla(BuildContext oContexto) {
+    const int iMuestra = 10;
+    final TextPainter oMedidor = TextPainter(
+      text          : TextSpan(text: '0' * iMuestra, style: ClaseGenEstilosTexto.celdaGrilla(oContexto)),
+      textScaler    : MediaQuery.textScalerOf(oContexto),
+      textDirection : TextDirection.ltr,
+    )..layout();
+    final double dAncho = oMedidor.width / iMuestra;
+    oMedidor.dispose();
+    return dAncho;
   }
 
-  /// Peso del ancho de una columna: con la grilla en su ancho mínimo las columnas se reparten por igual (como siempre); maximizada, cada columna pide ancho en proporción a sus
-  /// caracteres (acotado entre 4 y ClaseGenLayout.iMaxCaracteresCampoGrilla) para que las columnas de códigos queden angostas y las de nombres anchas.
-  int _getFlexColumna(ClaseCampoAbm oCampo) {
-    if (!widget.bMaximizada) return 1;
-    return math.max(4, math.min(oCampo.iAnchoCaracteres, ClaseGenLayout.iMaxCaracteresCampoGrilla));
+  /// Ancho del texto dibujado con el estilo indicado (mismo criterio que ClaseGrillaDetalles._getAnchoTitulo): se mide con el MISMO estilo con que se dibuja y se libera el medidor.
+  double _getAnchoTexto(BuildContext oContexto, String sTexto, TextStyle oEstilo) {
+    final TextPainter oMedidor = TextPainter(
+      text          : TextSpan(text: sTexto, style: oEstilo),
+      textScaler    : MediaQuery.textScalerOf(oContexto),
+      textDirection : TextDirection.ltr,
+    )..layout();
+    final double dAncho = oMedidor.width;
+    oMedidor.dispose();
+    return dAncho;
+  }
+
+  /// Separación horizontal fija entre columnas de la grilla: el ancho de 2 caracteres de la fuente monoespaciada (regla 24 de 00_03_02_ABMs). Se dibuja entre columna y
+  /// columna (encabezado y filas), así el hueco entre el final de una columna y el comienzo de la siguiente es siempre el mismo.
+  double _getSeparacionColumnas(BuildContext oContexto) => _getAnchoCaracterGrilla(oContexto) * 2;
+
+  /// Columnas de la grilla en el orden de los campos: todos los que van a la grilla, salvo Comentarios (regla UI/UX). Las que se ven son las primeras que caben en el ancho
+  /// de la grilla (spec 00_03_01 regla 21): con el ancho mínimo, las primeras, más la siguiente recortada al espacio que sobre; maximizada, las que entran en el ancho total. El
+  /// corte lo hace _getAnchosColumnas.
+  List<ClaseCampoAbm> _getListColumnas() {
+    return widget.listCampos
+        .where((ClaseCampoAbm o) => o.bEnGrilla && o.oTipo != EnumTipoCampoAbm.comentario)
+        .toList();
+  }
+
+  /// Ancho natural de una columna: lo que pide su título (encabezado de la grilla) o su dato más largo entre los registros filtrados, lo que sea mayor, acotado al tope de
+  /// ClaseGenLayout.iMaxCaracteresColumnaGrilla caracteres (un dato más largo se ve cortado con puntos suspensivos). La columna de orden activa suma el hueco de su flechita.
+  double _getAnchoNaturalColumna(BuildContext oContexto, ClaseCampoAbm oCampo, List<Map<String, dynamic>> listFiltrados, double dAnchoCaracter) {
+    String sLargo = '';
+    for (final Map<String, dynamic> oRegistro in listFiltrados) {
+      final String sValor = _getTextoValor(oCampo, oRegistro);
+      if (sValor.length > sLargo.length) sLargo = sValor;
+    }
+    double dAncho = math.max(
+      _getAnchoTexto(oContexto, oCampo.getEtiquetaGrilla(), ClaseGenEstilosTexto.encabezadoGrilla(oContexto)),
+      _getAnchoTexto(oContexto, sLargo, ClaseGenEstilosTexto.celdaGrilla(oContexto)),
+    );
+    dAncho = math.min(dAncho, ClaseGenLayout.iMaxCaracteresColumnaGrilla * dAnchoCaracter);
+    if (sClaveOrden == oCampo.sClave) dAncho += ClaseGenEspacios.dEspacio04 + _dTamanoFlechaOrden;
+    return dAncho;
+  }
+
+  /// Columnas que se dibujan y el ancho de cada una (en listAnchos, en el mismo orden): se recorren las columnas de la grilla en orden y se toman las primeras que entran en el
+  /// ancho disponible, separadas por 2 caracteres (regla 24 de 00_03_02_ABMs). Las que no entran no se muestran (no se achican ni se recorta la separación), salvo la primera de
+  /// ellas: si el espacio que sobra (ya descontada su separación) alcanza para ClaseGenLayout.iMinCaracteresColumnaParcial caracteres, se dibuja recortada a ese espacio y su
+  /// título y sus datos se ven con puntos suspensivos, así no queda espacio sin usar a la derecha de las columnas. La primera columna se achica al ancho disponible solo si no
+  /// entrara, para que la grilla nunca quede sin columnas.
+  List<ClaseCampoAbm> _getAnchosColumnas(
+    BuildContext                 oContexto,
+    List<ClaseCampoAbm>          listColumnas,
+    List<Map<String, dynamic>>   listFiltrados,
+    double                       dAnchoDisponible,
+    List<double>                 listAnchos,
+  ) {
+    listAnchos.clear();
+    final double              dAnchoCaracter = _getAnchoCaracterGrilla(oContexto);
+    final double              dSeparacion    = dAnchoCaracter * 2;
+    final List<ClaseCampoAbm> listVisibles   = <ClaseCampoAbm>[];
+    double                    dUsado         = 0;
+    for (final ClaseCampoAbm oCampo in listColumnas) {
+      final double dAncho     = _getAnchoNaturalColumna(oContexto, oCampo, listFiltrados, dAnchoCaracter);
+      final double dNecesario = (listVisibles.isEmpty ? 0 : dSeparacion) + dAncho;
+      if (dUsado + dNecesario > dAnchoDisponible) {
+        if (listVisibles.isEmpty) {
+          listVisibles.add(oCampo);
+          listAnchos.add(math.max(0, dAnchoDisponible));
+        } else {
+          // Columna parcial: se dibuja en el espacio que sobra si alcanza para los primeros caracteres y los puntos suspensivos. Si es la columna ordenada, el mínimo suma el
+          // hueco de la flechita para que el texto conserve sus caracteres visibles.
+          final double dResto  = dAnchoDisponible - dUsado - dSeparacion;
+          final double dMinimo = ClaseGenLayout.iMinCaracteresColumnaParcial * dAnchoCaracter
+              + (sClaveOrden == oCampo.sClave ? ClaseGenEspacios.dEspacio04 + _dTamanoFlechaOrden : 0);
+          if (dResto >= dMinimo) {
+            listVisibles.add(oCampo);
+            listAnchos.add(dResto);
+          }
+        }
+        break;
+      }
+      listVisibles.add(oCampo);
+      listAnchos.add(dAncho);
+      dUsado += dNecesario;
+    }
+    return listVisibles;
   }
 
   /// Cuadro de búsqueda de la grilla: mismo alto que los campos de los formularios (ClaseGenMedidasCampo). La lupa conserva su hueco horizontal pero con el
   /// alto del campo: el mínimo táctil de 48 px era lo que hacía más alta la fila de la cabecera de la grilla.
+  ///
+  /// Regla 30 de 00_03_02_ABMs: está habilitado solo fuera del modo edición; deshabilitado usa el relleno, el texto y la lupa de un control deshabilitado, y el filtro ya
+  /// escrito sigue aplicado.
   Widget _construirCampoFiltro(BuildContext oContexto) {
-    // Regla UI/UX: el cuadro de búsqueda de la grilla usa el backcolor y el forecolor de los controles habilitados (siempre está activo).
-    final TextStyle oEstilo = ClaseGenEstilosTexto.celdaGrilla(oContexto).copyWith(
-      color : ClaseGenTemas.colorTextoCampoHabilitado(oContexto),
-    );
+    final bool      bHabilitado = !widget.bModoEdicion;
+    final Color     oColorIcono = bHabilitado
+        ? ClaseGenTemas.colorTextoCampoHabilitado(oContexto)
+        : ClaseGenTemas.colorTextoHintCampo(oContexto);
+    final TextStyle oEstilo     = bHabilitado
+        ? ClaseGenEstilosTexto.celdaGrilla(oContexto).copyWith(color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
+        : ClaseGenEstilosTexto.celdaGrilla(oContexto);
     return TextField(
       controller : oControlFiltro,
+      enabled    : bHabilitado,
       style      : oEstilo,
       decoration : InputDecoration(
         isDense    : true,
         hintText   : ClaseIdiomas.getTexto('abmBuscar', widget.sIdioma),
-        prefixIcon : Icon(Icons.search,
-            color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto)),
+        prefixIcon : Icon(Icons.search, color: oColorIcono),
         prefixIconConstraints : ClaseGenMedidasCampo.getRestriccionesIconoIzquierdo(oContexto),
         contentPadding : EdgeInsets.symmetric(
           horizontal : ClaseGenEspacios.dEspacio08,
           vertical   : ClaseGenMedidasCampo.getRellenoVerticalEstilo(oContexto, oEstilo),
         ),
         filled     : true,
-        fillColor  : ClaseGenTemas.colorFondoCampoHabilitado(oContexto),
+        fillColor  : bHabilitado
+            ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
+            : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
         border     : OutlineInputBorder(
           borderRadius: BorderRadius.circular(ClaseGenRadios.dPequeno),
         ),
@@ -817,10 +923,70 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     );
   }
 
+  /// Encabezado de una columna de la grilla (título con la flechita de orden): se dibuja en el ancho que le calculó _getAnchosColumnas. Un clic ordena por esa columna; si
+  /// ya era la columna activa, invierte el sentido (ascendente/descendente).
+  Widget _construirEncabezadoColumna(BuildContext oContexto, ClaseCampoAbm oCampo) {
+    return GestureDetector(
+      onTap: () => setState(() {
+        if (sClaveOrden == oCampo.sClave) {
+          bOrdenDesc = !bOrdenDesc;
+        } else {
+          sClaveOrden = oCampo.sClave;
+          bOrdenDesc  = false;
+        }
+      }),
+      child: Tooltip(
+        message : ClaseIdiomas.getTexto('ordenarPor', widget.sIdioma),
+        // Regla UI/UX: la flechita junto al nombre indica la columna activa de orden y su sentido (ascendente/descendente). Solo se muestra en esa columna.
+        child   : Align(
+          alignment : _getAlineacionCelda(oCampo),
+          child : Row(
+            mainAxisSize : MainAxisSize.min,
+            children     : <Widget>[
+              Flexible(
+                child : Text(
+                  oCampo.getEtiquetaGrilla(),
+                  style    : ClaseGenEstilosTexto.encabezadoGrilla(oContexto).copyWith(
+                               color: ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto)),
+                  maxLines : 1,
+                  overflow : TextOverflow.ellipsis,
+                ),
+              ),
+              if (sClaveOrden == oCampo.sClave) ...<Widget>[
+                const SizedBox(width: ClaseGenEspacios.dEspacio04),
+                Icon(
+                  bOrdenDesc ? Icons.arrow_downward : Icons.arrow_upward,
+                  size  : _dTamanoFlechaOrden,
+                  color : ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Celda de una fila de la grilla: se dibuja en el ancho que le calculó _getAnchosColumnas, con el texto que ve el usuario (regla 28 de 00_03_02_ABMs), y al mantener
+  /// presionado abre el menú contextual de la celda.
+  Widget _construirCelda(BuildContext oContexto, Map<String, dynamic> oRegistro, ClaseCampoAbm oCampo) {
+    return GestureDetector(
+      onLongPressStart: (oDetalle) => _mostrarMenuCelda(oContexto, oRegistro, oCampo, oDetalle.globalPosition),
+      child: Text(
+        // La grilla muestra el texto que ve el usuario: la etiqueta del campo asistido (ej: 'DI0001 - DISTRIBUIDORA') o la opción elegida en la lista
+        // (ej: 'Sí', 'R.U.C.'), nunca el ID ni el código guardado. Mismo criterio en todos los formularios (regla 28 de 00_03_02_ABMs).
+        _getTextoValor(oCampo, oRegistro),
+        // Alineación de la celda según la columna.
+        textAlign : _getTextAlignCelda(oCampo),
+        style    : ClaseGenEstilosTexto.celdaGrilla(oContexto),
+        maxLines : 1,
+        overflow : TextOverflow.ellipsis,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext oContexto) {
-    final List<ClaseCampoAbm> listColumnas = _getListColumnas();
-
     final List<Map<String, dynamic>> listFiltrados = _listFiltrados();
     final int iTotalPaginas = math.max(1,
         (listFiltrados.length + ClaseGenLayout.iFilasPorPagina - 1) ~/ ClaseGenLayout.iFilasPorPagina);
@@ -840,198 +1006,174 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
       },
       // El ancho de la grilla lo impone el padre (ClaseAndamiajeAbm): ancho mínimo o ancho total del formulario. La grilla se expande para ocuparlo.
       child: SizedBox.expand(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio08),
-              child   : Row(
-                children: <Widget>[
-                  Expanded(
-                    child: _construirCampoFiltro(oContexto),
+        // El ancho para las columnas sale de las restricciones reales: el de la grilla menos el margen de las filas (dEspacio02 por lado) y el borde del aro de
+        // selección (dAnchoBordeCampo), que va por dentro del borde de la fila seleccionada.
+        child: LayoutBuilder(
+          builder: (BuildContext oContextoGrilla, BoxConstraints oRestricciones) {
+            final double              dAnchoDisponible = math.max(
+                0, oRestricciones.maxWidth - ClaseGenEspacios.dEspacio02 * 2 - ClaseGenLayout.dAnchoBordeCampo);
+            final List<double>        listAnchos       = <double>[];
+            final List<ClaseCampoAbm> listVisibles     = _getAnchosColumnas(
+                oContextoGrilla, _getListColumnas(), listFiltrados, dAnchoDisponible, listAnchos);
+            final double              dSeparacion      = _getSeparacionColumnas(oContextoGrilla);
+            return Column(
+              children: <Widget>[
+                Padding(
+                  padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio08),
+                  child   : Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: _construirCampoFiltro(oContexto),
+                      ),
+                      IconButton(
+                        tooltip   : ClaseIdiomas.getTexto('menuActualizar', widget.sIdioma),
+                        icon      : const Icon(Icons.refresh),
+                        // Regla 30 de 00_03_02_ABMs: en modo edición el botón Actualizar queda deshabilitado, igual que el campo Buscar.
+                        onPressed : widget.bModoEdicion
+                            ? null
+                            : () => setState(() {
+                                sFiltro            = '';
+                                oControlFiltro.text = '';
+                                iPagina            = 0;
+                              }),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip   : ClaseIdiomas.getTexto('menuActualizar', widget.sIdioma),
-                    icon      : const Icon(Icons.refresh),
-                    onPressed : () => setState(() {
-                      sFiltro            = '';
-                      oControlFiltro.text = '';
-                      iPagina            = 0;
-                    }),
+                ),
+                // Regla UI/UX: los nombres de las columnas llevan un fondo distinto al de las celdas de abajo, para distinguirlos. La primera columna va pegada al
+                // borde izquierdo (margen dEspacio02) y las columnas se separan siempre 2 caracteres, así los huecos quedan iguales en todas las filas (regla 24 de
+                // 00_03_02_ABMs).
+                Container(
+                  color   : ClaseGenTemas.colorFondoEncabezadoGrilla(oContexto),
+                  padding : const EdgeInsets.symmetric(
+                    horizontal : ClaseGenEspacios.dEspacio02,
+                    vertical   : ClaseGenEspacios.dEspacio04,
                   ),
-                  IconButton(
-                    tooltip   : ClaseIdiomas.getTexto(widget.bMaximizada ? 'contraerGrilla' : 'expandirGrilla', widget.sIdioma),
-                    icon      : Icon(widget.bMaximizada ? Icons.first_page : Icons.last_page),
-                    onPressed : _alternarAncho,
+                  child   : Row(
+                    children: <Widget>[
+                      for (int i = 0; i < listVisibles.length; i++) ...<Widget>[
+                        if (i > 0) SizedBox(width: dSeparacion),
+                        SizedBox(
+                          width : listAnchos[i],
+                          child : _construirEncabezadoColumna(oContexto, listVisibles[i]),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
-              ),
-            ),
-            // Regla UI/UX: los nombres de las columnas llevan un fondo
-            // distinto al de las celdas de abajo, para distinguirlos.
-            Container(
-              color   : ClaseGenTemas.colorFondoEncabezadoGrilla(oContexto),
-              padding : const EdgeInsets.symmetric(
-                horizontal : ClaseGenEspacios.dEspacio08,
-                vertical   : ClaseGenEspacios.dEspacio04,
-              ),
-              child   : Row(
-                children: <Widget>[
-                  for (final ClaseCampoAbm oCampo in listColumnas)
-                    Expanded(
-                      flex: _getFlexColumna(oCampo),
-                      child: GestureDetector(
-                        onTap: () => setState(() {
-                          if (sClaveOrden == oCampo.sClave) {
-                            bOrdenDesc = !bOrdenDesc;
-                          } else {
-                            sClaveOrden = oCampo.sClave;
-                            bOrdenDesc  = false;
-                          }
-                        }),
-                        child: Tooltip(
-                          message : ClaseIdiomas.getTexto('ordenarPor', widget.sIdioma),
-                          // Regla UI/UX: la flechita junto al nombre indica la
-                          // columna activa de orden y su sentido (ascendente/
-                          // descendente). Solo se muestra en esa columna.
-                          child   : Align(
-                            alignment : _getAlineacionCelda(oCampo),
-                            child : Row(
-                              mainAxisSize : MainAxisSize.min,
-                              children     : <Widget>[
-                                Flexible(
-                                  // Separación entre columnas (regla UI/UX).
-                                  child : Padding(
-                                    padding : _getPaddingCelda(),
-                                    child   : Text(
-                                      oCampo.getEtiquetaGrilla(),
-                                      style    : ClaseGenEstilosTexto.encabezadoGrilla(oContexto).copyWith(
-                                                   color: ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto)),
-                                      maxLines : 1,
-                                      overflow : TextOverflow.ellipsis,
-                                    ),
-                                  ),
+                ),
+                const Divider(height: ClaseGenEspacios.dEspacio01),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount : listPagina.length,
+                    itemBuilder: (oContextoFila, i) {
+                      final Map<String, dynamic> oRegistro = listPagina[i];
+                      final int  iIndice      = widget.listRegistros.indexOf(oRegistro);
+                      final bool bSeleccionado = (iIndice == widget.iRegistro);
+                      return InkWell(
+                        canRequestFocus : false,                 // ← CAMBIO item 23
+                        onTap: () {                              // ← CAMBIO item 23
+                          oFocoGrilla.requestFocus();
+                          widget.funcSeleccionar(iIndice);
+                        },
+                        child : Container(
+                          decoration : BoxDecoration(
+                            color  : bSeleccionado
+                                ? Theme.of(oContexto).colorScheme.primaryContainer
+                                : null,
+                            // ← CAMBIO item 23: aro visible del foco del teclado
+                            //   en la fila seleccionada.
+                            border : (bSeleccionado && oFocoGrilla.hasFocus)
+                                ? Border.all(
+                                    color : Theme.of(oContexto).colorScheme.primary,
+                                  )
+                                : null,
+                          ),
+                          padding : const EdgeInsets.symmetric(
+                            horizontal : ClaseGenEspacios.dEspacio02,
+                            vertical   : ClaseGenEspacios.dEspacio04,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              for (int j = 0; j < listVisibles.length; j++) ...<Widget>[
+                                if (j > 0) SizedBox(width: dSeparacion),
+                                SizedBox(
+                                  width : listAnchos[j],
+                                  child : _construirCelda(oContexto, oRegistro, listVisibles[j]),
                                 ),
-                                if (sClaveOrden == oCampo.sClave) ...<Widget>[
-                                  const SizedBox(width: ClaseGenEspacios.dEspacio04),
-                                  Icon(
-                                    bOrdenDesc ? Icons.arrow_downward : Icons.arrow_upward,
-                                    size  : 14,
-                                    color : ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto),
-                                  ),
-                                ],
                               ],
-                            ),
+                            ],
                           ),
                         ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const Divider(height: ClaseGenEspacios.dEspacio01),
-            Expanded(
-              child: ListView.builder(
-                itemCount : listPagina.length,
-                itemBuilder: (oContextoFila, i) {
-                  final Map<String, dynamic> oRegistro = listPagina[i];
-                  final int  iIndice      = widget.listRegistros.indexOf(oRegistro);
-                  final bool bSeleccionado = (iIndice == widget.iRegistro);
-                  return InkWell(
-                    canRequestFocus : false,                 // ← CAMBIO item 23
-                    onTap: () {                              // ← CAMBIO item 23
-                      oFocoGrilla.requestFocus();
-                      widget.funcSeleccionar(iIndice);
+                      );
                     },
-                    child : Container(
-                      decoration : BoxDecoration(
-                        color  : bSeleccionado
-                            ? Theme.of(oContexto).colorScheme.primaryContainer
-                            : null,
-                        // ← CAMBIO item 23: aro visible del foco del teclado
-                        //   en la fila seleccionada.
-                        border : (bSeleccionado && oFocoGrilla.hasFocus)
-                            ? Border.all(
-                                color : Theme.of(oContexto).colorScheme.primary,
-                              )
-                            : null,
+                  ),
+                ),
+                const Divider(height: ClaseGenEspacios.dEspacio01),
+                // Barra inferior de la grilla: el botón para expandir/contraer va pegado al borde izquierdo y queda en el mismo lugar con los dos anchos de la grilla (regla
+                // 31 de 00_03_02_ABMs), con un icono propio que no se confunde con los de la paginación y que se dibuja con CustomPaint (ClaseIconoExpandirGrilla, fuera del
+                // font de iconos, así se ve siempre aunque el font recortado de la compilación venga cacheado); en modo edición queda deshabilitado, igual que el campo Buscar y
+                // el botón Actualizar (regla 30 de 00_03_02_ABMs); a su derecha, la paginación de 25 filas por página: los 4 iconos se muestran solo cuando hay más de una
+                // página y el contador «página / total» queda siempre visible y centrado.
+                Padding(
+                  padding : const EdgeInsets.symmetric(horizontal: ClaseGenEspacios.dEspacio04),
+                  child   : Row(
+                    children: <Widget>[
+                      IconButton(
+                        tooltip   : ClaseIdiomas.getTexto(widget.bMaximizada ? 'contraerGrilla' : 'expandirGrilla', widget.sIdioma),
+                        icon      : ClaseIconoExpandirGrilla(bExpandida: widget.bMaximizada),
+                        // Regla 30 de 00_03_02_ABMs: en modo edición el botón para expandir/contraer la grilla queda deshabilitado, igual que el campo Buscar y el botón
+                        // Actualizar (regla 31 de 00_03_02_ABMs); al volver al modo consulta se habilita otra vez.
+                        onPressed : widget.bModoEdicion ? null : _alternarAncho,
                       ),
-                      padding : const EdgeInsets.symmetric(
-                        horizontal : ClaseGenEspacios.dEspacio08,
-                        vertical   : ClaseGenEspacios.dEspacio04,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          for (final ClaseCampoAbm oCampo in listColumnas)
+                      Expanded(
+                        child: Row(
+                          children: <Widget>[
+                            if (iTotalPaginas > 1)
+                              IconButton(
+                                tooltip   : ClaseIdiomas.getTexto('menuPrimeraFila', widget.sIdioma),
+                                icon      : const Icon(Icons.first_page),
+                                onPressed : (iPaginaActual > 0) ? () => setState(() => iPagina = 0) : null,
+                              ),
+                            if (iTotalPaginas > 1)
+                              IconButton(
+                                tooltip   : ClaseIdiomas.getTexto('paginaAnterior', widget.sIdioma),
+                                icon      : const Icon(Icons.chevron_left),
+                                onPressed : (iPaginaActual > 0)
+                                    ? () => setState(() => iPagina = iPaginaActual - 1)
+                                    : null,
+                              ),
                             Expanded(
-                              flex: _getFlexColumna(oCampo),
-                              child: GestureDetector(
-                                onLongPressStart: (oDetalle) => _mostrarMenuCelda(
-                                    oContexto, oRegistro, oCampo, oDetalle.globalPosition),
-                                child: Padding(
-                                  // Separación entre columnas (regla UI/UX).
-                                  padding : _getPaddingCelda(),
-                                  child   : Text(
-                                    // La grilla muestra el texto que ve el usuario: la etiqueta del campo asistido (ej: 'DI0001 - DISTRIBUIDORA') o la opción elegida en la lista
-                                    // (ej: 'Sí', 'R.U.C.'), nunca el ID ni el código guardado. Mismo criterio en todos los formularios (regla 28 de 00_03_02_ABMs).
-                                    _getTextoValor(oCampo, oRegistro),
-                                    // Alineación de la celda según la columna.
-                                    textAlign : _getTextAlignCelda(oCampo),
-                                    style    : ClaseGenEstilosTexto.celdaGrilla(oContexto),
-                                    maxLines : 1,
-                                    overflow : TextOverflow.ellipsis,
-                                  ),
-                                ),
+                              child: Text(
+                                '${iPaginaActual + 1} / $iTotalPaginas',
+                                textAlign : TextAlign.center,
+                                style     : ClaseGenEstilosTexto.celdaGrilla(oContexto),
                               ),
                             ),
-                        ],
+                            if (iTotalPaginas > 1)
+                              IconButton(
+                                tooltip   : ClaseIdiomas.getTexto('paginaSiguiente', widget.sIdioma),
+                                icon      : const Icon(Icons.chevron_right),
+                                onPressed : (iPaginaActual < iTotalPaginas - 1)
+                                    ? () => setState(() => iPagina = iPaginaActual + 1)
+                                    : null,
+                              ),
+                            if (iTotalPaginas > 1)
+                              IconButton(
+                                tooltip   : ClaseIdiomas.getTexto('menuUltimaFila', widget.sIdioma),
+                                icon      : const Icon(Icons.last_page),
+                                onPressed : (iPaginaActual < iTotalPaginas - 1)
+                                    ? () => setState(() => iPagina = iTotalPaginas - 1)
+                                    : null,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const Divider(height: ClaseGenEspacios.dEspacio01),
-            Padding(
-              padding : const EdgeInsets.symmetric(horizontal: ClaseGenEspacios.dEspacio04),
-              child   : Row(
-                children: <Widget>[
-                  IconButton(
-                    tooltip   : ClaseIdiomas.getTexto('menuPrimeraFila', widget.sIdioma),
-                    icon      : const Icon(Icons.first_page),
-                    onPressed : (iPaginaActual > 0) ? () => setState(() => iPagina = 0) : null,
+                    ],
                   ),
-                  IconButton(
-                    tooltip   : ClaseIdiomas.getTexto('paginaAnterior', widget.sIdioma),
-                    icon      : const Icon(Icons.chevron_left),
-                    onPressed : (iPaginaActual > 0)
-                        ? () => setState(() => iPagina = iPaginaActual - 1)
-                        : null,
-                  ),
-                  Expanded(
-                    child: Text(
-                      '${iPaginaActual + 1} / $iTotalPaginas',
-                      textAlign : TextAlign.center,
-                      style     : ClaseGenEstilosTexto.celdaGrilla(oContexto),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip   : ClaseIdiomas.getTexto('paginaSiguiente', widget.sIdioma),
-                    icon      : const Icon(Icons.chevron_right),
-                    onPressed : (iPaginaActual < iTotalPaginas - 1)
-                        ? () => setState(() => iPagina = iPaginaActual + 1)
-                        : null,
-                  ),
-                  IconButton(
-                    tooltip   : ClaseIdiomas.getTexto('menuUltimaFila', widget.sIdioma),
-                    icon      : const Icon(Icons.last_page),
-                    onPressed : (iPaginaActual < iTotalPaginas - 1)
-                        ? () => setState(() => iPagina = iTotalPaginas - 1)
-                        : null,
-                  ),
-                ],
-              ),
-            ),
-          ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -1046,6 +1188,7 @@ class ClaseAndamiajeAbm extends StatefulWidget {
 
   const ClaseAndamiajeAbm({
     super.key,
+    this.bModoEdicion = false,
     required this.funcAlClicar,
     required this.funcSeleccionar,
     required this.iRegistro,
@@ -1057,6 +1200,10 @@ class ClaseAndamiajeAbm extends StatefulWidget {
     required this.sIdioma,
     required this.sTitulo,
   });
+
+  /// true si el formulario está en modo edición: la grilla lateral deshabilita el campo Buscar, el botón Actualizar, el botón para expandir/contraer la grilla y «Buscar por
+  /// este valor» (reglas 30 y 31 de 00_03_02_ABMs).
+  final bool                               bModoEdicion;
 
   final void Function(EnumBotonAbm oBoton) funcAlClicar;
   final void Function(int iIndice)         funcSeleccionar;
@@ -1147,6 +1294,7 @@ class ClaseEstadoAndamiajeAbm extends State<ClaseAndamiajeAbm> {
                         color : Theme.of(oContextoLayout).scaffoldBackgroundColor,
                         child : ClaseGrillaRegistros(
                           bMaximizada       : bGrillaMaximizada,
+                          bModoEdicion      : widget.bModoEdicion,
                           funcAlternarAncho : _alternarAnchoGrilla,
                           funcSeleccionar   : widget.funcSeleccionar,
                           iRegistro         : widget.iRegistro,

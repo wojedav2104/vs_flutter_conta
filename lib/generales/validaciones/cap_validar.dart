@@ -733,9 +733,9 @@ class ClaseCapValidar {
     return validarDigitosExactos(sValor, sEtiqueta, 8, sIdioma);
   }
 
-  /// Marangatú: el Total del comprobante debe ser igual a la suma del Debe del detalle.
-  static String? validarTotalIgualDebe(double dTotal, double dDebe, String sIdioma) {
-    if ((dTotal - dDebe).abs() > 0.005) {
+  /// Marangatú: el Total del comprobante debe ser igual a la suma del Debe y a la suma del Haber del detalle (si hay diferencias, no se graba).
+  static String? validarTotalIgualDebeHaber(double dTotal, double dDebe, double dHaber, String sIdioma) {
+    if ((dTotal - dDebe).abs() > 0.005 || (dTotal - dHaber).abs() > 0.005) {
       return ClaseIdiomas.getTexto('validTotalIgualDebe', sIdioma);
     }
     return null;
@@ -795,7 +795,10 @@ class ClaseCapValidar {
   /// Valida el valor de un campo ABM: obligatorio, longitud máxima (según iAnchoCaracteres para texto y números) y la validación propia del campo. Es la MISMA regla que usa el
   /// Grabar y la que corre al perder el foco un campo (regla 27 de 00_03_01_ABMs). Con [bValidarObligatorio] en false se saltea solo el control de vacío: lo usa la grilla de
   /// detalles para las filas sin importe (el Grabar las descarta, igual que esta validación) y así el usuario puede pasar por la celda vacía de una fila nueva.
+  /// Los campos OCULTOS (bOculto: true) NO se validan: son valores técnicos que pone la aplicación (ej: el IDENTIFICADOR de la cuenta padre en el Plan de Cuentas, 'priCuentaSuperiorId'),
+  /// nunca los escribe el usuario, así que su iAnchoCaracteres es solo una referencia de ancho y no un largo máximo para validar.
   static String? validarCampoAbm(ClaseCampoAbm oCampo, String sValor, String sIdioma, {bool bValidarObligatorio = true}) {
+    if (oCampo.bOculto) return null;
     String? sError;
     if (oCampo.bObligatorio && bValidarObligatorio) {
       sError = validarObligatorio(sValor, oCampo.sEtiqueta, sIdioma);

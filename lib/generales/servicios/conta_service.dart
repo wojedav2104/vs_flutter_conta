@@ -297,6 +297,14 @@ class ContaService {
 
   // ── Compras (Cabecera + Detalle) ───────────────────────────────────────
 
+  /// Tipos de documento de compras (DOC_COMPRAS): { identificador (DOC_IDENTI), codigo ('01'..'18'), nombre }. Al backend la compra viaja con el identificador del tipo de documento.
+  Future<List<Map<String, dynamic>>> listarTiposDocCompra() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/tipos-doc-compra', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
   Future<List<Map<String, dynamic>>> listarCompras() async {
     try {
       final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/compras', options: await _opcionesConAuth());
