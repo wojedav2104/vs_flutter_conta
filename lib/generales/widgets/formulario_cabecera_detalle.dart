@@ -35,6 +35,7 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
     this.bPermitirEncontrar   = true,
     this.bTablaUnSoloRegistro = false,
     this.funcActualizarCampos,
+    this.funcActualizarDetalles,
     this.funcActualizarFila,
     this.funcAlPerderFoco,
     this.funcAlTocarPestana,
@@ -66,6 +67,12 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
   /// Auto-cálculos de la cabecera: recibe los valores internos y devuelve
   /// los campos a actualizar (o null si no hay cambios).
   final Map<String, String>? Function(Map<String, String> mapValores)? funcActualizarCampos;
+
+  /// Detalle automático de la cabecera (regla 36 de 00_03_01_ABMs): el padre recibe los valores internos y las filas que hay en la grilla y devuelve las filas que le corresponden
+  /// (lista vacía = grilla sin filas; null = la grilla no se toca). Se llama al cambiar un campo de la cabecera, al tocar una pestaña y en grabar() antes de validar el detalle; al
+  /// cargar un registro de la grilla lateral, en un alta, al grabar o al borrar solo se le avisa, para que sincronice su estado con la cabecera que se está mostrando (el resultado se
+  /// ignora). Primer uso: Compras arma el asiento de la compra con las Cuentas Asignadas (ClaseCompras._actualizarDetalles).
+  final FutureOr<List<Map<String, String>>?> Function(Map<String, String> mapValores, List<Map<String, String>> listDetalles)? funcActualizarDetalles;
 
   /// Auto-cálculos por fila de detalle: recibe los valores internos de la
   /// fila y devuelve los campos a actualizar (o null si no hay cambios).
@@ -217,12 +224,13 @@ class ClaseEstadoFormularioCabeceraDetalle
     listControles = <Map<String, TextEditingController>>[];
   }
 
-  void _reemplazarDetalles(List<Map<String, String>> listNuevas) {
+  void _reemplazarDetalles(List<Map<String, String>> listNuevas, {bool bAvisar = true}) {
     _liberarControles();
     listDetalles  = listNuevas;
     listControles = <Map<String, TextEditingController>>[
       for (final Map<String, String> mapFila in listDetalles) _crearControles(mapFila),
     ];
+    if (bAvisar) _avisarDetalleCargado();
   }
 
   void _sincronizarControles(int iFila, Map<String, String> mapFila) {
@@ -231,6 +239,47 @@ class ClaseEstadoFormularioCabeceraDetalle
       final String sValor = mapFila[oCampo.sClave] ?? '';
       if (oCtrl != null && oCtrl.text != sValor) oCtrl.text = sValor;
     }
+  }
+
+  // ── Detalle automático de la cabecera (funcActualizarDetalles) ───────────
+
+  /// Número de pedido del detalle automático: el resultado de un pedido viejo se descarta (los cambios de la cabecera se encadenan mientras el padre arma las filas).
+  int _iPedidoDetalles = 0;
+
+  /// Aviso al padre de que la grilla cambió por una carga (registro de la grilla lateral, alta, grabación, cancelación o borrado): lo usa para sincronizar su estado con la
+  /// cabecera que se está mostrando y el resultado se ignora.
+  void _avisarDetalleCargado() {
+    final FutureOr<List<Map<String, String>>?> Function(Map<String, String>, List<Map<String, String>>)? oFunc = widget.funcActualizarDetalles;
+    if (oFunc == null) return;
+    final Object? oResultado = oFunc(mapValores, listDetalles);
+    if (oResultado is Future) oResultado.catchError((Object _) => null);
+  }
+
+  /// Detalle automático (funcActualizarDetalles, regla 36 de 00_03_01_ABMs): tras un cambio de la cabecera pide al padre las filas que le corresponden y, si son distintas de las que
+  /// hay en la grilla, reemplaza el detalle (una lista vacía deja una fila vacía, igual que Agregar). Con null o sin cambios no se toca la grilla, así no se pierden las filas
+  /// escritas a mano ni el foco.
+  Future<void> _actualizarDetalleAutomatico() async {
+    final FutureOr<List<Map<String, String>>?> Function(Map<String, String>, List<Map<String, String>>)? oFunc = widget.funcActualizarDetalles;
+    if (oFunc == null) return;
+    final int iPedido = ++_iPedidoDetalles;
+    final List<Map<String, String>>? listNuevas = await oFunc(mapValores, listDetalles);
+    if (!mounted || iPedido != _iPedidoDetalles || listNuevas == null) return;
+    if (_listDetallesIguales(listNuevas, listDetalles)) return;
+    setState(() => _reemplazarDetalles(
+      listNuevas.isEmpty ? <Map<String, String>>[_crearFilaVacia()] : listNuevas,
+      bAvisar : false,
+    ));
+  }
+
+  /// true si las dos listas de filas son iguales clave por clave (el orden importa: es el orden de la grilla).
+  bool _listDetallesIguales(List<Map<String, String>> listA, List<Map<String, String>> listB) {
+    if (listA.length != listB.length) return false;
+    for (int i = 0; i < listA.length; i++) {
+      for (final ClaseCampoAbm oCampo in widget.listCamposDetalle) {
+        if ((listA[i][oCampo.sClave] ?? '') != (listB[i][oCampo.sClave] ?? '')) return false;
+      }
+    }
+    return true;
   }
 
   // ── Acciones del formulario ──────────────────────────────────────────────
@@ -347,6 +396,10 @@ class ClaseEstadoFormularioCabeceraDetalle
     // Regla 34 de 00_03_01_ABMs: solo el ALTA (Agregar) deja el formulario listo para cargar el registro siguiente al terminar la grabación; al modificar se vuelve al modo
     // consulta mostrando el registro modificado, como siempre.
     final bool bAlta = iRegistro < 0;
+
+    // 0-bis) Detalle automático (regla 36 de 00_03_01_ABMs): si el padre todavía tenía un pedido en curso, la grilla se pone al día antes de validar (sin cambios no hace nada).
+    await _actualizarDetalleAutomatico();
+    if (!mounted) return;
 
     // 0) Ceros a la izquierda en cabecera y detalles ANTES de validar
     //    (regla de la subcuenta: '1' → '00001').
@@ -629,6 +682,8 @@ class ClaseEstadoFormularioCabeceraDetalle
           widget.funcActualizarCampos?.call(mapValores);
       if (mapActualizaciones != null) mapValores.addAll(mapActualizaciones);
     });
+    // Detalle automático (regla 36 de 00_03_01_ABMs): la grilla sigue a la cabecera.
+    unawaited(_actualizarDetalleAutomatico());
   }
 
   bool _getHabilitado(ClaseCampoAbm oCampo) {
@@ -648,6 +703,8 @@ class ClaseEstadoFormularioCabeceraDetalle
       final Map<String, String>? mapActualizaciones = widget.funcActualizarCampos?.call(mapValores);
       if (mapActualizaciones != null) mapValores.addAll(mapActualizaciones);
     });
+    // Detalle automático (regla 36 de 00_03_01_ABMs): la grilla sigue a la cabecera.
+    unawaited(_actualizarDetalleAutomatico());
   }
 
   // ── Botonera ─────────────────────────────────────────────────────────────

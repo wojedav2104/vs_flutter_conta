@@ -1,5 +1,6 @@
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/documentos.dart';
+import '../../generales/modelos/plan_cuentas.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
 import '../../generales/varios/listas.dart';
@@ -128,6 +129,72 @@ abstract final class ClaseComprasLogica {
       if (RegExp(sPatron).hasMatch(sTexto)) return true;
     }
     return false;
+  }
+
+  // ── Asiento automático de la compra (Cuentas Asignadas) ─────────────────
+
+  /// Pares (campo de la cabecera, Cuenta Asignada) del Debe del asiento de la compra, en el orden de la suma del Total: Gravadas 10%, I.V.A. 10%, Gravadas 5%, I.V.A. 5% y
+  /// Exentas. El Haber se resuelve aparte según el tipo de documento (al contado o a crédito).
+  static const List<List<String>> listCuentasDebeCompra = <List<String>>[
+    <String>['gravadas10', 'mercaderiasGravadas10'],
+    <String>['iva10',      'ivaCredito10'],
+    <String>['gravadas5',  'mercaderiasGravadas5'],
+    <String>['iva5',       'ivaCredito5'],
+    <String>['exentas',    'mercaderiasExentas'],
+  ];
+
+  /// Asiento automático de la compra (NOTA 26-dic-2026 de 02_03_01_Archivo_Compras): arma las filas del detalle desde los importes del Grupo 1 (ya desglosados) y las Cuentas
+  /// Asignadas del ejercicio y la sucursal:
+  ///   · Un Debe por cada importe distinto de 0: Gravadas 10% → Mercaderías Gravadas 10%, I.V.A. 10% → I.V.A. Crédito Fiscal 10%, Gravadas 5% → Mercaderías Gravadas 5%,
+  ///     I.V.A. 5% → I.V.A. Crédito Fiscal 5% y Exentas → Mercaderías Exentas (ver [listCuentasDebeCompra]).
+  ///   · Un solo Haber por la SUMA de esos Debe (no por el campo Total: así las dos columnas coinciden siempre): Haber en Compras a crédito en Factura Crédito y Haber en
+  ///     Compras al contado en los demás tipos de documento.
+  /// El Concepto de cada fila es el comentario de la compra. La cuenta de cada fila se busca en el Plan por el identificador de su Cuenta Asignada (0 = sin asignar). Devuelve
+  /// lista vacía si no hay Cuentas Asignadas, si el Plan está vacío, si no hay ningún importe, o si falta la cuenta de un importe distinto de 0 o la del Haber.
+  static List<Map<String, String>> generarDetallesAsiento(Map<String, String> mapValores, Map<String, dynamic>? oAsignadas, List<Map<String, dynamic>> lstPlan) {
+    if (oAsignadas == null || lstPlan.isEmpty) return <Map<String, String>>[];
+    final String sConcepto = mapValores['comentarios'] ?? '';
+    final List<Map<String, String>> listFilas = <Map<String, String>>[];
+    double dHaber = 0;
+    for (final List<String> listPar in listCuentasDebeCompra) {
+      final double dImporte = funcParsearNumero(mapValores[listPar[0]] ?? '') ?? 0;
+      if (dImporte == 0) continue;
+      final Map<String, dynamic>? oCuenta = _getCuentaAsignada(oAsignadas, lstPlan, listPar[1]);
+      if (oCuenta == null) return <Map<String, String>>[];
+      listFilas.add(_crearFilaAsiento(oCuenta, dImporte, 0, sConcepto));
+      dHaber += dImporte;
+    }
+    if (listFilas.isEmpty) return <Map<String, String>>[];
+    final String sClaveHaber = ClaseTipoDocumento.esFacturaCredito(mapValores['tipoDocumento'] ?? '') ? 'haberCompraCredito' : 'haberCompraContado';
+    final Map<String, dynamic>? oCuentaHaber = _getCuentaAsignada(oAsignadas, lstPlan, sClaveHaber);
+    if (oCuentaHaber == null) return <Map<String, String>>[];
+    listFilas.add(_crearFilaAsiento(oCuentaHaber, 0, dHaber, sConcepto));
+    return listFilas;
+  }
+
+  /// Cuenta del Plan que corresponde a una Cuenta Asignada, por su identificador: null si está sin asignar (0) o si el identificador no está en el Plan (el usuario cambió el
+  /// ejercicio o la sucursal y la cuenta asignada no pertenece al Plan nuevo).
+  static Map<String, dynamic>? _getCuentaAsignada(Map<String, dynamic> oAsignadas, List<Map<String, dynamic>> lstPlan, String sClave) {
+    final dynamic oValor = oAsignadas[sClave];
+    final int iCuenta = (oValor is num) ? oValor.toInt() : int.tryParse('${oValor ?? ''}') ?? 0;
+    if (iCuenta <= 0) return null;
+    for (final Map<String, dynamic> oCuenta in lstPlan) {
+      final dynamic oId = oCuenta['identificador'];
+      final int iId = (oId is num) ? oId.toInt() : int.tryParse('${oId ?? ''}') ?? 0;
+      if (iId == iCuenta) return oCuenta;
+    }
+    return null;
+  }
+
+  /// Fila del detalle: la cuenta del Plan (número, subcuenta y nombre) con el importe en el lado que corresponda; el otro lado queda vacío, como en la grilla (una fila sin
+  /// importe en ese lado).
+  static Map<String, String> _crearFilaAsiento(Map<String, dynamic> oCuenta, double dDebe, double dHaber, String sConcepto) {
+    return <String, String>{
+      ...ClasePlanCuentas.mapFilaDesdePlan(oCuenta),
+      'debe'     : dDebe  == 0 ? '' : funcFormatearNumeroPlano(dDebe),
+      'haber'    : dHaber == 0 ? '' : funcFormatearNumeroPlano(dHaber),
+      'concepto' : sConcepto,
+    };
   }
 
   // ── Validación cruzada del registro completo ────────────────────────────

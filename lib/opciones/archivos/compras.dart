@@ -81,6 +81,13 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
   List<Map<String, dynamic>> _lstTimbradosProveedor = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _lstTiposDocCompra     = <Map<String, dynamic>>[];
 
+  /// Cuentas Asignadas de todos los ejercicios y sucursales: con ellas se arma el asiento automático de la compra (ClaseComprasLogica.generarDetallesAsiento).
+  List<Map<String, dynamic>> _lstCuentasAsignadas   = <Map<String, dynamic>>[];
+
+  /// Firma de la cabecera con la que se generó el detalle automático del asiento (ejercicio, sucursal, tipo de documento e importes del Grupo 1): el detalle se vuelve a armar
+  /// solo cuando la firma cambia, así las filas cargadas de una compra existente no se pisan si el usuario no toca ninguno de esos datos.
+  String _sFirmaAsiento = '';
+
   bool _bCargado = false;
 
   @override
@@ -95,11 +102,13 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       _oContaService.listarProveedores(),
       _oContaService.listarTimbradosProveedores(),
       _oContaService.listarTiposDocCompra(),
+      _oContaService.listarCuentasAsignadas(),
     ]);
     _lstSucursales                = listRespuestas[0];
     _oProveedores.lstProveedores  = listRespuestas[1];
     _lstTimbradosProveedor        = listRespuestas[2];
     _lstTiposDocCompra            = listRespuestas[3];
+    _lstCuentasAsignadas          = listRespuestas[4];
     final String sIdioma = getIdioma();
     listCamposCabecera = ClaseComprasCampos.crearCamposCabecera(
       funcAgregarProveedor  : _agregarProveedor,
@@ -191,19 +200,20 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       );
     }
     return ClaseFormularioCabeceraDetalle(
-      funcActualizarCampos : _actualizarCampos,
-      funcAlPerderFoco     : _alPerderFocoCampo,
-      funcAlTocarPestana   : _alTocarPestana,
-      funcBorrar           : _borrarCompra,
-      funcGrabar           : _grabarCompra,
-      funcValidarRegistro  : _validarRegistro,
-      listCamposCabecera   : listCamposCabecera,
-      listCamposDetalle    : listCamposDetalle,
-      listRegistros        : listRegistros,
-      oPreferencias        : widget.oPreferencias,
-      sClaveCampoAlPie     : 'comentarios',
-      sGrupoConDetalles    : 'comDetalles',
-      sTitulo              : ClaseIdiomas.getTexto('menuCompras', getIdioma()),
+      funcActualizarCampos   : _actualizarCampos,
+      funcActualizarDetalles : _actualizarDetalles,
+      funcAlPerderFoco       : _alPerderFocoCampo,
+      funcAlTocarPestana     : _alTocarPestana,
+      funcBorrar             : _borrarCompra,
+      funcGrabar             : _grabarCompra,
+      funcValidarRegistro    : _validarRegistro,
+      listCamposCabecera     : listCamposCabecera,
+      listCamposDetalle      : listCamposDetalle,
+      listRegistros          : listRegistros,
+      oPreferencias          : widget.oPreferencias,
+      sClaveCampoAlPie       : 'comentarios',
+      sGrupoConDetalles      : 'comDetalles',
+      sTitulo                : ClaseIdiomas.getTexto('menuCompras', getIdioma()),
     );
   }
 
@@ -442,6 +452,54 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       'vigenteDesde' : (oTimbrado['fechaInicio'] ?? '').toString().trim(),
       'vigenteHasta' : (oTimbrado['fechaFin']    ?? '').toString().trim(),
     };
+  }
+
+  // ── Detalle automático del asiento (Cuentas Asignadas) ───────────────────
+
+  /// Firma de la cabecera para el detalle automático: el ejercicio, la sucursal, el tipo de documento y los cinco importes del Grupo 1 (los datos que deciden las filas del
+  /// asiento). El comentario queda afuera a propósito: cambiar el Concepto no pisa las filas de la grilla.
+  String _getFirmaAsiento(Map<String, String> mapValores) {
+    final List<String> listPartes = <String>[
+      funcNormalizarEjercicio((mapValores['ejercicio'] ?? '').trim()),
+      (mapValores['sucursalCodigo'] ?? '').trim(),
+      (mapValores['tipoDocumento']  ?? '').trim(),
+      for (final List<String> listPar in ClaseComprasLogica.listCuentasDebeCompra) (mapValores[listPar[0]] ?? '').trim(),
+    ];
+    return listPartes.join('|');
+  }
+
+  /// Cuentas Asignadas del ejercicio y la sucursal (null si no hay registro para esa combinación): las cuentas viajan como identificador (0 = sin asignar).
+  Map<String, dynamic>? _getCuentasAsignadas(int iEjercicio, int iSucursal) {
+    for (final Map<String, dynamic> o in _lstCuentasAsignadas) {
+      final dynamic oEje = o['ejercicio'];
+      final dynamic oSuc = o['sucursal'];
+      final int iEje = (oEje is num) ? oEje.toInt() : int.tryParse('${oEje ?? ''}') ?? 0;
+      final int iSuc = (oSuc is num) ? oSuc.toInt() : int.tryParse('${oSuc ?? ''}') ?? 0;
+      if (iEje == iEjercicio && iSuc == iSucursal) return o;
+    }
+    return null;
+  }
+
+  /// Detalle automático del asiento de la compra (NOTA 26-dic-2026 de 02_03_01_Archivo_Compras): arma las filas de la grilla con los importes del Grupo 1 y las Cuentas
+  /// Asignadas del ejercicio y la sucursal (la regla vive en ClaseComprasLogica.generarDetallesAsiento). Devuelve null (la grilla no se toca) si la cabecera no cambió desde el
+  /// último armado (firma igual: cargar un registro de la grilla lateral, grabar, cancelar...), si no hay ejercicio o sucursal reconocida, si no hay Cuentas Asignadas para esa
+  /// combinación o si el Plan vino vacío (sin Plan no se puede resolver ninguna cuenta y las filas que haya se conservan; el armado se reintenta en el próximo cambio).
+  Future<List<Map<String, String>>?> _actualizarDetalles(Map<String, String> mapValores, List<Map<String, String>> listDetalles) async {
+    final String sFirma = _getFirmaAsiento(mapValores);
+    if (sFirma == _sFirmaAsiento) return null;
+    _sFirmaAsiento = sFirma;
+    final int iEjercicio = funcAnoEjercicio((mapValores['ejercicio'] ?? '').trim());
+    final Map<String, dynamic>? oSucursal = _getSucursalPorCodigo((mapValores['sucursalCodigo'] ?? '').trim());
+    final int iSucursal = (oSucursal?['identificador'] as num?)?.toInt() ?? 0;
+    if (iEjercicio <= 0 || iSucursal <= 0) return null;
+    final Map<String, dynamic>? oAsignadas = _getCuentasAsignadas(iEjercicio, iSucursal);
+    if (oAsignadas == null) return null;
+    final List<Map<String, dynamic>> lstPlan = await _oPlanCuentas.cargarPlan(iEjercicio, iSucursal);
+    if (lstPlan.isEmpty) {
+      _sFirmaAsiento = '';
+      return null;
+    }
+    return ClaseComprasLogica.generarDetallesAsiento(mapValores, oAsignadas, lstPlan);
   }
 
   // ── Grabación y borrado ──────────────────────────────────────────────────
