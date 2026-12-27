@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../generales/idiomas/idiomas.dart';
@@ -84,6 +86,10 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
   /// Cuentas Asignadas de todos los ejercicios y sucursales: con ellas se arma el asiento automático de la compra (ClaseComprasLogica.generarDetallesAsiento).
   List<Map<String, dynamic>> _lstCuentasAsignadas   = <Map<String, dynamic>>[];
 
+  /// Registro único de la Empresa (clave 'ire'): define qué importes de la pestaña Resolución 90/2021 calcula la aplicación (ClaseComprasLogica.importesCalculadosResolucion).
+  /// null si la consulta no devolvió nada.
+  Map<String, dynamic>? _oEmpresa;
+
   /// Firma de la cabecera con la que se generó el detalle automático del asiento (ejercicio, sucursal, tipo de documento e importes del Grupo 1): el detalle se vuelve a armar
   /// solo cuando la firma cambia, así las filas cargadas de una compra existente no se pisan si el usuario no toca ninguno de esos datos.
   String _sFirmaAsiento = '';
@@ -103,12 +109,14 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       _oContaService.listarTimbradosProveedores(),
       _oContaService.listarTiposDocCompra(),
       _oContaService.listarCuentasAsignadas(),
+      _oContaService.listarEmpresas(),
     ]);
     _lstSucursales                = listRespuestas[0];
     _oProveedores.lstProveedores  = listRespuestas[1];
     _lstTimbradosProveedor        = listRespuestas[2];
     _lstTiposDocCompra            = listRespuestas[3];
     _lstCuentasAsignadas          = listRespuestas[4];
+    _oEmpresa                     = listRespuestas[5].isEmpty ? null : listRespuestas[5].first;
     final String sIdioma = getIdioma();
     listCamposCabecera = ClaseComprasCampos.crearCamposCabecera(
       funcAgregarProveedor  : _agregarProveedor,
@@ -117,6 +125,7 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       funcBuscarSucursales  : _buscarSucursales,
       funcBuscarTimbrados   : _buscarTimbrados,
       funcComentario        : _comentarCompra,
+      funcRecordarMarangatu : _recordarMarangatu,
       sEjercicio            : ClaseFechas.getAnoMaximo().toString(),
       sIdioma               : sIdioma,
       sSucursal             : _getSucursalPorDefecto(),
@@ -200,20 +209,21 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       );
     }
     return ClaseFormularioCabeceraDetalle(
-      funcActualizarCampos   : _actualizarCampos,
-      funcActualizarDetalles : _actualizarDetalles,
-      funcAlPerderFoco       : _alPerderFocoCampo,
-      funcAlTocarPestana     : _alTocarPestana,
-      funcBorrar             : _borrarCompra,
-      funcGrabar             : _grabarCompra,
-      funcValidarRegistro    : _validarRegistro,
-      listCamposCabecera     : listCamposCabecera,
-      listCamposDetalle      : listCamposDetalle,
-      listRegistros          : listRegistros,
-      oPreferencias          : widget.oPreferencias,
-      sClaveCampoAlPie       : 'comentarios',
-      sGrupoConDetalles      : 'comDetalles',
-      sTitulo                : ClaseIdiomas.getTexto('menuCompras', getIdioma()),
+      funcActualizarCampos         : _actualizarCampos,
+      funcActualizarCamposConClave : _actualizarCamposAlCambiar,
+      funcActualizarDetalles       : _actualizarDetalles,
+      funcAlPerderFoco             : _alPerderFocoCampo,
+      funcAlTocarPestana           : _alTocarPestana,
+      funcBorrar                   : _borrarCompra,
+      funcGrabar                   : _grabarCompra,
+      funcValidarRegistro          : _validarRegistro,
+      listCamposCabecera           : listCamposCabecera,
+      listCamposDetalle            : listCamposDetalle,
+      listRegistros                : listRegistros,
+      oPreferencias                : widget.oPreferencias,
+      sClaveCampoAlPie             : 'comentarios',
+      sGrupoConDetalles            : 'comDetalles',
+      sTitulo                      : ClaseIdiomas.getTexto('menuCompras', getIdioma()),
     );
   }
 
@@ -229,7 +239,20 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
   Future<void> _cargarCompras() async {
     final List<Map<String, dynamic>> lst = await _oContaService.listarCompras();
     if (!mounted) return;
-    setState(() => listRegistros = ClaseComprasDatos.listComprasDesdeApi(lst));
+    setState(() => listRegistros = ClaseComprasDatos.listComprasDesdeApi(lst).map(_ajustarResolucionAlCargar).toList());
+  }
+
+  /// Importes del Grupo 3 y Total del comprobante de una compra recién cargada: con la Empresa que no paga I.R.E. (NPG) o con I.R.E. simple (SIM) los seis importes son los de la
+  /// regla (ClaseComprasLogica.importesRegimenAlCargar) y se imponen a lo que haya traído el backend; con los demás regímenes (o sin registro de Empresa) el registro queda como
+  /// llegó. Rige para todos los caminos de carga y recarga de la pantalla (_cargarCompras).
+  Map<String, dynamic> _ajustarResolucionAlCargar(Map<String, dynamic> oRegistro) {
+    final Map<String, String> mapValores = <String, String>{
+      for (final List<String> listPar in ClaseComprasLogica.listCuentasDebeCompra)
+        listPar[0]: (oRegistro[listPar[0]] ?? '').toString(),
+    };
+    final Map<String, String> mapResolucion = ClaseComprasLogica.importesRegimenAlCargar(mapValores, _oEmpresa);
+    if (mapResolucion.isEmpty) return oRegistro;
+    return <String, dynamic>{...oRegistro, ...mapResolucion};
   }
 
   String? _validarRegistro(Map<String, dynamic> oRegistro) =>
@@ -254,6 +277,25 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
   /// texto se escribe aunque el usuario vaya directo a Detalles. En modo consulta (campos deshabilitados) no se escribe nada.
   Map<String, String>? _alTocarPestana(String sGrupo, Map<String, String> mapValores, bool bModoEdicion) =>
       (!bModoEdicion || sGrupo != 'comDetalles') ? null : _comentarCompra(mapValores);
+
+  /// Recordatorio al pasar Factura electrónica de Sí a No (regla 38 de 00_03_01_ABMs): la ventana informativa pide verificar el campo "Enviar a Marangatú" de la pestaña
+  /// Resolución 90/2021, que recién ahí queda habilitado (con Factura electrónica = Sí estaba forzado a No y deshabilitado). La llaman los campos por funcAlElegirLista
+  /// (solo la elección del usuario). La ventana se abre en el segundo frame después del cambio: así la lista desplegada del combo ya terminó de cerrarse y el foco pasó al
+  /// campo siguiente (el avance de foco de ClaseCampoFormulario._elegirDeLista también espera dos frames) y no le quita el foco al botón Aceptar de la ventana.
+  void _recordarMarangatu() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final String sIdioma = getIdioma();
+        unawaited(funcMostrarInformacion(
+          context,
+          sIdioma,
+          ClaseIdiomas.getTexto('aplicacion', sIdioma),
+          ClaseIdiomas.getTexto('comRecordarMarangatu', sIdioma),
+        ));
+      });
+    });
+  }
 
   // ── Búsquedas asistidas de la cabecera (Sucursal, Proveedor y Timbrado del proveedor) ────────────────────
 
@@ -380,12 +422,21 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
 
   // ── Auto-cálculos de la cabecera ─────────────────────────────────────────
 
-  /// Auto-cálculos de la cabecera: los de ClaseComprasLogica (cuotas, Timbrado en blanco, Total e importes del Grupo 3, espejo de los del Grupo 1 y Total del comprobante) más
-  /// los datos que se copian de la sucursal y del proveedor (la etiqueta visible 'Código - Nombre', el tipo de identificación y la identificación) y la vigencia del Timbrado N°
-  /// del proveedor. Devuelve solo las claves que cambian.
-  Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
+  /// Auto-cálculos de la cabecera: los de ClaseComprasLogica (cuotas, Timbrado en blanco, Total del Grupo 1, los seis importes de la pestaña Resolución 90/2021 según el régimen
+  /// de la Empresa y el Total del comprobante) más los datos que se copian de la sucursal y del proveedor (la etiqueta visible 'Código - Nombre', el tipo de identificación y la
+  /// identificación) y la vigencia del Timbrado N° del proveedor. Devuelve solo las claves que cambian.
+  Map<String, String>? _actualizarCampos(Map<String, String> mapValores) => _actualizarCamposAlCambiar('', mapValores);
+
+  /// Igual que _actualizarCampos, con la clave del campo que el usuario acaba de cambiar: si es un importe del Grupo 1 (ClaseComprasLogica.esImporteGrupo1) se recalculan los
+  /// seis importes de la pestaña Resolución 90/2021 y se pisan los que hubiera escrito el usuario (bRecalcularResolucion); si no, lo escrito se respeta y solo se completan los
+  /// vacíos. Lo llama ClaseFormularioCabeceraDetalle al cambiar un campo (funcActualizarCamposConClave); los demás llamados usan _actualizarCampos (clave vacía).
+  Map<String, String>? _actualizarCamposAlCambiar(String sClave, Map<String, String> mapValores) {
     final Map<String, String> mapCambios = <String, String>{};
-    final Map<String, String>? mapLogica = ClaseComprasLogica.actualizarCampos(mapValores);
+    final Map<String, String>? mapLogica = ClaseComprasLogica.actualizarCampos(
+      mapValores,
+      bRecalcularResolucion : ClaseComprasLogica.esImporteGrupo1(sClave),
+      oEmpresa              : _oEmpresa,
+    );
     if (mapLogica != null) mapCambios.addAll(mapLogica);
     final Map<String, String> mapFinal = <String, String>{...mapValores, ...mapCambios};
     final Map<String, String> mapSucursal = _completarSucursal(mapFinal);

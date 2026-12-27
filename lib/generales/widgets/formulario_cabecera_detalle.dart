@@ -35,6 +35,7 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
     this.bPermitirEncontrar   = true,
     this.bTablaUnSoloRegistro = false,
     this.funcActualizarCampos,
+    this.funcActualizarCamposConClave,
     this.funcActualizarDetalles,
     this.funcActualizarFila,
     this.funcAlPerderFoco,
@@ -67,6 +68,11 @@ class ClaseFormularioCabeceraDetalle extends StatefulWidget {
   /// Auto-cálculos de la cabecera: recibe los valores internos y devuelve
   /// los campos a actualizar (o null si no hay cambios).
   final Map<String, String>? Function(Map<String, String> mapValores)? funcActualizarCampos;
+
+  /// Auto-cálculos de la cabecera con la clave del campo que cambió: igual que [funcActualizarCampos], pero también recibe la clave del campo que el usuario acaba de escribir
+  /// (si viene, reemplaza a [funcActualizarCampos] al cambiar un campo; los demás llamados siguen usando [funcActualizarCampos]). Primer uso: Compras recalcula los seis
+  /// importes de la pestaña Resolución 90/2021 cuando cambia un importe del Grupo 1 (ClaseCompras._actualizarCamposAlCambiar).
+  final Map<String, String>? Function(String sClave, Map<String, String> mapValores)? funcActualizarCamposConClave;
 
   /// Detalle automático de la cabecera (regla 36 de 00_03_01_ABMs): el padre recibe los valores internos y las filas que hay en la grilla y devuelve las filas que le corresponden
   /// (lista vacía = grilla sin filas; null = la grilla no se toca). Se llama al cambiar un campo de la cabecera, al tocar una pestaña y en grabar() antes de validar el detalle; al
@@ -679,7 +685,7 @@ class ClaseEstadoFormularioCabeceraDetalle
     setState(() {
       mapValores[sClave] = sValor;
       final Map<String, String>? mapActualizaciones =
-          widget.funcActualizarCampos?.call(mapValores);
+          (widget.funcActualizarCamposConClave != null) ? widget.funcActualizarCamposConClave!.call(sClave, mapValores) : widget.funcActualizarCampos?.call(mapValores);
       if (mapActualizaciones != null) mapValores.addAll(mapActualizaciones);
     });
     // Detalle automático (regla 36 de 00_03_01_ABMs): la grilla sigue a la cabecera.

@@ -55,7 +55,8 @@ class ClaseGrillaDetalles extends StatelessWidget {
     required this.sIdioma,
   });
 
-  /// Clave de la columna Concepto: al presionar ENTER en su celda de la última fila se agrega una fila nueva con el mismo Concepto (regla UI/UX).
+  /// Clave de la columna Concepto: al presionar ENTER en su celda, el Concepto se copia a la fila siguiente cuando esa fila lo tiene vacío (si ya tiene texto, se respeta) y, en la
+  /// última fila, se agrega una fila nueva con el mismo Concepto (regla UI/UX, regla 37 de 00_03_01_ABMs).
   static const String sClaveConcepto = 'concepto';
 
   /// Clave de la columna Cuenta N° (la misma en todas las grillas de introducción de datos): regla UI/UX, la fila nueva solo se agrega si la última fila tiene un
@@ -363,49 +364,12 @@ class ClaseGrillaDetalles extends StatelessWidget {
     }
     switch (oCampo.oTipo) {
       case EnumTipoCampoAbm.lista:
-        final List<String> listOpciones = oCampo.listOpciones ?? <String>[];
-        final List<String> listValores  = oCampo.listValores  ?? listOpciones;
-        // Selección por letra (regla 35 de 00_03_01_ABMs): la misma de los campos de formulario, sin avanzar el foco (igual que elegir del dropdown en una celda).
-        return ClaseComboPorLetra(
+        return ClaseCeldaLista(
           bHabilitado  : bHabilitado,
-          listOpciones : listOpciones,
-          listValores  : listValores,
-          funcAlElegir : (String sValor, bool bAvanzarFoco) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
-          oCombo       : DropdownButtonFormField<String>(
-            key          : ValueKey<String>('${oCampo.sClave}_${iFila}_$sValor'),
-            initialValue : listValores.contains(sValor) ? sValor : null,
-            isExpanded   : true,
-            // isDense en el combo (no solo en la decoración): sin él los ítems se dibujan en una caja de 48 px y la celda quedaba más alta que el resto de la fila.
-            isDense      : true,
-            style        : bHabilitado
-                ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
-                    color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
-                : ClaseGenEstilosTexto.textoCampo(oContexto),
-            decoration   : InputDecoration(
-              isDense   : true,
-              filled    : true,
-              fillColor : bHabilitado
-                  ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
-                  : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
-              // Alto único de las celdas (ClaseGenMedidasCampo): el relleno vertical de un combo descuenta su piso de contenido.
-              contentPadding : EdgeInsets.symmetric(
-                horizontal : ClaseGenEspacios.dEspacio08,
-                vertical   : ClaseGenMedidasCampo.getRellenoVerticalLista(oContexto),
-              ),
-              border    : const OutlineInputBorder(),
-            ),
-            items: <DropdownMenuItem<String>>[
-              for (int i = 0; i < listOpciones.length; i++)
-                DropdownMenuItem<String>(
-                  value : listValores[i],
-                  child : Text(listOpciones[i],
-                      style: ClaseGenEstilosTexto.textoCampo(oContexto)),
-                ),
-            ],
-            onChanged: bHabilitado
-                ? (String? sNuevo) => funcAlCambiarFila(iFila, oCampo.sClave, sNuevo ?? '')
-                : null,
-          ),
+          funcAlCambiar: (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
+          iFila        : iFila,
+          oCampo       : oCampo,
+          sValor       : sValor,
         );
       case EnumTipoCampoAbm.numero:
         return ClaseCeldaNumero(
@@ -423,16 +387,35 @@ class ClaseGrillaDetalles extends StatelessWidget {
           bHabilitado         : bHabilitado,
           bValidarObligatorio : bValidarObligatorio,
           funcAlCambiar       : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
-          // Regla UI/UX: ENTER en el Concepto de la última fila agrega una fila con el mismo Concepto.
-          funcAlEnter         : (bHabilitado && bPuedeAgregarFila && iFila == listDetalles.length - 1 && oCampo.sClave == sClaveConcepto)
-              ? () => _agregarFilaConConcepto(iFila, oCampo.sClave)
-              : null,
+          // Regla UI/UX (regla 37 de 00_03_01_ABMs): ENTER en el Concepto copia el texto a la fila siguiente y, en la última fila, agrega una fila con el mismo Concepto.
+          funcAlEnter         : _getFuncAlEnter(iFila, oCampo, bHabilitado),
           funcValorActual     : () => listDetalles[iFila][oCampo.sClave] ?? '',
           oCampo              : oCampo,
           oControl            : listControles[iFila][oCampo.sClave]!,
           sIdioma             : sIdioma,
         );
     }
+  }
+
+  /// Acción de ENTER de una celda de texto (columna Concepto, regla 37 de 00_03_01_ABMs): en la última fila agrega una fila debajo con el mismo Concepto (solo si la última fila
+  /// tiene Cuenta N° escrito, la misma regla del botón Agregar fila); en las demás filas copia el Concepto a la fila siguiente, siempre que esa fila lo tenga VACÍO (un Concepto ya
+  /// escrito por el usuario se respeta). null en las demás columnas y con la celda deshabilitada: ENTER avanza el foco igual que TAB (regla 26 de 00_03_02_ABMs).
+  VoidCallback? _getFuncAlEnter(int iFila, ClaseCampoAbm oCampo, bool bHabilitado) {
+    if (!bHabilitado || oCampo.sClave != sClaveConcepto) return null;
+    if (iFila == listDetalles.length - 1) {
+      return bPuedeAgregarFila ? () => _agregarFilaConConcepto(iFila, oCampo.sClave) : null;
+    }
+    return () => _copiarConceptoFilaSiguiente(iFila, oCampo.sClave);
+  }
+
+  /// ENTER en el Concepto de una fila que no es la última: copia el Concepto a la fila siguiente solo si esa fila lo tiene vacío (un Concepto ya escrito se respeta) y si el Concepto
+  /// de esta fila no está vacío (no se gasta un redibujado para copiar nada).
+  void _copiarConceptoFilaSiguiente(int iFila, String sClave) {
+    if (iFila >= listDetalles.length - 1) return;
+    final String sValor = listDetalles[iFila][sClave] ?? '';
+    if (sValor.trim().isEmpty) return;
+    if ((listDetalles[iFila + 1][sClave] ?? '').trim().isNotEmpty) return;
+    funcAlCambiarFila(iFila + 1, sClave, sValor);
   }
 
   /// ENTER en el Concepto de la última fila: agrega una fila debajo y copia en su Concepto el valor de la fila anterior. El foco pasa a la primera celda de
@@ -614,8 +597,9 @@ class ClaseGrillaDetalles extends StatelessWidget {
 /// Celda de texto de la grilla de detalles (columnas Cuenta, Nombre, Concepto, etc.).
 ///
 /// Lleva su propio nodo de foco para que ENTER avance al siguiente campo igual que TAB (regla 26 de 00_03_02_ABMs, ver [funcAvanzarFocoComoTab]): al ser un campo de una sola
-/// línea, Flutter desenfoca el campo al confirmar, así que la celda vuelve a pedir el foco y recién entonces avanza. Si la pantalla define funcAlEnter (ej: Concepto de la última
-/// fila, que agrega una fila con el mismo Concepto), ENTER ejecuta esa acción y el foco avanza recién cuando el cuadro ya dibujó la fila nueva.
+/// línea, Flutter desenfoca el campo al confirmar, así que la celda vuelve a pedir el foco y recién entonces avanza. Si la pantalla define funcAlEnter (ej: Concepto, que copia el texto
+/// a la fila siguiente y en la última fila agrega una fila con el mismo Concepto, regla 37 de 00_03_01_ABMs), ENTER ejecuta esa acción y el foco avanza recién cuando el cuadro ya
+/// dibujó la fila nueva.
 class ClaseCeldaTexto extends StatefulWidget {
   const ClaseCeldaTexto({
     super.key,
@@ -903,6 +887,92 @@ class ClaseEstadoCeldaNumero extends State<ClaseCeldaNumero> {
           vertical   : ClaseGenMedidasCampo.getRellenoVerticalTexto(oContexto),
         ),
         border    : const OutlineInputBorder(),
+      ),
+    );
+  }
+}
+
+/// Celda de lista (combo) de la grilla de detalles: el mismo teclado que los combos de los campos (ClaseComboPorLetra, regla 35 de 00_03_01_ABMs): ENTER avanza a la celda
+/// siguiente igual que TAB (regla 26 de 00_03_02_ABMs), la flecha abajo despliega la lista y una letra elige la opción sin abrir la lista y sin mover el foco.
+///
+/// Lleva su propio nodo de foco, como las demás celdas, para poder avanzar el foco igual que TAB con funcAvanzarFocoComoTab.
+class ClaseCeldaLista extends StatefulWidget {
+  const ClaseCeldaLista({
+    super.key,
+    required this.bHabilitado,
+    required this.funcAlCambiar,
+    required this.iFila,
+    required this.oCampo,
+    required this.sValor,
+  });
+
+  final bool                         bHabilitado;
+  final void Function(String sValor) funcAlCambiar;
+  final int                          iFila;
+  final ClaseCampoAbm                oCampo;
+  final String                       sValor;
+
+  @override
+  State<ClaseCeldaLista> createState() => ClaseEstadoCeldaLista();
+
+}
+
+
+class ClaseEstadoCeldaLista extends State<ClaseCeldaLista> {
+
+  final FocusNode oFoco = FocusNode();
+
+  @override
+  void dispose() {
+    oFoco.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext oContexto) {
+    final List<String> listOpciones = widget.oCampo.listOpciones ?? <String>[];
+    final List<String> listValores  = widget.oCampo.listValores  ?? listOpciones;
+    return ClaseComboPorLetra(
+      bHabilitado  : widget.bHabilitado,
+      funcAlElegir : widget.funcAlCambiar,                 // la letra NO mueve el foco (regla 35)
+      funcAlEnter  : () => funcAvanzarFocoComoTab(oFoco),  // ENTER = TAB (regla 26)
+      listOpciones : listOpciones,
+      listValores  : listValores,
+      oCombo       : DropdownButtonFormField<String>(
+        key          : ValueKey<String>('${widget.oCampo.sClave}_${widget.iFila}_${widget.sValor}'),
+        initialValue : listValores.contains(widget.sValor) ? widget.sValor : null,
+        focusNode    : oFoco,
+        isExpanded   : true,
+        // isDense en el combo (no solo en la decoración): sin él los ítems se dibujan en una caja de 48 px y la celda quedaba más alta que el resto de la fila.
+        isDense      : true,
+        style        : widget.bHabilitado
+            ? ClaseGenEstilosTexto.textoCampo(oContexto).copyWith(
+                color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
+            : ClaseGenEstilosTexto.textoCampo(oContexto),
+        decoration   : InputDecoration(
+          isDense   : true,
+          filled    : true,
+          fillColor : widget.bHabilitado
+              ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
+              : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
+          // Alto único de las celdas (ClaseGenMedidasCampo): el relleno vertical de un combo descuenta su piso de contenido.
+          contentPadding : EdgeInsets.symmetric(
+            horizontal : ClaseGenEspacios.dEspacio08,
+            vertical   : ClaseGenMedidasCampo.getRellenoVerticalLista(oContexto),
+          ),
+          border    : const OutlineInputBorder(),
+        ),
+        items: <DropdownMenuItem<String>>[
+          for (int i = 0; i < listOpciones.length; i++)
+            DropdownMenuItem<String>(
+              value : listValores[i],
+              child : Text(listOpciones[i],
+                  style: ClaseGenEstilosTexto.textoCampo(oContexto)),
+            ),
+        ],
+        onChanged: widget.bHabilitado
+            ? (String? sNuevo) => widget.funcAlCambiar(sNuevo ?? '')
+            : null,
       ),
     );
   }

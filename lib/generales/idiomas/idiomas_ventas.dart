@@ -57,6 +57,15 @@ abstract final class ClaseIdiomasVentas {
     'venTipoDoc13'            : 'Boleto o Ticket de Transporte Aéreo',
     'venTipoDoc14'            : 'Entrada a espectáculos públicos',
     // ── Validaciones cruzadas ────────────────────────────────────────────
+    'venErrCatalogoTipoDoc'   : 'No se pudo leer la lista de tipos de documento del servidor',
+    'venErrTipoDocNoExiste'   : 'El tipo de documento no existe',
+    'venErrSucursalNoExiste'  : 'La sucursal no existe',
+    'venErrClienteNoExiste'   : 'El cliente no existe',
+    'venErrTimbradoNoExiste'  : 'El Timbrado N° no existe',
+    'venErrTimbradoNoVigente' : 'El Timbrado N° no está vigente en la Fecha de la venta',
+    'venFaltaFecha'           : 'Escribe primero la Fecha de la venta',
+    // ── Comentario por defecto (se escribe al abrir la pestaña Detalles; %P nombre del cliente, %N N° de documento, %D Fecha de la venta) ──
+    'venComentarioVenta'      : 'Nuestra venta a %P según comprobante N° %N de fecha %D',
     // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ──────
     'venGrillaCuotas'             : 'Cuotas',
     'venGrillaEjercicio'          : 'Ejercicio',
@@ -124,6 +133,15 @@ abstract final class ClaseIdiomasVentas {
     'venTipoDoc13'            : 'Billet ou ticket de transport aérien',
     'venTipoDoc14'            : 'Billet d\'entrée à des spectacles publics',
     // ── Validations croisées ─────────────────────────────────────────────
+    'venErrCatalogoTipoDoc'   : 'Impossible de lire la liste des types de document du serveur',
+    'venErrTipoDocNoExiste'   : 'Le type de document n\'existe pas',
+    'venErrSucursalNoExiste'  : 'La succursale n\'existe pas',
+    'venErrClienteNoExiste'   : 'Le client n\'existe pas',
+    'venErrTimbradoNoExiste'  : 'Le n° de timbrado n\'existe pas',
+    'venErrTimbradoNoVigente' : 'Le n° de timbrado n\'est pas valide à la Date de la vente',
+    'venFaltaFecha'           : 'Saisis d\'abord la Date de la vente',
+    // ── Commentaire par défaut (écrit à l'ouverture de l'onglet Détails ; %P nom du client, %N N° du justificatif, %D Date de la vente) ──
+    'venComentarioVenta'      : 'Notre vente à %P selon le justificatif N° %N en date du %D',
     // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ──────
     'venGrillaCuotas'             : 'Versements',
     'venGrillaEjercicio'          : 'Exercice',

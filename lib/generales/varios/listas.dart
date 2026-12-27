@@ -23,6 +23,32 @@ abstract final class ClaseSiNo {
 }
 
 
+/// Estado actual de la operación frente al Marangatú (pestaña Resolución 90/2021 de Compras y Ventas). En la base (COMPRASCAB.CMC_YAENVI / VENTASCAB.VTC_YAENVI) se guarda
+/// 'T'/'F'; en el formulario, 'S'/'N'. Las etiquetas son las claves compartidas catEstadoMarangatu* de idiomas_catalogos.dart.
+abstract final class ClaseEstadoMarangatu {
+
+  static const String yaEnviado = 'S';
+  static const String noEnviado = 'N';
+
+  /// Valores internos que se guardan en la base.
+  static const List<String> listValores = <String>[yaEnviado, noEnviado];
+
+  static const Map<String, String> _mapClaves = <String, String>{
+    yaEnviado : 'catEstadoMarangatuYaEnviado',
+    noEnviado : 'catEstadoMarangatuNoEnviado',
+  };
+
+  static String getEtiqueta(String sValor, String sIdioma) {
+    return ClaseIdiomas.getTexto(_mapClaves[sValor] ?? sValor, sIdioma);
+  }
+
+  static List<String> getListOpciones(String sIdioma) {
+    return listValores.map((String s) => getEtiqueta(s, sIdioma)).toList();
+  }
+
+}
+
+
 /// Ámbito del tercero: Local o Exterior (Clientes y Proveedores).
 abstract final class ClaseLocalExterior {
   

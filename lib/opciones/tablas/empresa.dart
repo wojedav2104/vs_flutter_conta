@@ -88,7 +88,7 @@ class ClaseEstadoEmpresa extends State<ClaseEmpresa> {
       'emiteFacturaElectronica': mapValores['emiteFacturaElectronica'] ?? 'NO',
       'iva'                    : mapValores['iva'] ?? 'NPG',
       'ire'                    : mapValores['ire'] ?? 'NPG',
-      'irp'                    : mapValores['irp'] ?? 'NO',
+      'irp'                    : mapValores['irp'] ?? ClaseSiNo.no,
     };
     final String? sError = await _oContaService.grabarEmpresa(oDatos);
     if (sError == null) await _cargarEmpresa();

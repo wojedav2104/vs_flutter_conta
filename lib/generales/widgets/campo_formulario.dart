@@ -133,8 +133,10 @@ Future<void> funcMostrarVentanaConFoco(Future<void> Function() funcMostrar, {Foc
 
 
 /// Valida el valor de un campo (o de una celda de la grilla de detalles) al perder el foco con la MISMA regla del Grabar (ClaseCapValidar.validarCampoAbm: obligatorio, longitud
-/// máxima y la validación propia del campo) y, si el campo define funcValidarAlPerderFoco, con esa también (regla 27 de 00_03_01_ABMs). Si hay error se muestra la ventana de error y,
-/// si se pasó [oFocoAlCerrar], el foco vuelve a ese control (regla 00_00_03: el foco permanece en el campo donde se detectó el error). Devuelve true si el valor pasó la validación.
+/// máxima y la validación propia del campo), con los grupos completos del número de documento cuando el campo tiene la máscara 999-999-9999999 ([sMascara] = máscara efectiva del
+/// campo, la que puede salir de funcMascara: ClaseCapValidar.validarNumeroDocumentoAlSalir) y, si el campo define funcValidarAlPerderFoco, con esa también (regla 27 de
+/// 00_03_01_ABMs). Si hay error se muestra la ventana de error y, si se pasó [oFocoAlCerrar], el foco vuelve a ese control (regla 00_00_03: el foco permanece en el campo donde se
+/// detectó el error). Devuelve true si el valor pasó la validación.
 Future<bool> funcValidarCampoAlPerderFoco(
   BuildContext oContexto,
   ClaseCampoAbm oCampo,
@@ -142,10 +144,12 @@ Future<bool> funcValidarCampoAlPerderFoco(
   String       sIdioma, {
   bool       bValidarObligatorio = true,
   FocusNode? oFocoAlCerrar,
+  String?    sMascara,
 }) async {
   if (!oContexto.mounted) return true;
   if (funcFocoDeLaAplicacion()) return true;     // ya hay una ventana de aviso abierta o se está devolviendo el foco: una sola ventana por vez, no se encadenan
   final String? sError = ClaseCapValidar.validarCampoAbm(oCampo, sValor, sIdioma, bValidarObligatorio: bValidarObligatorio)
+      ?? ClaseCapValidar.validarNumeroDocumentoAlSalir(sValor, sMascara, oCampo.sEtiqueta, sIdioma)
       ?? oCampo.funcValidarAlPerderFoco?.call(sValor, sIdioma);
   if (sError == null) return true;
   await funcMostrarVentanaConFoco(
@@ -371,7 +375,7 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       if (!funcFocoEnOtroCampoDeEntrada(widget)) return;
       if (!await _validarFechaHora()) return;
       if (!mounted) return;
-      await funcValidarCampoAlPerderFoco(context, widget.oCampo, sValorValidar, widget.sIdioma, oFocoAlCerrar: oFoco);
+      await funcValidarCampoAlPerderFoco(context, widget.oCampo, sValorValidar, widget.sIdioma, oFocoAlCerrar: oFoco, sMascara: _getMascara());
     });
   }
 
@@ -1130,9 +1134,12 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
 
   // ── Lista (dropdown) ─────────────────────────────────────────────────────
 
-  /// Elige un valor del combo: por el propio dropdown o por la letra pulsada (regla 35 de 00_03_01_ABMs, ClaseComboPorLetra). El foco avanza solo cuando lo pide el combo: al elegir
-  /// del dropdown o cuando la letra identificaba a una sola opción; al recorrer con la misma letra las opciones que empiezan igual el foco se queda en el combo para poder seguir ciclando.
+  /// Elige un valor del combo: por el propio dropdown o por la letra pulsada (regla 35 de 00_03_01_ABMs, ClaseComboPorLetra). El foco avanza solo al elegir una opción de la lista
+  /// desplegada (clic o ENTER dentro del menú); la letra pulsada NO mueve el foco (se pueden pulsar varias letras seguidas hasta ENTER, TAB, SHIFT+TAB o un clic en otro campo).
   void _elegirDeLista(String sNuevo, {required bool bAvanzarFoco}) {
+    // Aviso del campo al elegir una opción (funcAlElegirLista): por aquí solo entra la elección del USUARIO (clic o ENTER dentro del menú, o la letra pulsada), nunca la carga
+    // de un registro; recibe el valor que mostraba el campo (widget.sValor), el elegido y los valores actuales del formulario.
+    widget.oCampo.funcAlElegirLista?.call(widget.sValor, sNuevo, widget.mapValores);
     widget.funcAlCambiar(sNuevo);
     if (!bAvanzarFoco) return;
     // Al elegir del dropdown, el foco vuelve a este campo. Esperar un
@@ -1151,9 +1158,10 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     final List<String> listValores  = widget.oCampo.listValores  ?? listOpciones;
     return ClaseComboPorLetra(
       bHabilitado  : widget.bHabilitado,
+      funcAlElegir : (String sValor) => _elegirDeLista(sValor, bAvanzarFoco: false),   // la letra NO mueve el foco (regla 35)
+      funcAlEnter  : () => funcAvanzarFocoComoTab(oFoco),                              // ENTER = TAB (regla 26)
       listOpciones : listOpciones,
       listValores  : listValores,
-      funcAlElegir : (String sValor, bool bAvanzarFoco) => _elegirDeLista(sValor, bAvanzarFoco: bAvanzarFoco),
       oCombo       : DropdownButtonFormField<String> (
         key          : ValueKey<String> ('${widget.oCampo.sClave}_${widget.sValor}'),
         initialValue : listValores.contains(widget.sValor) ? widget.sValor : null,

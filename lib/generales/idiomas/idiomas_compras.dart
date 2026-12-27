@@ -33,14 +33,14 @@ abstract final class ClaseIdiomasCompras {
     'comComentarios'          : 'Comentarios',
     'comSucursal'             : 'Sucursal',
     // ── Resolución 90/2021 ───────────────────────────────────────────────
-    'comEnviarMarangatu'      : 'Enviar a Marangatú',
-    'comImporteGravado10'     : 'Importe gravado 10%',
-    'comImporteGravado5'      : 'Importe gravado 5%',
-    'comImporteExento'        : 'Importe exento',
-    'comImporteIreSimple'     : 'Importe I.R.E. Simple',
-    'comImporteIrpSimple'     : 'Importe I.R.P. Simple',
-    'comImporteNoImputable'   : 'Importe no imputable',
-    'comTotalComprobante'     : 'Total del comprobante',
+    'comEnviarMarangatu'          : 'Enviar a Marangatú',
+    'comImporteGravado10'         : 'Importe gravado 10%',
+    'comImporteGravado5'          : 'Importe gravado 5%',
+    'comImporteExento'            : 'Importe exento',
+    'comImporteIreSimple'         : 'Importe I.R.E. Simple',
+    'comImporteIrpSimple'         : 'Importe I.R.P. Simple',
+    'comImporteNoImputable'       : 'Importe no imputable',
+    'comTotalComprobante'         : 'Total del comprobante',
     // ── Hints ────────────────────────────────────────────────────────────
     'comHintProveedor'        : 'Código y Nombre del proveedor',
     'comHintComentarios'      : 'Comentarios sobre esta compra',
@@ -79,6 +79,8 @@ abstract final class ClaseIdiomasCompras {
     'comFaltaProveedorFecha'  : 'Escribe primero el Proveedor y la Fecha de la compra',
     // ── Comentario por defecto (se escribe al abrir la pestaña Detalles; %P nombre del proveedor, %N N° de comprobante, %D Fecha de la compra) ──
     'comComentarioCompra'     : 'Nuestra compra a %P según comprobante N° %N de fecha %D',
+    // ── Recordatorio de Enviar a Marangatú (al pasar Factura electrónica de Sí a No) ──
+    'comRecordarMarangatu'    : 'Enviar a Marangatú quedó en No y ahora está habilitado: verifícalo en la pestaña Resolución 90/2021',
     // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ──────
     'comGrillaCuotas'             : 'Cuotas',
     'comGrillaEjercicio'          : 'Ejercicio',
@@ -124,14 +126,14 @@ abstract final class ClaseIdiomasCompras {
     'comComentarios'          : 'Commentaires',
     'comSucursal'             : 'Succursale',
     // ── Résolution 90/2021 ───────────────────────────────────────────────
-    'comEnviarMarangatu'      : 'Envoyer à Marangatú',
-    'comImporteGravado10'     : 'Montant taxable 10%',
-    'comImporteGravado5'      : 'Montant taxable 5%',
-    'comImporteExento'        : 'Montant exonéré',
-    'comImporteIreSimple'     : 'Montant I.R.E. Simplifié',
-    'comImporteIrpSimple'     : 'Montant I.R.P. Simplifié',
-    'comImporteNoImputable'   : 'Montant non imputable',
-    'comTotalComprobante'     : 'Total du document',
+    'comEnviarMarangatu'          : 'Envoyer à Marangatú',
+    'comImporteGravado10'         : 'Montant taxable 10%',
+    'comImporteGravado5'          : 'Montant taxable 5%',
+    'comImporteExento'            : 'Montant exonéré',
+    'comImporteIreSimple'         : 'Montant I.R.E. Simplifié',
+    'comImporteIrpSimple'         : 'Montant I.R.P. Simplifié',
+    'comImporteNoImputable'       : 'Montant non imputable',
+    'comTotalComprobante'         : 'Total du document',
     // ── Hints ────────────────────────────────────────────────────────────
     'comHintProveedor'        : 'Code et nom du fournisseur',
     'comHintComentarios'      : 'Commentaires sur cet achat',
@@ -170,6 +172,8 @@ abstract final class ClaseIdiomasCompras {
     'comFaltaProveedorFecha'  : 'Saisis d\'abord le Fournisseur et la Date de l\'achat',
     // ── Commentaire par défaut (écrit à l'ouverture de l'onglet Détails ; %P nom du fournisseur, %N N° du justificatif, %D Date de l'achat) ──
     'comComentarioCompra'     : 'Notre achat à %P selon le justificatif N° %N en date du %D',
+    // ── Rappel d'Envoyer à Marangatú (au passage de Facture électronique de Oui à Non) ──
+    'comRecordarMarangatu'    : 'Envoyer à Marangatú est maintenant à Non et le champ est actif : vérifie-le dans l\'onglet Résolution 90/2021',
     // ── Titres de la grille latérale de registres (sEtiquetaGrilla) ──────
     'comGrillaCuotas'             : 'Versements',
     'comGrillaEjercicio'          : 'Exercice',

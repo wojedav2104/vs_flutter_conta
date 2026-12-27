@@ -529,8 +529,9 @@ class ClaseEstadoFormularioCampos extends State<ClaseFormularioCampos>  with Sin
 
 
 /// Grilla lateral de registros: filtro, orden por columna, paginación, menú contextual por celda y cambio de ancho (mínimo ↔ ancho total del formulario). Lleva su propio estado;
-/// solo la selección (iRegistro) y el ancho (bGrillaMaximizada) viven en el padre. El botón para expandir/contraer la grilla está en la barra de abajo, a la izquierda de la
-/// grilla, así queda siempre en el mismo lugar con los dos anchos (regla 31 de 00_03_02_ABMs).
+/// solo la selección (iRegistro) y el ancho (bGrillaMaximizada) viven en el padre. El botón para expandir/contraer la grilla y la paginación están en la barra de abajo, que
+/// mide siempre el ancho de la grilla MINIMIZADA (dAnchoGrillaMinimo) y va pegada al borde izquierdo, así el botón, los 4 iconos de la paginación y el contador «página /
+/// total» quedan siempre en el mismo lugar con los dos anchos de la grilla (regla 31 de 00_03_02_ABMs).
 ///
 /// El foco del teclado vive en la grilla (item 23): al ingresar recibe el foco y las flechas arriba/abajo mueven la selección entre las filas.
 class ClaseGrillaRegistros extends StatefulWidget {
@@ -539,6 +540,7 @@ class ClaseGrillaRegistros extends StatefulWidget {
     super.key,
     this.bMaximizada = false,
     this.bModoEdicion = false,
+    required this.dAnchoGrillaMinimo,
     required this.funcAlternarAncho,
     required this.funcSeleccionar,
     required this.iRegistro,
@@ -554,6 +556,10 @@ class ClaseGrillaRegistros extends StatefulWidget {
   /// true si el formulario está en modo edición: el campo Buscar, el botón Actualizar, el botón para expandir/contraer la grilla y la opción «Buscar por este valor» del menú
   /// contextual quedan deshabilitados y el filtro ya escrito sigue aplicado (reglas 30 y 31 de 00_03_02_ABMs).
   final bool                       bModoEdicion;
+
+  /// Ancho de la grilla lateral en su ancho mínimo (ClaseGenLayout.getAnchoGrillaMinima): la barra de abajo mide siempre esto, así el botón para expandir/contraer
+  /// y la paginación quedan en la misma posición con la grilla minimizada y maximizada (regla 31 de 00_03_02_ABMs).
+  final double                     dAnchoGrillaMinimo;
 
   /// Alterna la grilla entre su ancho mínimo (el actual) y el ancho total del formulario.
   final VoidCallback               funcAlternarAncho;
@@ -696,13 +702,11 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
 
   // ── Texto visible de las celdas ──────────────────────────────────────────
 
-  /// Texto que muestra la grilla lateral para el campo de un registro: la etiqueta visible del campo asistido si la tiene (ej: 'DI0001 - DISTRIBUIDORA') o, en los campos de
-  /// lista y de casillas, la opción elegida en lugar del código guardado (ej: 'Sí' en lugar de 'S', el nombre del tipo de documento en lugar de su ID); en el resto, el valor
-  /// tal cual. Lo usan las celdas, el menú contextual, el orden y la búsqueda de la grilla (regla 28 de 00_03_02_ABMs).
-  String _getTextoValor(ClaseCampoAbm oCampo, Map<String, dynamic> oRegistro) {
-    if (oCampo.sClaveEtiqueta != null) return (oRegistro[oCampo.sClaveEtiqueta] ?? '').toString();
-    return oCampo.getTextoValor((oRegistro[oCampo.sClave] ?? '').toString());
-  }
+  /// Texto que muestra la grilla lateral para el campo de un registro: en los campos asistidos es el NOMBRE de la etiqueta visible, sin el código ni el guion (ej: 'ASU - ASUNCION' →
+  /// 'ASUNCION', 'MA0001 - MARIA BENITEZ' → 'MARIA BENITEZ') y, en los campos de lista y de casillas, la opción elegida en lugar del código guardado (ej: 'Sí' en lugar de 'S', el
+  /// nombre del tipo de documento en lugar de su ID); en el resto, el valor tal cual. Lo usan las celdas, el menú contextual, el orden y la búsqueda de la grilla (regla 28 de
+  /// 00_03_02_ABMs). La regla vive en ClaseCampoAbm.getTextoGrilla (lib/generales/modelos/campo_abm.dart).
+  String _getTextoValor(ClaseCampoAbm oCampo, Map<String, dynamic> oRegistro) => oCampo.getTextoGrilla(oRegistro);
 
   // ── Menú contextual por celda ────────────────────────────────────────────
 
@@ -973,8 +977,8 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     return GestureDetector(
       onLongPressStart: (oDetalle) => _mostrarMenuCelda(oContexto, oRegistro, oCampo, oDetalle.globalPosition),
       child: Text(
-        // La grilla muestra el texto que ve el usuario: la etiqueta del campo asistido (ej: 'DI0001 - DISTRIBUIDORA') o la opción elegida en la lista
-        // (ej: 'Sí', 'R.U.C.'), nunca el ID ni el código guardado. Mismo criterio en todos los formularios (regla 28 de 00_03_02_ABMs).
+        // La grilla muestra el texto que ve el usuario: el NOMBRE de la etiqueta del campo asistido, sin el código ni el guion (ej: 'ASUNCION', 'MARIA BENITEZ') o la opción
+        // elegida en la lista (ej: 'Sí', 'R.U.C.'), nunca el ID ni el código guardado. Mismo criterio en todos los formularios (regla 28 de 00_03_02_ABMs).
         _getTextoValor(oCampo, oRegistro),
         // Alineación de la celda según la columna.
         textAlign : _getTextAlignCelda(oCampo),
@@ -1109,71 +1113,83 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                   ),
                 ),
                 const Divider(height: ClaseGenEspacios.dEspacio01),
-                // Barra inferior de la grilla: el botón para expandir/contraer va pegado al borde izquierdo y queda en el mismo lugar con los dos anchos de la grilla (regla
-                // 31 de 00_03_02_ABMs), con un icono propio que no se confunde con los de la paginación y que se dibuja con CustomPaint (ClaseIconoExpandirGrilla, fuera del
-                // font de iconos, así se ve siempre aunque el font recortado de la compilación venga cacheado); en modo edición queda deshabilitado, igual que el campo Buscar y
-                // el botón Actualizar (regla 30 de 00_03_02_ABMs); a su derecha, la paginación de 25 filas por página: los 4 iconos se muestran solo cuando hay más de una
-                // página y el contador «página / total» queda siempre visible y centrado.
-                Padding(
-                  padding : const EdgeInsets.symmetric(horizontal: ClaseGenEspacios.dEspacio04),
-                  child   : Row(
-                    children: <Widget>[
-                      IconButton(
-                        tooltip   : ClaseIdiomas.getTexto(widget.bMaximizada ? 'contraerGrilla' : 'expandirGrilla', widget.sIdioma),
-                        icon      : ClaseIconoExpandirGrilla(bExpandida: widget.bMaximizada),
-                        // Regla 30 de 00_03_02_ABMs: en modo edición el botón para expandir/contraer la grilla queda deshabilitado, igual que el campo Buscar y el botón
-                        // Actualizar (regla 31 de 00_03_02_ABMs); al volver al modo consulta se habilita otra vez.
-                        onPressed : widget.bModoEdicion ? null : _alternarAncho,
-                      ),
-                      Expanded(
-                        child: Row(
-                          children: <Widget>[
-                            if (iTotalPaginas > 1)
-                              IconButton(
-                                tooltip   : ClaseIdiomas.getTexto('menuPrimeraFila', widget.sIdioma),
-                                icon      : const Icon(Icons.first_page),
-                                onPressed : (iPaginaActual > 0) ? () => setState(() => iPagina = 0) : null,
-                              ),
-                            if (iTotalPaginas > 1)
-                              IconButton(
-                                tooltip   : ClaseIdiomas.getTexto('paginaAnterior', widget.sIdioma),
-                                icon      : const Icon(Icons.chevron_left),
-                                onPressed : (iPaginaActual > 0)
-                                    ? () => setState(() => iPagina = iPaginaActual - 1)
-                                    : null,
-                              ),
-                            Expanded(
-                              child: Text(
-                                '${iPaginaActual + 1} / $iTotalPaginas',
-                                textAlign : TextAlign.center,
-                                style     : ClaseGenEstilosTexto.celdaGrilla(oContexto),
-                              ),
-                            ),
-                            if (iTotalPaginas > 1)
-                              IconButton(
-                                tooltip   : ClaseIdiomas.getTexto('paginaSiguiente', widget.sIdioma),
-                                icon      : const Icon(Icons.chevron_right),
-                                onPressed : (iPaginaActual < iTotalPaginas - 1)
-                                    ? () => setState(() => iPagina = iPaginaActual + 1)
-                                    : null,
-                              ),
-                            if (iTotalPaginas > 1)
-                              IconButton(
-                                tooltip   : ClaseIdiomas.getTexto('menuUltimaFila', widget.sIdioma),
-                                icon      : const Icon(Icons.last_page),
-                                onPressed : (iPaginaActual < iTotalPaginas - 1)
-                                    ? () => setState(() => iPagina = iTotalPaginas - 1)
-                                    : null,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                // Barra inferior de la grilla: botón para expandir/contraer y paginación (ver _construirBarraInferior).
+                _construirBarraInferior(oContexto, iPaginaActual, iTotalPaginas),
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  /// Barra de abajo de la grilla: botón para expandir/contraer la grilla y paginación. Mide siempre el ancho de la grilla MINIMIZADA (dAnchoGrillaMinimo) y va pegada al
+  /// borde izquierdo, así el botón, los 4 iconos de la paginación y el contador «página / total» quedan en la misma posición con la grilla minimizada y con la maximizada: no
+  /// se corren al maximizar la grilla (regla 31 de 00_03_02_ABMs). El icono del botón es propio y se dibuja con CustomPaint (ClaseIconoExpandirGrilla, fuera del font de
+  /// iconos, así se ve siempre aunque el font recortado de la compilación venga cacheado); en modo edición el botón queda deshabilitado, igual que el campo Buscar y el botón
+  /// Actualizar (regla 30 de 00_03_02_ABMs); a su derecha, la paginación de 25 filas por página (ClaseGenLayout.iFilasPorPagina): los 4 iconos se muestran solo cuando hay más
+  /// de una página y el contador queda siempre visible y centrado en el espacio que sobra a la derecha del botón de expandir.
+  Widget _construirBarraInferior(BuildContext oContexto, int iPaginaActual, int iTotalPaginas) {
+    return Align(
+      alignment : Alignment.centerLeft,
+      child     : SizedBox(
+        width : widget.dAnchoGrillaMinimo,
+        child : Padding(
+          padding : const EdgeInsets.symmetric(horizontal: ClaseGenEspacios.dEspacio04),
+          child   : Row(
+            children: <Widget>[
+              IconButton(
+                tooltip   : ClaseIdiomas.getTexto(widget.bMaximizada ? 'contraerGrilla' : 'expandirGrilla', widget.sIdioma),
+                icon      : ClaseIconoExpandirGrilla(bExpandida: widget.bMaximizada),
+                // Regla 30 de 00_03_02_ABMs: en modo edición el botón para expandir/contraer la grilla queda deshabilitado, igual que el campo Buscar y el botón
+                // Actualizar (regla 31 de 00_03_02_ABMs); al volver al modo consulta se habilita otra vez.
+                onPressed : widget.bModoEdicion ? null : _alternarAncho,
+              ),
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    if (iTotalPaginas > 1)
+                      IconButton(
+                        tooltip   : ClaseIdiomas.getTexto('menuPrimeraFila', widget.sIdioma),
+                        icon      : const Icon(Icons.first_page),
+                        onPressed : (iPaginaActual > 0) ? () => setState(() => iPagina = 0) : null,
+                      ),
+                    if (iTotalPaginas > 1)
+                      IconButton(
+                        tooltip   : ClaseIdiomas.getTexto('paginaAnterior', widget.sIdioma),
+                        icon      : const Icon(Icons.chevron_left),
+                        onPressed : (iPaginaActual > 0)
+                            ? () => setState(() => iPagina = iPaginaActual - 1)
+                            : null,
+                      ),
+                    Expanded(
+                      child: Text(
+                        '${iPaginaActual + 1} / $iTotalPaginas',
+                        textAlign : TextAlign.center,
+                        style     : ClaseGenEstilosTexto.celdaGrilla(oContexto),
+                      ),
+                    ),
+                    if (iTotalPaginas > 1)
+                      IconButton(
+                        tooltip   : ClaseIdiomas.getTexto('paginaSiguiente', widget.sIdioma),
+                        icon      : const Icon(Icons.chevron_right),
+                        onPressed : (iPaginaActual < iTotalPaginas - 1)
+                            ? () => setState(() => iPagina = iPaginaActual + 1)
+                            : null,
+                      ),
+                    if (iTotalPaginas > 1)
+                      IconButton(
+                        tooltip   : ClaseIdiomas.getTexto('menuUltimaFila', widget.sIdioma),
+                        icon      : const Icon(Icons.last_page),
+                        onPressed : (iPaginaActual < iTotalPaginas - 1)
+                            ? () => setState(() => iPagina = iTotalPaginas - 1)
+                            : null,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1260,7 +1276,7 @@ class ClaseEstadoAndamiajeAbm extends State<ClaseAndamiajeAbm> {
           Expanded(
             child: LayoutBuilder(
               builder: (BuildContext oContextoLayout, BoxConstraints oRestricciones) {
-                final double dAnchoGrillaMinimo = ClaseGenLayout.dAnchoGrillaRegistros * ClaseGenLayout.dEscala;
+                final double dAnchoGrillaMinimo = ClaseGenLayout.getAnchoGrillaMinima();
                 final double dAnchoGrilla       = bGrillaMaximizada ? oRestricciones.maxWidth : dAnchoGrillaMinimo;
                 return Stack(
                   children: <Widget>[
@@ -1295,6 +1311,7 @@ class ClaseEstadoAndamiajeAbm extends State<ClaseAndamiajeAbm> {
                         child : ClaseGrillaRegistros(
                           bMaximizada       : bGrillaMaximizada,
                           bModoEdicion      : widget.bModoEdicion,
+                          dAnchoGrillaMinimo: dAnchoGrillaMinimo,
                           funcAlternarAncho : _alternarAnchoGrilla,
                           funcSeleccionar   : widget.funcSeleccionar,
                           iRegistro         : widget.iRegistro,

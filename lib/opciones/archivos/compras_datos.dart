@@ -1,10 +1,11 @@
 import '../../generales/utilitarios/formatos.dart';
+import '../../generales/varios/listas.dart';
 
 /// Conversión de datos entre el backend (Firebird, /api/conta/compras) y los registros internos del formulario de Compras.
 ///
 /// Registro interno: la cabecera (ejercicio, sucursalCodigo + sucursal, numeroAsiento, fecha, hora, tipoDocumento, numero, cantidadCuotas, proveedorCodigo + proveedor,
 /// tipoIdentificacion, identificacion, timbrado, vigenteDesde, vigenteHasta, esFacturaElectronica, tipoAfectacion, mostrarEnLibro, los importes del Grupo 1 y del Grupo 3,
-/// enviarMarangatu, comentarios) más 'detalles' con las filas { cuenta, subcuenta, nombreCuenta, debe, haber, concepto }.
+/// enviarMarangatu, yaEnviado, comentarios) más 'detalles' con las filas { cuenta, subcuenta, nombreCuenta, debe, haber, concepto }.
 ///
 /// Las claves 'sucursalCodigo' y 'proveedorCodigo' (códigos de la pantalla) son el id de las búsquedas asistidas; lo que el usuario ve en esos campos es el texto
 /// 'Código - Nombre' que guardan 'sucursal' y 'proveedor' (columnas SUC_CNSUCU y PRO_CNPROV): al usuario nunca se le muestra un identificador interno. Al backend viajan
@@ -44,6 +45,7 @@ abstract final class ClaseComprasDatos {
       'iva5'                 : funcImporteATexto(o['iva5']),
       'total'                : funcImporteATexto(o['total']),
       'enviarMarangatu'      : (o['enviarMarangatu']      ?? '').toString(),
+      'yaEnviado'            : ClaseEstadoMarangatu.listValores.contains((o['yaEnviado'] ?? '').toString()) ? (o['yaEnviado'] ?? '').toString() : ClaseEstadoMarangatu.noEnviado,
       'importeGravado10'     : funcImporteATexto(o['importeGravado10']),
       'importeGravado5'      : funcImporteATexto(o['importeGravado5']),
       'importeExento'        : funcImporteATexto(o['importeExento']),
@@ -79,8 +81,8 @@ abstract final class ClaseComprasDatos {
   /// Cuerpo del POST /api/conta/compras a partir de la cabecera del formulario, de los identificadores de los registros relacionados y de las filas ya resueltas (ver detalleGrabar).
   /// Los registros de tablas relacionadas viajan SIEMPRE por su identificador: 'sucursal' (SUC_IDENTI), 'proveedor' (PRO_IDENTI), 'tipoDocumento' (DOC_IDENTI), 'timbrado'
   /// (TIM_IDENTI, 0 = sin timbrado) y, en cada fila del detalle, 'cuenta' (CUE_IDENTI) — nunca códigos ni nombres.
-  /// Los importes gravado 10%, gravado 5% y exento no se envían: no son columnas de COMPRASCAB (se derivan de los importes del Grupo 1); el Total del comprobante sí viaja porque es
-  /// el que se compara con la suma del Debe y la del Haber cuando la compra se envía a Marangatú.
+  /// Los importes gravado 10%, gravado 5% y exento no se envían: no son columnas de COMPRASCAB (el backend los deriva de los importes del Grupo 1); el Total del comprobante (la
+  /// suma de los seis importes del Grupo 3) sí viaja porque es el que se compara con la suma del Debe y la del Haber cuando la compra se envía a Marangatú.
   static Map<String, dynamic> cuerpoGrabar(
       Map<String, dynamic> oRegistro, int iEjercicio, int iSucursal, int iProveedor, int iTipoDocumentoId, int iTimbradoId,
       List<Map<String, dynamic>> listDetalles) {
@@ -99,6 +101,7 @@ abstract final class ClaseComprasDatos {
       'tipoAfectacion'      : (oRegistro['tipoAfectacion']       ?? '').toString(),
       'mostrarEnLibro'      : (oRegistro['mostrarEnLibro']       ?? '').toString(),
       'enviarMarangatu'     : (oRegistro['enviarMarangatu']      ?? '').toString(),
+      'yaEnviado'           : (oRegistro['yaEnviado']            ?? '').toString(),
       'exentas'             : funcParsearNumero((oRegistro['exentas']             ?? '').toString()) ?? 0,
       'gravadas10'          : funcParsearNumero((oRegistro['gravadas10']          ?? '').toString()) ?? 0,
       'iva10'               : funcParsearNumero((oRegistro['iva10']               ?? '').toString()) ?? 0,

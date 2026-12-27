@@ -326,6 +326,37 @@ class ContaService {
     } on DioException catch (oError) { return _mensajeError(oError); }
   }
 
+  // ── Ventas (Cabecera + Detalle) ────────────────────────────────────────
+
+  /// Tipos de documento de venta (DOC_VENTAS): { identificador (DOC_IDENTI), codigo ('01'..'14'), nombre }. Al backend la venta viaja con el identificador del tipo de documento.
+  Future<List<Map<String, dynamic>>> listarTiposDocVenta() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/tipos-doc-venta', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<List<Map<String, dynamic>>> listarVentas() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/ventas', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarVenta(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/ventas', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarVenta(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/ventas/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
   // ── Helpers ──────────────────────────────────────────────────
 
   Future<Options> _opcionesConAuth() async {

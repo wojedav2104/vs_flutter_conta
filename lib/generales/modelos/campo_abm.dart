@@ -53,6 +53,7 @@ class ClaseCampoAbm {
     this.sTituloBuscar,
     this.funcActualizarEstado,
     this.funcAgregarAsistida,
+    this.funcAlElegirLista,
     this.funcAlPerderFocoCampos,
     this.funcBuscarAsistida,
     this.funcMascara,
@@ -165,6 +166,12 @@ class ClaseCampoAbm {
   /// si se canceló el alta. La ventana de alta la abre esta función (ver funcMostrarVentanaFormulario). Si es null, la búsqueda no muestra el botón Agregar.
   final Future<Map<String, String>?> Function(Map<String, String> mapValores)? funcAgregarAsistida;
 
+  /// Aviso al elegir una opción de un campo de lista (opcional): lo llama ClaseCampoFormulario._elegirDeLista cuando ELIGE EL USUARIO (clic o ENTER dentro del menú desplegable, o la
+  /// letra pulsada de ClaseComboPorLetra) con el valor que mostraba el campo, el valor elegido y los valores actuales del formulario. No cambia nada por sí mismo (el valor lo aplica
+  /// funcAlCambiar como siempre) y nunca se llama al cargar un registro ni al mover el foco. Uso: el recordatorio de verificar "Enviar a Marangatú" al pasar Factura electrónica de Sí a
+  /// No en Compras (regla 38 de 00_03_01_ABMs). Si es null, el campo no avisa nada al elegir.
+  final void Function(String sValorAnterior, String sValorNuevo, Map<String, String> mapValores)? funcAlElegirLista;
+
   /// Desglose al salir del campo (opcional): devuelve VARIAS claves del formulario para aplicar de una vez. La clave propia de este campo sigue el mismo camino que
   /// funcAlPerderFoco (texto del control, formato con máscara, aviso al formulario y valor a validar al salir) y las demás se avisan con funcAlCambiarConClave, que recalcula
   /// los totales y los espejos con funcActualizarCampos. Solo se llama si el usuario cambió el valor del campo mientras tenía el foco (no al teclear y no al pasar por el
@@ -186,9 +193,9 @@ class ClaseCampoAbm {
 
   // ── Texto visible del valor en la grilla lateral ─────────────────────────
 
-  /// Texto que muestra la grilla lateral para el valor guardado de este campo. En los campos de lista y de casillas traduce el código guardado con la MISMA correspondencia del
-  /// combo (listValores → listOpciones; ej: 'S' → 'Sí', 'L' → 'Local', el ID del tipo de documento → 'R.U.C.'); en el resto devuelve el valor tal cual. Regla 28 de
-  /// 00_03_02_ABMs: la grilla nunca muestra un código interno ni un _IDENTI, siempre el mismo texto que ve el usuario en el control.
+  /// Texto que muestra la grilla lateral para el valor guardado de este campo (ver getTextoGrilla, que es el punto de entrada de la grilla). En los campos de lista y de casillas
+  /// traduce el código guardado con la MISMA correspondencia del combo (listValores → listOpciones; ej: 'S' → 'Sí', 'L' → 'Local', el ID del tipo de documento → 'R.U.C.'); en
+  /// el resto devuelve el valor tal cual. Regla 28 de 00_03_02_ABMs: la grilla nunca muestra un código interno ni un _IDENTI, siempre el texto que ve el usuario.
   String getTextoValor(String sValor) {
     final List<String> listOp = listOpciones ?? const <String>[];
     final List<String> listVa = listValores  ?? listOp;
@@ -207,6 +214,27 @@ class ClaseCampoAbm {
     final int i = listVa.indexOf(sValor);
     return (i >= 0 && i < listOp.length) ? listOp[i] : sValor;
   }
+
+  /// Texto que muestra la grilla lateral para este campo en el registro indicado (regla 28 de 00_03_02_ABMs). En los campos asistidos (con sClaveEtiqueta) es el NOMBRE de la
+  /// etiqueta visible, sin el código ni el guion ('ASU - ASUNCION' → 'ASUNCION', 'MA0001 - MARIA BENITEZ' → 'MARIA BENITEZ': ver getNombreDeEtiqueta); en los demás, el valor
+  /// guardado pasado por getTextoValor (listas y casillas traducidas, el resto tal cual). Lo usan las celdas, el menú contextual, el orden y la búsqueda de la grilla.
+  String getTextoGrilla(Map<String, dynamic> oRegistro) {
+    if (sClaveEtiqueta != null) return getNombreDeEtiqueta((oRegistro[sClaveEtiqueta] ?? '').toString());
+    return getTextoValor((oRegistro[sClave] ?? '').toString());
+  }
+
+  /// Nombre de la etiqueta visible de un campo asistido: las vistas *_CN* de Firebird arman la etiqueta como "Código - Nombre" (ej: 'ASU - ASUNCION', 'MA0001 - MARIA
+  /// BENITEZ') y en la grilla lateral el código y el guion son innecesarios, así que se muestra solo el nombre. Se corta en el primer ' - ' (un nombre con guion se conserva
+  /// completo); si la etiqueta no trae el separador o no queda nombre, se devuelve la etiqueta tal cual (así la celda nunca queda vacía si había algo que mostrar).
+  static String getNombreDeEtiqueta(String sEtiqueta) {
+    final int iSeparador = sEtiqueta.indexOf(_sSeparadorEtiqueta);
+    if (iSeparador < 0) return sEtiqueta;
+    final String sNombre = sEtiqueta.substring(iSeparador + _sSeparadorEtiqueta.length).trim();
+    return sNombre.isEmpty ? sEtiqueta : sNombre;
+  }
+
+  /// Separador de la etiqueta visible de los campos asistidos ("Código - Nombre" en las vistas *_CN* de Firebird).
+  static const String _sSeparadorEtiqueta = ' - ';
 
   // ── Máscara efectiva ─────────────────────────────────────────────────────
 

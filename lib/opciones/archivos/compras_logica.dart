@@ -1,8 +1,8 @@
 import '../../generales/idiomas/idiomas.dart';
 import '../../generales/modelos/documentos.dart';
-import '../../generales/modelos/plan_cuentas.dart';
 import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
+import '../../generales/varios/asiento_automatico.dart';
 import '../../generales/varios/listas.dart';
 import '../../generales/widgets/formulario_cabecera_detalle.dart';
 
@@ -15,10 +15,12 @@ import '../../generales/widgets/formulario_cabecera_detalle.dart';
 ///   · Timbrado: obligatorio de 8 dígitos solo cuando el Tipo de documento
 ///     lleva la máscara 999-999-9999999; en blanco y deshabilitado en los
 ///     demás casos.
+///   · Factura electrónica = Sí ⇒ "Enviar a Marangatú" (pestaña Resolución
+///     90/2021) queda en No y deshabilitado (regla 38 de 00_03_01_ABMs).
 ///   · Formato del N° de documento según el Tipo de documento.
 ///   · Formato de la identificación según el Tipo de identificación.
 ///   · La Fecha de fin de vigencia debe ser posterior al inicio.
-///   · Total del comprobante = suma del Debe = suma del Haber si se envía a Marangatú.
+///   · Los cuatro totales tienen que ser el mismo número: el Total de la pestaña Detalles, el Total del comprobante, la suma del Debe y la suma del Haber.
 abstract final class ClaseComprasLogica {
 
   // ── Auto-cálculos de la cabecera ────────────────────────────────────────
@@ -26,16 +28,21 @@ abstract final class ClaseComprasLogica {
   /// Auto-cálculos según la spec 02_03:
   ///   · Total (Grupo 1) = gravadas 10% + IVA 10% + gravadas 5% + IVA 5%
   ///     + exentas.
-  ///   · Importe gravado 10%/5% y exento (Grupo 3, pestaña Resolución 90/2021):
-  ///     espejo deshabilitado de los importes del Grupo 1 escritos en la pestaña
-  ///     Detalles; se recalculan siempre. I.R.E. Simple, I.R.P. Simple y no
-  ///     imputable son manuales (inicialmente 0).
-  ///   · Total del comprobante = suma de los 6 importes del Grupo 3.
+  ///   · Importe gravado 10%/5% y exento (Grupo 3, pestaña Resolución 90/2021): los seis campos son siempre editables. El valor lo pone la aplicación: la sugerencia del
+  ///     Grupo 1 (gravadas + I.V.A. de cada tasa y exentas) para los tres primeros y, encima, la regla del régimen de I.R.E. de la Empresa (importesCalculadosResolucion).
+  ///     Lo escrito por el usuario se respeta hasta que cambia un importe del Grupo 1 (ver esImporteGrupo1), que recalcula los seis; los vacíos se completan siempre.
+  ///   · I.R.E. Simple, I.R.P. Simple y no imputable: los calcula la aplicación con los dos regímenes de importesCalculadosResolucion; en los demás quedan en manos del usuario.
+  ///   · Total del comprobante = suma de los seis importes del Grupo 3; siempre
+  ///     deshabilitado. Es el que se compara con el Debe y el Haber, y con los dos
+  ///     regímenes calculados queda igual al Total del Grupo 1.
   ///   · Cantidad de cuotas según el Tipo de documento: en Factura Crédito,
   ///     si está vacía o en 0 se coloca 1 (cualquier otro valor se respeta);
   ///     en los demás tipos vale 0.
   ///   · Timbrado en blanco cuando el Tipo de documento no lleva máscara.
-  static Map<String, String>? actualizarCampos(Map<String, String> mapValores) {
+  /// oEmpresa es el registro de la Empresa (clave 'ire': GEN, SIM, RES o NPG): define qué importes del Grupo 3 calcula la aplicación. bRecalcularResolucion = true cuando
+  /// el usuario cambió un importe del Grupo 1 (ver esImporteGrupo1): los seis importes calculados se recalculan y pisan lo escrito; con false se respeta lo escrito y solo se
+  /// completan los que están vacíos.
+  static Map<String, String>? actualizarCampos(Map<String, String> mapValores, {bool bRecalcularResolucion = false, Map<String, dynamic>? oEmpresa}) {
 
     final String sTipoDocumento = mapValores['tipoDocumento'] ?? '';
 
@@ -56,6 +63,12 @@ abstract final class ClaseComprasLogica {
       mapActualizaciones['timbrado'] = '';
     }
 
+    // Factura electrónica = Sí: "Enviar a Marangatú" (pestaña Resolución 90/2021) queda en No y el campo deshabilitado (funcActualizarEstado del campo, compras_campos.dart).
+    // Con Factura electrónica = No el campo queda como está (habilitado, con el valor que tenía). Al pasar de Sí a No la pantalla recuerda verificar ese campo.
+    if ((mapValores['esFacturaElectronica'] ?? '') == ClaseSiNo.si) {
+      mapActualizaciones['enviarMarangatu'] = ClaseSiNo.no;
+    }
+
     // Total del Grupo 1.
     final double dGravadas10 = funcParsearNumero(mapValores['gravadas10'] ?? '') ?? 0;
     final double dIva10      = funcParsearNumero(mapValores['iva10']      ?? '') ?? 0;
@@ -65,24 +78,125 @@ abstract final class ClaseComprasLogica {
     final double dTotal      = dGravadas10 + dIva10 + dGravadas5 + dIva5 + dExentas;
     mapActualizaciones['total'] = funcFormatearNumeroPlano(dTotal);
 
-    // Importes de la Resolución 90/2021: espejo deshabilitado de los importes del Grupo 1 escritos en la pestaña Detalles. Se recalculan siempre (COMPRASCAB no guarda
-    // estos tres importes: el backend también los deriva de los del Grupo 1).
-    mapActualizaciones['importeGravado10'] = funcFormatearNumeroPlano(dGravadas10 + dIva10);
-    mapActualizaciones['importeGravado5']  = funcFormatearNumeroPlano(dGravadas5  + dIva5);
-    mapActualizaciones['importeExento']    = funcFormatearNumeroPlano(dExentas);
+    // Importes de la Resolución 90/2021: los seis campos son siempre editables. El valor lo pone la aplicación: la sugerencia del Grupo 1 para los tres primeros (regímenes sin
+    // cálculo) y, encima, la regla del régimen de la Empresa (importesCalculadosResolucion, que pisa la sugerencia). Lo escrito por el usuario se respeta, salvo que haya cambiado
+    // un importe del Grupo 1 (bRecalcularResolucion), que recalcula los seis; los vacíos se completan siempre.
+    final Map<String, String> mapResolucion = <String, String>{
+      'importeGravado10' : funcFormatearNumeroPlano(dGravadas10 + dIva10),
+      'importeGravado5'  : funcFormatearNumeroPlano(dGravadas5 + dIva5),
+      'importeExento'    : funcFormatearNumeroPlano(dExentas),
+      ...importesCalculadosResolucion(mapValores, oEmpresa),
+    };
+    for (final MapEntry<String, String> oResolucion in mapResolucion.entries) {
+      if (bRecalcularResolucion || (mapValores[oResolucion.key] ?? '').trim().isEmpty) {
+        mapActualizaciones[oResolucion.key] = oResolucion.value;
+      }
+    }
 
-    // Total del comprobante = suma de los 6 importes del Grupo 3 (los tres espejo de arriba + I.R.E. Simple + I.R.P. Simple + no imputable).
-    final double dComprobante =
-        (funcParsearNumero(mapActualizaciones['importeGravado10'] ?? '') ?? 0) +
-        (funcParsearNumero(mapActualizaciones['importeGravado5']  ?? '') ?? 0) +
-        (funcParsearNumero(mapActualizaciones['importeExento']    ?? '') ?? 0) +
-        (funcParsearNumero(mapValores['importeIreSimple']   ?? '') ?? 0) +
-        (funcParsearNumero(mapValores['importeIrpSimple']   ?? '') ?? 0) +
-        (funcParsearNumero(mapValores['importeNoImputable'] ?? '') ?? 0);
-    mapActualizaciones['totalComprobante'] = funcFormatearNumeroPlano(dComprobante);
+    // Total del comprobante = suma de los seis importes del Grupo 3, con los recién sugeridos y los calculados ya aplicados. Siempre deshabilitado.
+    final Map<String, String> mapConResolucion = <String, String>{...mapValores, ...mapActualizaciones};
+    double dTotalComprobante = 0;
+    for (final String sClave in listClavesResolucion) {
+      dTotalComprobante += funcParsearNumero(mapConResolucion[sClave] ?? '') ?? 0;
+    }
+    mapActualizaciones['totalComprobante'] = funcFormatearNumeroPlano(dTotalComprobante);
 
     return mapActualizaciones;
   }
+
+  // ── Importes de la Resolución 90/2021 calculados según el régimen de la Empresa ──
+
+  /// Claves de los seis importes del Grupo 3 de la pestaña Resolución 90/2021, en el orden de la suma del Total del comprobante.
+  static const List<String> listClavesResolucion = <String>[
+    'importeGravado10', 'importeGravado5', 'importeExento', 'importeIreSimple', 'importeIrpSimple', 'importeNoImputable',
+  ];
+
+  /// Código de la Empresa que indica que no paga I.R.E. (clave 'ire' de EMPRESA: GEN, SIM, RES o NPG; ver lib/opciones/tablas/empresa.dart).
+  static const String _ireNoPaga = 'NPG';
+
+  /// Código de la Empresa que paga I.R.E. simple (clave 'ire' de EMPRESA: GEN, SIM, RES o NPG; ver lib/opciones/tablas/empresa.dart).
+  static const String _ireSimple = 'SIM';
+
+  /// Código de la clave 'ire' de la Empresa en mayúsculas y sin espacios ('' si no hay registro de Empresa).
+  static String _getIre(Map<String, dynamic>? oEmpresa) => (oEmpresa?['ire'] ?? '').toString().trim().toUpperCase();
+
+  /// Importes del Grupo 3 de la pestaña Resolución 90/2021 que calcula la aplicación según el régimen de I.R.E. de la Empresa (clave → valor; el I.R.P. no influye). Es el único punto de la regla:
+  /// las claves que devuelve valen el importe calculado; las que no devuelve las escribe el usuario (las tres primeras se sugieren con los importes del Grupo 1 cuando están vacías).
+  /// Los seis campos son siempre editables: lo escrito por el usuario se respeta hasta que cambia un importe del Grupo 1 (bRecalcularResolucion), que recalcula los seis.
+  /// En los dos regímenes el Total del comprobante queda igual al Total del Grupo 1 (suma del Debe y del Haber del asiento):
+  ///   · Empresa que no paga I.R.E. (ire = NPG): Importe gravado 10%, Importe gravado 5% e Importe exento son SIEMPRE el espejo de Gravadas 10% + I.V.A. 10%, Gravadas 5% +
+  ///     I.V.A. 5% y Exentas, e Importe I.R.E. Simple, Importe I.R.P. Simple e Importe no imputable valen 0.
+  ///   · Empresa con I.R.E. simple (ire = SIM): Importe gravado 10% = I.V.A. 10% e Importe gravado 5% = I.V.A. 5% de la pestaña Detalles, Importe exento = 0, Importe I.R.E.
+  ///     Simple = Gravadas 10% + Gravadas 5% + Exentas, Importe I.R.P. Simple = 0 e Importe no imputable = 0.
+  /// Con los demás I.R.E. (general, resimple) o sin registro de Empresa los importes quedan en manos del usuario (no aparecen en el mapa) hasta que se definan sus reglas.
+  static Map<String, String> importesCalculadosResolucion(Map<String, String> mapValores, Map<String, dynamic>? oEmpresa) {
+    final String sIre = _getIre(oEmpresa);
+    if (sIre != _ireNoPaga && sIre != _ireSimple) return <String, String>{};
+    final double dGravadas10 = funcParsearNumero(mapValores['gravadas10'] ?? '') ?? 0;
+    final double dIva10      = funcParsearNumero(mapValores['iva10']      ?? '') ?? 0;
+    final double dGravadas5  = funcParsearNumero(mapValores['gravadas5']  ?? '') ?? 0;
+    final double dIva5       = funcParsearNumero(mapValores['iva5']       ?? '') ?? 0;
+    final double dExentas    = funcParsearNumero(mapValores['exentas']    ?? '') ?? 0;
+
+    // Empresa que no paga I.R.E. (ire = NPG): los tres espejos del Grupo 1 y los tres últimos en 0.
+    if (sIre == _ireNoPaga) {
+      return <String, String>{
+        'importeGravado10'   : funcFormatearNumeroPlano(dGravadas10 + dIva10),
+        'importeGravado5'    : funcFormatearNumeroPlano(dGravadas5 + dIva5),
+        'importeExento'      : funcFormatearNumeroPlano(dExentas),
+        'importeIreSimple'   : '0',
+        'importeIrpSimple'   : '0',
+        'importeNoImputable' : '0',
+      };
+    }
+
+    // Empresa con I.R.E. simple (ire = SIM): Importe gravado 10%/5% = I.V.A. 10%/5%, Importe exento = 0, Importe I.R.E. Simple = Gravadas 10% + Gravadas 5% + Exentas,
+    // Importe I.R.P. Simple = 0 e Importe no imputable = 0. La suma de los seis es el Total del Grupo 1 (Total de la pestaña Detalles).
+    if (sIre == _ireSimple) {
+      return <String, String>{
+        'importeGravado10'   : funcFormatearNumeroPlano(dIva10),
+        'importeGravado5'    : funcFormatearNumeroPlano(dIva5),
+        'importeExento'      : '0',
+        'importeIreSimple'   : funcFormatearNumeroPlano(dGravadas10 + dGravadas5 + dExentas),
+        'importeIrpSimple'   : '0',
+        'importeNoImputable' : '0',
+      };
+    }
+
+    return <String, String>{};
+  }
+
+  /// Importes del Grupo 3 y Total del comprobante que se imponen al CARGAR una compra cuando la Empresa tiene un régimen calculado: los dos regímenes de
+  /// importesCalculadosResolucion (NPG y SIM) se aplican siempre, pisen lo que trajo el backend (una versión anterior de la API deriva los tres primeros de los importes del Grupo 1
+  /// y arma el Total del comprobante con el Grupo 1 más los tres importes guardados) o lo que hubiera escrito el usuario; el Total del comprobante es la suma de los seis importes.
+  /// Con los demás regímenes (I.R.E. general o resimple, o sin registro de Empresa) devuelve {} y lo cargado se respeta. Lo usa ClaseCompras._ajustarResolucionAlCargar
+  /// (lib/opciones/archivos/compras.dart).
+  static Map<String, String> importesRegimenAlCargar(Map<String, String> mapValores, Map<String, dynamic>? oEmpresa) {
+    final Map<String, String> mapResolucion = importesCalculadosResolucion(mapValores, oEmpresa);
+    if (mapResolucion.isEmpty) return <String, String>{};
+    double dTotalComprobante = 0;
+    for (final String sClave in listClavesResolucion) {
+      dTotalComprobante += funcParsearNumero(mapResolucion[sClave] ?? '') ?? 0;
+    }
+    return <String, String>{
+      ...mapResolucion,
+      'totalComprobante': funcFormatearNumeroPlano(dTotalComprobante),
+    };
+  }
+
+  /// true cuando la clave es uno de los cinco importes del Grupo 1 escritos en la pestaña Detalles (Gravadas 10%, I.V.A. 10%, Gravadas 5%, I.V.A. 5% y Exentas); al cambiar uno de
+  /// ellos la aplicación recalcula los seis importes de la pestaña Resolución 90/2021 (actualizarCampos con bRecalcularResolucion), pisando lo que hubiera escrito el usuario. Lo
+  /// usa ClaseCompras._actualizarCamposAlCambiar (lib/opciones/archivos/compras.dart).
+  static bool esImporteGrupo1(String sClave) =>
+      listCuentasDebeCompra.any((List<String> listPar) => listPar[0] == sClave);
+
+  // ── Recordatorio de "Enviar a Marangatú" ────────────────────────────────
+
+  /// true cuando el usuario cambia Factura electrónica de Sí a No (regla 38 de 00_03_01_ABMs): "Enviar a Marangatú" (pestaña Resolución 90/2021) se vuelve a habilitar y la
+  /// pantalla le muestra el recordatorio de verificar ese campo (clave comRecordarMarangatu). Cualquier otro cambio (No → Sí o elegir el mismo valor) no avisa nada. La
+  /// llaman los campos de lista de Compras por funcAlElegirLista (con el valor que mostraba el campo y el elegido).
+  static bool avisarMarangatu(String sValorAnterior, String sValorNuevo) =>
+      sValorAnterior == ClaseSiNo.si && sValorNuevo == ClaseSiNo.no;
 
   // ── Comentario por defecto de la compra ─────────────────────────────────
 
@@ -149,52 +263,27 @@ abstract final class ClaseComprasLogica {
   ///     I.V.A. 5% → I.V.A. Crédito Fiscal 5% y Exentas → Mercaderías Exentas (ver [listCuentasDebeCompra]).
   ///   · Un solo Haber por la SUMA de esos Debe (no por el campo Total: así las dos columnas coinciden siempre): Haber en Compras a crédito en Factura Crédito y Haber en
   ///     Compras al contado en los demás tipos de documento.
-  /// El Concepto de cada fila es el comentario de la compra. La cuenta de cada fila se busca en el Plan por el identificador de su Cuenta Asignada (0 = sin asignar). Devuelve
-  /// lista vacía si no hay Cuentas Asignadas, si el Plan está vacío, si no hay ningún importe, o si falta la cuenta de un importe distinto de 0 o la del Haber.
+  /// El Concepto de cada fila queda EN BLANCO: lo escribe el usuario (el comentario de la compra NO se copia a la grilla; ENTER en el Concepto copia el texto a la fila siguiente,
+  /// regla 37 de 00_03_01_ABMs). La cuenta de cada fila se busca en el Plan por el identificador de su Cuenta Asignada (0 = sin asignar). Devuelve lista vacía si no hay Cuentas
+  /// Asignadas, si el Plan está vacío, si no hay ningún importe, o si falta la cuenta de un importe distinto de 0 o la del Haber.
   static List<Map<String, String>> generarDetallesAsiento(Map<String, String> mapValores, Map<String, dynamic>? oAsignadas, List<Map<String, dynamic>> lstPlan) {
     if (oAsignadas == null || lstPlan.isEmpty) return <Map<String, String>>[];
-    final String sConcepto = mapValores['comentarios'] ?? '';
     final List<Map<String, String>> listFilas = <Map<String, String>>[];
     double dHaber = 0;
     for (final List<String> listPar in listCuentasDebeCompra) {
       final double dImporte = funcParsearNumero(mapValores[listPar[0]] ?? '') ?? 0;
       if (dImporte == 0) continue;
-      final Map<String, dynamic>? oCuenta = _getCuentaAsignada(oAsignadas, lstPlan, listPar[1]);
+      final Map<String, dynamic>? oCuenta = ClaseAsientoAutomatico.getCuentaAsignada(oAsignadas, lstPlan, listPar[1]);
       if (oCuenta == null) return <Map<String, String>>[];
-      listFilas.add(_crearFilaAsiento(oCuenta, dImporte, 0, sConcepto));
+      listFilas.add(ClaseAsientoAutomatico.crearFila(oCuenta, dImporte, 0));
       dHaber += dImporte;
     }
     if (listFilas.isEmpty) return <Map<String, String>>[];
     final String sClaveHaber = ClaseTipoDocumento.esFacturaCredito(mapValores['tipoDocumento'] ?? '') ? 'haberCompraCredito' : 'haberCompraContado';
-    final Map<String, dynamic>? oCuentaHaber = _getCuentaAsignada(oAsignadas, lstPlan, sClaveHaber);
+    final Map<String, dynamic>? oCuentaHaber = ClaseAsientoAutomatico.getCuentaAsignada(oAsignadas, lstPlan, sClaveHaber);
     if (oCuentaHaber == null) return <Map<String, String>>[];
-    listFilas.add(_crearFilaAsiento(oCuentaHaber, 0, dHaber, sConcepto));
+    listFilas.add(ClaseAsientoAutomatico.crearFila(oCuentaHaber, 0, dHaber));
     return listFilas;
-  }
-
-  /// Cuenta del Plan que corresponde a una Cuenta Asignada, por su identificador: null si está sin asignar (0) o si el identificador no está en el Plan (el usuario cambió el
-  /// ejercicio o la sucursal y la cuenta asignada no pertenece al Plan nuevo).
-  static Map<String, dynamic>? _getCuentaAsignada(Map<String, dynamic> oAsignadas, List<Map<String, dynamic>> lstPlan, String sClave) {
-    final dynamic oValor = oAsignadas[sClave];
-    final int iCuenta = (oValor is num) ? oValor.toInt() : int.tryParse('${oValor ?? ''}') ?? 0;
-    if (iCuenta <= 0) return null;
-    for (final Map<String, dynamic> oCuenta in lstPlan) {
-      final dynamic oId = oCuenta['identificador'];
-      final int iId = (oId is num) ? oId.toInt() : int.tryParse('${oId ?? ''}') ?? 0;
-      if (iId == iCuenta) return oCuenta;
-    }
-    return null;
-  }
-
-  /// Fila del detalle: la cuenta del Plan (número, subcuenta y nombre) con el importe en el lado que corresponda; el otro lado queda vacío, como en la grilla (una fila sin
-  /// importe en ese lado).
-  static Map<String, String> _crearFilaAsiento(Map<String, dynamic> oCuenta, double dDebe, double dHaber, String sConcepto) {
-    return <String, String>{
-      ...ClasePlanCuentas.mapFilaDesdePlan(oCuenta),
-      'debe'     : dDebe  == 0 ? '' : funcFormatearNumeroPlano(dDebe),
-      'haber'    : dHaber == 0 ? '' : funcFormatearNumeroPlano(dHaber),
-      'concepto' : sConcepto,
-    };
   }
 
   // ── Validación cruzada del registro completo ────────────────────────────
@@ -257,24 +346,22 @@ abstract final class ClaseComprasLogica {
     );
     if (sErrorVigencia != null) return sErrorVigencia;
 
-    // Marangatú: el Total del comprobante debe ser igual a la suma del Debe y a la suma del Haber del detalle (si hay diferencias, no se graba).
-    if ((oRegistro['enviarMarangatu'] ?? '') == ClaseSiNo.si) {
-      double dDebe  = 0;
-      double dHaber = 0;
-      final dynamic oDetalles =
-          oRegistro[ClaseFormularioCabeceraDetalle.sClaveDetalles];
-      if (oDetalles is List) {
-        for (final dynamic oFila in oDetalles) {
-          final Map<String, dynamic> mapFila = (oFila as Map).cast<String, dynamic>();
-          dDebe  += funcParsearNumero((mapFila['debe']  ?? '').toString()) ?? 0;
-          dHaber += funcParsearNumero((mapFila['haber'] ?? '').toString()) ?? 0;
-        }
+    // Cuadre de los cuatro totales (regla general, con Enviar a Marangatú = Sí o No): el Total de la pestaña Detalles (los cinco importes del Grupo 1), el Total del comprobante
+    // (la suma de los seis importes del Grupo 3) y las sumas del Debe y del Haber del detalle tienen que ser el mismo número; si hay diferencias, no se graba.
+    double dDebe  = 0;
+    double dHaber = 0;
+    final dynamic oDetalles = oRegistro[ClaseFormularioCabeceraDetalle.sClaveDetalles];
+    if (oDetalles is List) {
+      for (final dynamic oFila in oDetalles) {
+        final Map<String, dynamic> mapFila = (oFila as Map).cast<String, dynamic>();
+        dDebe  += funcParsearNumero((mapFila['debe']  ?? '').toString()) ?? 0;
+        dHaber += funcParsearNumero((mapFila['haber'] ?? '').toString()) ?? 0;
       }
-      final double dTotal = funcParsearNumero(
-          (oRegistro['totalComprobante'] ?? '').toString()) ?? 0;
-      final String? sErrorTotal = ClaseCapValidar.validarTotalIgualDebeHaber(dTotal, dDebe, dHaber, sIdioma);
-      if (sErrorTotal != null) return sErrorTotal;
     }
+    final double dTotal            = funcParsearNumero((oRegistro['total']            ?? '').toString()) ?? 0;
+    final double dTotalComprobante = funcParsearNumero((oRegistro['totalComprobante'] ?? '').toString()) ?? 0;
+    final String? sErrorTotal = ClaseCapValidar.validarCuatroTotalesIguales(dTotal, dTotalComprobante, dDebe, dHaber, sIdioma);
+    if (sErrorTotal != null) return sErrorTotal;
     return null;
   }
 

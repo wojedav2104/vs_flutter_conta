@@ -53,6 +53,10 @@ abstract final class ClaseGenLayout {
   static const int    iMaxCaracteresColumnaGrilla  =   25;   // tope de caracteres de una columna de la grilla lateral: un dato más largo se ve cortado con puntos suspensivos
   static const int    iMinCaracteresColumnaParcial =    4;   // mínimo de la columna recortada al espacio que sobra en la grilla lateral: 3 caracteres visibles + los puntos suspensivos
 
+  /// Ancho mínimo de la grilla lateral de los ABM (lo que ocupa minimizada). Es también el ancho de su barra de abajo en los dos estados de la grilla, así el
+  /// botón para expandir/contraer y la paginación (los 4 iconos y el contador «página / total») quedan siempre en la misma posición (regla 31 de 00_03_02_ABMs).
+  static double getAnchoGrillaMinima() => dAnchoGrillaRegistros * dEscala;
+
   /// Recalcula dEscala para una ventana de dAncho x dAlto píxeles lógicos. Toma la menor de las dos proporciones frente al diseño de referencia (1920x1080), nunca agranda por 
   /// encima de 1.0 y usa dEscalaMinima como piso. La llama main.dart al abrir y al redimensionar la ventana.
   static void calcularEscala(double dAncho) {

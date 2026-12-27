@@ -139,6 +139,17 @@ class ClaseCapValidar {
     return null;
   }
 
+  /// Grupos completos del número de documento con la máscara 999-999-9999999 al SALIR del campo (regla 27 de 00_03_01_ABMs): el valor tiene que tener los tres grupos
+  /// completos y en rango (primer grupo "001" a "999", segundo grupo "001" a "999", tercer grupo "0000001" a "9999999"). Recién con los tres grupos completos corre el
+  /// relleno del último grupo con ceros a la izquierda ('001-002-3' → '001-002-0000003', funcCompletarUltimoGrupoMascara) y el valor se acepta. Es la MISMA regla del
+  /// botón Grabar (validarNumeroDocumento / esNumeroDocumentoValido). Vacío = OK (el obligatorio del campo decide, ej: Último Documento). Con otra máscara (ej: '99999999'
+  /// del Timbrado) no aplica. Único punto de cambio para Compras, Ventas, Retenciones Clientes y Proveedores, Timbrados Propios y los campos futuros.
+  static String? validarNumeroDocumentoAlSalir(String sValor, String? sMascara, String sEtiqueta, String sIdioma) {
+    if (sMascara != ClaseTipoDocumento.sMascaraNumero) return null;
+    if (sValor.trim().isEmpty)                        return null;
+    return validarNumeroDocumento(sValor, sEtiqueta, sIdioma);
+  }
+
   /// Formato del N° de documento según el Tipo de documento.
   ///
   /// - Los comprobantes con timbrado (01, 02, 03, 04, 06, 09, 10) admiten solo dígitos y deben tener 13 (con o sin los guiones).
@@ -733,11 +744,11 @@ class ClaseCapValidar {
     return validarDigitosExactos(sValor, sEtiqueta, 8, sIdioma);
   }
 
-  /// Marangatú: el Total del comprobante debe ser igual a la suma del Debe y a la suma del Haber del detalle (si hay diferencias, no se graba).
-  static String? validarTotalIgualDebeHaber(double dTotal, double dDebe, double dHaber, String sIdioma) {
-    if ((dTotal - dDebe).abs() > 0.005 || (dTotal - dHaber).abs() > 0.005) {
-      return ClaseIdiomas.getTexto('validTotalIgualDebe', sIdioma);
-    }
+  /// Cuadre de los cuatro totales de una compra o una venta (regla general, con Enviar a Marangatú = Sí o No): el Total de la pestaña Detalles, el Total del comprobante, la suma
+  /// del Debe y la suma del Haber del detalle tienen que ser el mismo número; si hay diferencias, no se graba.
+  static String? validarCuatroTotalesIguales(double dTotal, double dTotalComprobante, double dDebe, double dHaber, String sIdioma) {
+    final bool bIguales = (dTotal - dTotalComprobante).abs() <= 0.005 && (dTotal - dDebe).abs() <= 0.005 && (dTotal - dHaber).abs() <= 0.005;
+    if (!bIguales) return ClaseIdiomas.getTexto('validTotalesIguales', sIdioma);
     return null;
   }
 

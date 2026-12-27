@@ -7,6 +7,7 @@ import '../../generales/utilitarios/formatos.dart';
 import '../../generales/validaciones/cap_validar.dart';
 import '../../generales/varios/iva_desglose.dart';
 import '../../generales/varios/listas.dart';
+import 'compras_logica.dart';
 
 /// Campos del Libro Compras (spec 02_03): cabecera con tres grupos
 /// (Generales, Detalles y Resolución 90/2021) y columnas de la grilla de
@@ -32,6 +33,8 @@ abstract final class ClaseComprasCampos {
   /// timbrados del proveedor (Timbrado N°) y los altas rápidas de un proveedor y de un timbrado (botones Agregar de las
   /// búsquedas del Proveedor y del Timbrado N°). funcComentario es la regla del comentario por defecto de la compra (regla 32 de 00_03_01_ABMs): se aplica al salir de los
   /// campos Fecha, N° de comprobante y Proveedor (funcAlPerderFocoCampos) para que el texto se regenere en el instante en que cambia uno de los tres datos.
+  /// funcRecordarMarangatu es el recordatorio de verificar "Enviar a Marangatú" en la pestaña Resolución 90/2021 cuando el usuario pasa Factura electrónica de Sí a No
+  /// (regla 38 de 00_03_01_ABMs).
   static List<ClaseCampoAbm> crearCamposCabecera({
     required Future<Map<String, String>?> Function(Map<String, String> mapValores) funcAgregarProveedor,
     required Future<Map<String, String>?> Function(Map<String, String> mapValores) funcAgregarTimbrado,
@@ -39,6 +42,7 @@ abstract final class ClaseComprasCampos {
     required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarSucursales,
     required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarTimbrados,
     required Map<String, String>? Function(Map<String, String> mapValores) funcComentario,
+    required void Function() funcRecordarMarangatu,
     required String sEjercicio,
     required String sIdioma,
     required String sSucursal,
@@ -265,18 +269,21 @@ abstract final class ClaseComprasCampos {
 
       // ── Generales · fila 5: Factura electrónica, Tipo de afectación y Mostrar en Libro Compras ──────────
       ClaseCampoAbm(
-        bEtiquetaArriba  : true,
-        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
-        iAnchoEtiqueta   : 21,
-        iFila            : 5,
-        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
-        listValores      : ClaseSiNo.listValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'esFacturaElectronica',
-        sEtiqueta        : ClaseIdiomas.getTexto('comEsFacturaElectronica', sIdioma),
-        sEtiquetaGrilla  : ClaseIdiomas.getTexto('comGrillaFacturaElectronica', sIdioma),
-        sGrupo           : 'comGenerales',
-        sValorDefecto    : ClaseSiNo.si,
+        bEtiquetaArriba   : true,
+        funcAlElegirLista : (sValorAnterior, sValorNuevo, mapValores) {
+          if (ClaseComprasLogica.avisarMarangatu(sValorAnterior, sValorNuevo)) funcRecordarMarangatu();
+        },
+        iAnchoCaracteres  : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
+        iAnchoEtiqueta    : 21,
+        iFila             : 5,
+        listOpciones      : ClaseSiNo.getListOpciones(sIdioma),
+        listValores       : ClaseSiNo.listValores,
+        oTipo             : EnumTipoCampoAbm.lista,
+        sClave            : 'esFacturaElectronica',
+        sEtiqueta         : ClaseIdiomas.getTexto('comEsFacturaElectronica', sIdioma),
+        sEtiquetaGrilla   : ClaseIdiomas.getTexto('comGrillaFacturaElectronica', sIdioma),
+        sGrupo            : 'comGenerales',
+        sValorDefecto     : ClaseSiNo.si,
       ),
       ClaseCampoAbm(
         bEtiquetaArriba  : true,
@@ -394,72 +401,89 @@ abstract final class ClaseComprasCampos {
 
 
       // ── Resolución 90/2021: etiqueta a la izquierda, como en los demás formularios ABM ──────────────────
-      // Los importes gravado 10%, gravado 5% y exento son el espejo deshabilitado de los importes del Grupo 1 escritos en la pestaña Detalles: los recalcula siempre
-      // ClaseComprasLogica.actualizarCampos (COMPRASCAB no los guarda).
+      // El Estado actual es la marca de envío al Marangatú de la compra (COMPRASCAB.CMC_YAENVI): 'S' ya fue enviado, 'N' aún no fue enviado.
       ClaseCampoAbm(
-        iAnchoCaracteres : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
-        listOpciones     : ClaseSiNo.getListOpciones(sIdioma),
-        listValores      : ClaseSiNo.listValores,
-        oTipo            : EnumTipoCampoAbm.lista,
-        sClave           : 'enviarMarangatu',
-        sEtiqueta        : ClaseIdiomas.getTexto('comEnviarMarangatu', sIdioma),
-        sGrupo           : 'comResolucion',
-        sValorDefecto    : ClaseSiNo.si,
+        funcActualizarEstado : (mapValores) => (mapValores['esFacturaElectronica'] ?? '') != ClaseSiNo.si,
+        iAnchoCaracteres     : funcAnchoOpcion(ClaseSiNo.getListOpciones(sIdioma)),
+        listOpciones         : ClaseSiNo.getListOpciones(sIdioma),
+        listValores          : ClaseSiNo.listValores,
+        oTipo                : EnumTipoCampoAbm.lista,
+        sClave               : 'enviarMarangatu',
+        sEtiqueta            : ClaseIdiomas.getTexto('comEnviarMarangatu', sIdioma),
+        sGrupo               : 'comResolucion',
+        sValorDefecto        : ClaseSiNo.si,
       ),
       ClaseCampoAbm(
-        bSiempreDeshabilitado : true,
-        iAnchoCaracteres      : 15,
-        oTipo                 : EnumTipoCampoAbm.numero,
-        sClave                : 'importeGravado10',
-        sEtiqueta             : ClaseIdiomas.getTexto('comImporteGravado10', sIdioma),
-        sGrupo                : 'comResolucion',
-        sMascara              : '999.999.999.999',
+        iAnchoCaracteres  : funcAnchoOpcion(ClaseEstadoMarangatu.getListOpciones(sIdioma)),
+        listOpciones      : ClaseEstadoMarangatu.getListOpciones(sIdioma),
+        listValores       : ClaseEstadoMarangatu.listValores,
+        oTipo             : EnumTipoCampoAbm.lista,
+        sClave            : 'yaEnviado',
+        sEtiqueta         : ClaseIdiomas.getTexto('catEstadoMarangatu', sIdioma),
+        sGrupo            : 'comResolucion',
+        sValorDefecto     : ClaseEstadoMarangatu.noEnviado,
+      ),
+      // Los seis importes del Grupo 3 son siempre editables: el valor lo pone la aplicación al cambiar un campo de la cabecera o del Grupo 1 (ClaseComprasLogica.actualizarCampos).
+      // Los tres primeros se sugieren con los del Grupo 1 cuando están vacíos y, con la Empresa que no paga I.R.E. (NPG) o con I.R.E. simple (SIM), los seis son de la regla
+      // del régimen (ClaseComprasLogica.importesCalculadosResolucion); lo escrito por el usuario se respeta hasta que cambia un importe del Grupo 1 (esImporteGrupo1).
+      ClaseCampoAbm(
+        funcValidarCampo     : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('comImporteGravado10', sIdioma), sIdioma),
+        iAnchoCaracteres     : 15,
+        oTipo                : EnumTipoCampoAbm.numero,
+        sClave               : 'importeGravado10',
+        sEtiqueta            : ClaseIdiomas.getTexto('comImporteGravado10', sIdioma),
+        sGrupo               : 'comResolucion',
+        sMascara             : '999.999.999.999',
       ),
       ClaseCampoAbm(
-        bSiempreDeshabilitado : true,
-        iAnchoCaracteres      : 15,
-        oTipo                 : EnumTipoCampoAbm.numero,
-        sClave                : 'importeGravado5',
-        sEtiqueta             : ClaseIdiomas.getTexto('comImporteGravado5', sIdioma),
-        sGrupo                : 'comResolucion',
-        sMascara              : '999.999.999.999',
+        funcValidarCampo     : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('comImporteGravado5', sIdioma), sIdioma),
+        iAnchoCaracteres     : 15,
+        oTipo                : EnumTipoCampoAbm.numero,
+        sClave               : 'importeGravado5',
+        sEtiqueta            : ClaseIdiomas.getTexto('comImporteGravado5', sIdioma),
+        sGrupo               : 'comResolucion',
+        sMascara             : '999.999.999.999',
       ),
       ClaseCampoAbm(
-        bSiempreDeshabilitado : true,
-        iAnchoCaracteres      : 15,
-        oTipo                 : EnumTipoCampoAbm.numero,
-        sClave                : 'importeExento',
-        sEtiqueta             : ClaseIdiomas.getTexto('comImporteExento', sIdioma),
-        sGrupo                : 'comResolucion',
-        sMascara              : '999.999.999.999',
+        funcValidarCampo     : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('comImporteExento', sIdioma), sIdioma),
+        iAnchoCaracteres     : 15,
+        oTipo                : EnumTipoCampoAbm.numero,
+        sClave               : 'importeExento',
+        sEtiqueta            : ClaseIdiomas.getTexto('comImporteExento', sIdioma),
+        sGrupo               : 'comResolucion',
+        sMascara             : '999.999.999.999',
       ),
       ClaseCampoAbm(
-        iAnchoCaracteres : 15,
-        oTipo            : EnumTipoCampoAbm.numero,
-        sClave           : 'importeIreSimple',
-        sEtiqueta        : ClaseIdiomas.getTexto('comImporteIreSimple', sIdioma),
-        sGrupo           : 'comResolucion',
-        sMascara         : '999.999.999.999',
-        sValorDefecto    : '0',
+        funcValidarCampo     : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('comImporteIreSimple', sIdioma), sIdioma),
+        iAnchoCaracteres     : 15,
+        oTipo                : EnumTipoCampoAbm.numero,
+        sClave               : 'importeIreSimple',
+        sEtiqueta            : ClaseIdiomas.getTexto('comImporteIreSimple', sIdioma),
+        sGrupo               : 'comResolucion',
+        sMascara             : '999.999.999.999',
+        sValorDefecto        : '0',
       ),
       ClaseCampoAbm(
-        iAnchoCaracteres : 15,
-        oTipo            : EnumTipoCampoAbm.numero,
-        sClave           : 'importeIrpSimple',
-        sEtiqueta        : ClaseIdiomas.getTexto('comImporteIrpSimple', sIdioma),
-        sGrupo           : 'comResolucion',
-        sMascara         : '999.999.999.999',
-        sValorDefecto    : '0',
+        funcValidarCampo     : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('comImporteIrpSimple', sIdioma), sIdioma),
+        iAnchoCaracteres     : 15,
+        oTipo                : EnumTipoCampoAbm.numero,
+        sClave               : 'importeIrpSimple',
+        sEtiqueta            : ClaseIdiomas.getTexto('comImporteIrpSimple', sIdioma),
+        sGrupo               : 'comResolucion',
+        sMascara             : '999.999.999.999',
+        sValorDefecto        : '0',
       ),
       ClaseCampoAbm(
-        iAnchoCaracteres : 15,
-        oTipo            : EnumTipoCampoAbm.numero,
-        sClave           : 'importeNoImputable',
-        sEtiqueta        : ClaseIdiomas.getTexto('comImporteNoImputable', sIdioma),
-        sGrupo           : 'comResolucion',
-        sMascara         : '999.999.999.999',
-        sValorDefecto    : '0',
+        funcValidarCampo     : (sValor, sIdioma) => ClaseCapValidar.validarImporteNoNegativo(sValor, ClaseIdiomas.getTexto('comImporteNoImputable', sIdioma), sIdioma),
+        iAnchoCaracteres     : 15,
+        oTipo                : EnumTipoCampoAbm.numero,
+        sClave               : 'importeNoImputable',
+        sEtiqueta            : ClaseIdiomas.getTexto('comImporteNoImputable', sIdioma),
+        sGrupo               : 'comResolucion',
+        sMascara             : '999.999.999.999',
+        sValorDefecto        : '0',
       ),
+      // Total del comprobante = suma de los seis importes de arriba; siempre deshabilitado (es el que se compara con la suma del Debe y la del Haber cuando se envía a Marangatú).
       ClaseCampoAbm(
         bEsTotal              : true,
         bSiempreDeshabilitado : true,
