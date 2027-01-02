@@ -27,6 +27,7 @@ class ClaseFormularioAbm extends StatefulWidget {
     this.funcActualizarCampos,
     this.funcAlPerderFoco,
     this.funcBorrar,
+    this.funcCopiar,
     this.funcEtiquetaGrupo,
     this.funcGrabar,
     this.funcSiguienteFoco,
@@ -65,6 +66,10 @@ class ClaseFormularioAbm extends StatefulWidget {
 
   /// Callback de borrado al backend. Recibe el registro a borrar. Devuelve null si OK, string si falló. Si es null, borra solo de listRegistros.
   final Future<String?> Function(Map<String, dynamic> oRegistro)? funcBorrar;
+
+  /// Acción del botón Copiar (opcional): copia los datos de un ejercicio y una sucursal a otro. Si es null el botón no se muestra (y con él la botonera no cambia). La pantalla
+  /// abre el diálogo de la copia (ClaseCopiarComun.funcMostrarCopiar) y recarga su lista al terminar. Solo lo declaran Plan de Cuentas y Cuentas Asignadas.
+  final Future<void> Function()? funcCopiar;
 
   /// Clave del campo que debe recibir el foco al entrar en modo edición (Agregar/Modificar). Si es null, se enfoca el primer campo habilitado según listCampos (comportamiento por defecto).
   final String? sFocoInicial;
@@ -398,6 +403,9 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
 
   Set<EnumBotonAbm> _getBotonesHabilitados() {
     return <EnumBotonAbm>{
+      // El botón Copiar solo existe en los formularios que lo declaran (funcCopiar) y solo en modo consulta: mientras el formulario está en edición no se copia (regla 40 de
+      // 00_03_01_ABMs: todo control con el que no se pueda ingresar ni seleccionar un dato queda deshabilitado).
+      if (!bModoEdicion && widget.funcCopiar != null) EnumBotonAbm.copiar,
       if (!bModoEdicion
           && !(widget.bTablaUnSoloRegistro && widget.listRegistros.isNotEmpty))
         EnumBotonAbm.agregar,
@@ -420,6 +428,7 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
       case EnumBotonAbm.agregar:   agregar();
       case EnumBotonAbm.borrar:    borrar();
       case EnumBotonAbm.cancelar:  cancelar();
+      case EnumBotonAbm.copiar:    widget.funcCopiar?.call();
       case EnumBotonAbm.encontrar: encontrar();
       case EnumBotonAbm.fin:       Navigator.of(context).pop();
       case EnumBotonAbm.grabar:    grabar();
@@ -459,6 +468,7 @@ class ClaseEstadoFormularioAbm extends State<ClaseFormularioAbm> {
   Widget build(BuildContext oContexto) {
 
     return ClaseAndamiajeAbm(
+      bConCopiar      : widget.funcCopiar != null,
       bModoEdicion    : bModoEdicion,
       funcAlClicar    : _alClicarBoton,
       funcSeleccionar : seleccionar,

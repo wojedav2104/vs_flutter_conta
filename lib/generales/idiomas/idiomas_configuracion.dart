@@ -9,10 +9,14 @@ abstract final class ClaseIdiomasConfiguracion {
     'cfgGrupoEmpresa'         : 'Empresa',
     'cfgHintCarpetaMarangatu' : 'Carpeta donde se guardarán los archivos del Marangatú',
     'cfgHintSucursal'         : 'Nombre de la Sucursal',
+    'cfgRetencionIva'         : 'Porcentaje de retención I.V.A.',
+    'cfgRetencionRenta'       : 'Porcentaje de retención Renta',
     'cfgSucursal'             : 'Sucursal actual',
     // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ────────
     'cfgGrillaCantidadBackups' : 'Cantidad de backups',
     'cfgGrillaHoraBackup'      : 'Hora del backup',
+    'cfgGrillaRetencionIva'    : 'Retención I.V.A. %',
+    'cfgGrillaRetencionRenta'  : 'Retención Renta %',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -23,10 +27,14 @@ abstract final class ClaseIdiomasConfiguracion {
     'cfgGrupoEmpresa'         : 'Entreprise',
     'cfgHintCarpetaMarangatu' : 'Dossier où seront enregistrés les fichiers de Marangatú',
     'cfgHintSucursal'         : 'Nom de la succursale',
+    'cfgRetencionIva'         : 'Pourcentage de retenue T.V.A.',
+    'cfgRetencionRenta'       : 'Pourcentage de retenue revenu',
     'cfgSucursal'             : 'Succursale actuelle',
     // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ────────
     'cfgGrillaCantidadBackups' : 'Nombre de sauvegardes',
     'cfgGrillaHoraBackup'      : 'Heure de la sauvegarde',
+    'cfgGrillaRetencionIva'    : 'Retenue T.V.A. %',
+    'cfgGrillaRetencionRenta'  : 'Retenue revenu %',
   };
 
 }

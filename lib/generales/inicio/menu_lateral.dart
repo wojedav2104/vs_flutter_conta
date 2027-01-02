@@ -24,10 +24,13 @@ class ClaseMenuLateral extends StatelessWidget {
   final ClasePreferencias oPreferencias;
 
   // ── Opciones del menú ───────────────────────────────────────────────────
+  /// Orden de la sección Archivos: el mismo de la especificación (00_02_Opciones drawer.txt, 1.1 a 1.8).
   static final List<ClaseOpcionMenu> _listArchivos = <ClaseOpcionMenu>[
     ClaseOpcionMenu(oIcono: Icons.account_tree_outlined,        sClave: 'menuPlanCuentas',            sRuta: ClaseRutas.rutaCuentas),
     ClaseOpcionMenu(oIcono: Icons.edit_note,                    sClave: 'menuAsientos',               sRuta: ClaseRutas.rutaAsientos),
+    ClaseOpcionMenu(oIcono: Icons.payments_outlined,            sClave: 'menuCobranzas',              sRuta: ClaseRutas.rutaCobranzas),
     ClaseOpcionMenu(oIcono: Icons.shopping_cart_outlined,       sClave: 'menuCompras',                sRuta: ClaseRutas.rutaCompras),
+    ClaseOpcionMenu(oIcono: Icons.receipt_long_outlined,        sClave: 'menuPagos',                  sRuta: ClaseRutas.rutaPagos),
     ClaseOpcionMenu(oIcono: Icons.business_outlined,            sClave: 'menuRetencionesProveedores', sRuta: ClaseRutas.rutaRetencionesProveedores),
     ClaseOpcionMenu(oIcono: Icons.people_outline,               sClave: 'menuRetencionesClientes',    sRuta: ClaseRutas.rutaRetencionesClientes),
     ClaseOpcionMenu(oIcono: Icons.point_of_sale_outlined,       sClave: 'menuVentas',                 sRuta: ClaseRutas.rutaVentas),

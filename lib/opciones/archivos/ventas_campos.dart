@@ -28,6 +28,7 @@ abstract final class ClaseVentasCampos {
     required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarSucursales,
     required Future<List<Map<String, String>>?> Function(Map<String, String> mapValores) funcBuscarTimbrados,
     required Map<String, String>? Function(Map<String, String> mapValores) funcComentario,
+    required String? Function(Map<String, String> mapValores) funcMensajeSinTimbrados,
     required String sEjercicio,
     required String sIdioma,
     required String sSucursal,
@@ -182,19 +183,23 @@ abstract final class ClaseVentasCampos {
         sEtiqueta             : ClaseIdiomas.getTexto('venIdentificacion', sIdioma),
         sGrupo                : 'venGenerales',
       ),
+      // Timbrado N° (timbrado propio) es un campo asistido ESCRIBIBLE: con el campo vacío ENTER abre la lista de los timbrados propios activos vigentes en la Fecha de la venta
+      // (ver ClaseVentas._buscarTimbrados) y la búsqueda NO tiene botón Agregar (el timbrado propio se da de alta en la pantalla Timbrados Propios). El aviso propio del campo
+      // lo decide funcMensajeSinTimbrados (ClaseVentasLogica.getClaveMensajeSinTimbrados): sin Fecha de la venta válida 'venFaltaFecha' y con Fecha pero sin timbrados propios
+      // vigentes 'venSinTimbradosVigentes'.
       ClaseCampoAbm(
-        bAsistidaEscribible  : true,
-        funcActualizarEstado : (mapValores) => ClaseTipoDocumentoVentas.esConMascara(mapValores['tipoDocumento'] ?? ''),
-        funcBuscarAsistida   : funcBuscarTimbrados,
-        iAnchoCaracteres     :  8,
-        iAnchoEtiqueta       : iAnchoEtiquetasPrimeraColumna,
-        iFila                :  5,
-        oTipo                : EnumTipoCampoAbm.texto,
-        sClave               : 'timbrado',
-        sEtiqueta            : ClaseIdiomas.getTexto('venTimbrado', sIdioma),
-        sGrupo               : 'venGenerales',
-        sMensajeSinOpciones  : ClaseIdiomas.getTexto('venFaltaFecha', sIdioma),
-        sTituloBuscar        : ClaseIdiomas.getTexto('venTimbrado', sIdioma),
+        bAsistidaEscribible    : true,
+        funcActualizarEstado   : (mapValores) => ClaseTipoDocumentoVentas.esConMascara(mapValores['tipoDocumento'] ?? ''),
+        funcBuscarAsistida     : funcBuscarTimbrados,
+        funcMensajeSinOpciones : funcMensajeSinTimbrados,
+        iAnchoCaracteres       : 8,
+        iAnchoEtiqueta         : iAnchoEtiquetasPrimeraColumna,
+        iFila                  : 5,
+        oTipo                  : EnumTipoCampoAbm.texto,
+        sClave                 : 'timbrado',
+        sEtiqueta              : ClaseIdiomas.getTexto('venTimbrado', sIdioma),
+        sGrupo                 : 'venGenerales',
+        sTituloBuscar          : ClaseIdiomas.getTexto('venTimbrado', sIdioma),
       ),
       ClaseCampoAbm(
         bSiempreDeshabilitado : true,

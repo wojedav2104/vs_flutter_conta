@@ -36,6 +36,20 @@ class ClaseEmpresa extends StatefulWidget {
     return sPais.isEmpty ? sPaisDefecto : sPais;
   }
 
+  /// Ejercicio contable en curso de la Empresa (EMPRESA.EMP_EJECON: la clave 'ejercicio' del registro que devuelve GET /api/conta/empresa): es el valor por defecto del
+  /// campo Ejercicio de las pantallas que lo piden (Plan de Cuentas, Cuentas Asignadas, Asientos, Compras, Ventas, Retenciones a Clientes y a Proveedores, Cobranzas).
+  /// Si la Empresa no está cargada (oEmpresa en null) o el ejercicio falta o está fuera del rango admitido por ClaseFechas, devuelve el año actual, que es el mismo
+  /// tope de las validaciones. Cada pantalla lo carga con listarEmpresas() y se lo pasa a esta función.
+  static int getEjercicioContable(Map<String, dynamic>? oEmpresa) {
+    final dynamic oValor = oEmpresa?['ejercicio'];
+    // Si ya es un número se toma tal cual (un double 2026.0 se convertiría a '2026.0' y dejaría de ser un ejercicio); si es texto, se normaliza ('2.026' → 2026).
+    final int iEjercicio = (oValor is num) ? oValor.toInt() : funcAnoEjercicio((oValor ?? '').toString());
+    if (iEjercicio <= 0) return ClaseFechas.getAnoMaximo();
+    if (iEjercicio < ClaseFechas.iAnoMinimo) return ClaseFechas.iAnoMinimo;
+    if (iEjercicio > ClaseFechas.getAnoMaximo()) return ClaseFechas.getAnoMaximo();
+    return iEjercicio;
+  }
+
   @override
   State<ClaseEmpresa> createState() => ClaseEstadoEmpresa();
 

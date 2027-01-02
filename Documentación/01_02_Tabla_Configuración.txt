@@ -5,9 +5,13 @@ Los campos de la tabla de Configuración se deben agrupar en dos grupos o pesta�
 Grupo 1: Empresa
 - Sucursal actual (carácter, "Nombre de la Sucursal" 44, obligatorio)
 - Carpeta para Marangatú (carácter, "Carpeta donde se guardarán los archivos del Marangatú" 100, obligatorio)
+- Porcentaje de retención I.V.A. (numérico, 3, máscara de entrada: "999", obligatorio, validación: debe estar entre 0 y 100, por defecto 30)
+- Porcentaje de retención Renta (numérico, 3, máscara de entrada: "999", obligatorio, validación: debe estar entre 0 y 100, por defecto 10)
 
 Grupo 2: Backups
 - Crear un backup todos los días a las (hora)
 - Cantidad de backups que se guardarán (numérico, 3, obligatorio)
 
 Lo que está entre comillas debe mostrarse como "hint" del campo.
+
+NOTA (porcentajes de retención, 29-dic-2026): los dos porcentajes del Grupo 1 se guardan en CONFIGURACION (CON_RETIVA y CON_RETREN, dominio D_PORCENTAJE_1 = 0..100, NOT NULL con DEFAULT 30 y 10) y son el valor por defecto de los campos «Retención I.V.A. %» y «Retención Renta %» de Retenciones a Clientes y Retenciones a Proveedores (ClaseConfiguracionComun.getPorcentajesRetencion, lib/generales/varios/configuracion_comun.dart; sin registro de Configuración o con el dato vacío se usan 30 y 10). Viajan al backend (POST /api/conta/configuracion) como 'retencionIvaPorcentaje' y 'retencionRentaPorcentaje', que rechaza con 400 un valor fuera de 0..100; en el GET /api/conta/configuracion salen con esos mismos nombres.

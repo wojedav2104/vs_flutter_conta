@@ -3,8 +3,10 @@ abstract final class ClaseRutas {
 
   // ── Archivos ────────────────────────────────────────────────────────────
   static const String rutaAsientos               = '/archivos/asientos';
+  static const String rutaCobranzas              = '/archivos/cobranzas';
   static const String rutaCompras                = '/archivos/compras';
   static const String rutaCuentas                = '/archivos/cuentas';
+  static const String rutaPagos                  = '/archivos/pagos';
   static const String rutaRetencionesClientes    = '/archivos/retenciones_clientes';
   static const String rutaRetencionesProveedores = '/archivos/retenciones_proveedores';
   static const String rutaVentas                 = '/archivos/ventas';

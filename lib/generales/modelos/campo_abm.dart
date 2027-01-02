@@ -34,6 +34,7 @@ class ClaseCampoAbm {
     this.bTieneDecimales        = false,    
     this.bVigencia              = false,
     this.iAnchoCaracteres       = 10,
+    this.iAnchoColumnaGrilla    = 0,
     this.iAnchoEtiqueta         = 0,
     this.iAnchoVisible          = 0,
     this.iFila                  = 0,
@@ -57,7 +58,9 @@ class ClaseCampoAbm {
     this.funcAlPerderFocoCampos,
     this.funcBuscarAsistida,
     this.funcMascara,
+    this.funcMensajeSinOpciones,
     this.funcResolverAsistida,
+    this.funcSangriaGrilla,
     this.funcValidarAlPerderFoco,
     this.funcValidarCampo,
   });
@@ -94,6 +97,11 @@ class ClaseCampoAbm {
   bool              bTieneDecimales;
   bool              bVigencia;
   int               iAnchoCaracteres;
+
+  /// Ancho FIJO de esta columna en la grilla lateral de registros, en caracteres (sin el tope de ClaseGenLayout.iMaxCaracteresColumnaGrilla ni el ancho del título/dato más
+  /// largo). 0 = ancho natural (el de siempre). Uso: las dos columnas «Nombre» del Plan de Cuentas, fijas en 48 caracteres = 40 del nombre + 8 de la sangría máxima (nivel 5).
+  int               iAnchoColumnaGrilla;
+
   int               iAnchoEtiqueta;
   int               iAnchoVisible;
   int               iFila;
@@ -133,8 +141,8 @@ class ClaseCampoAbm {
   /// Texto del botón Agregar de la búsqueda asistida (lo usa funcAgregarAsistida). null = el texto traducido de la clave 'abmAgregar' ('Agregar' / 'Ajouter').
   String?           sEtiquetaAgregar;
 
-  /// Texto del aviso que se muestra cuando la búsqueda asistida (funcBuscarAsistida) devuelve null (no hay nada que buscar). null = el texto traducido de la clave
-  /// 'abmNoEncontrado' ('No se encontró ningún registro'). Ej: el Timbrado N° de Compras avisa que falta el Proveedor o la Fecha de la compra.
+  /// Texto del aviso que se muestra cuando la búsqueda asistida (funcBuscarAsistida) devuelve null (no hay nada que buscar) o una lista vacía de un campo sin alta rápida. null =
+  /// el texto traducido de la clave 'abmNoEncontrado' ('No se encontró ningún registro'). Ej: el Timbrado N° de Compras avisa que falta el Proveedor o la Fecha de la compra.
   String?           sMensajeSinOpciones;
 
   /// Valor con el que se inicializa el campo al agregar un registro (ej: 'S' para los campos que se crean con "Sí").
@@ -151,8 +159,10 @@ class ClaseCampoAbm {
   /// Validación específica del campo. Recibe el valor y el idioma actual.
   final String? Function(String sValor, String sIdioma)? funcValidarCampo;
 
-  /// Validación al perder el foco (opcional). Si devuelve un mensaje, se muestra y el foco vuelve al campo. Se usa para validaciones que conviene avisar apenas el usuario sale del campo (ej: formato de número de cuenta).
-  final String? Function(String sValor, String sIdioma)? funcValidarAlPerderFoco;
+  /// Validación al perder el foco (opcional). Recibe el valor, el idioma actual y los valores actuales del formulario (mapValores, para las validaciones cruzadas que dependen de
+  /// otros campos, como «la Factura N° es de otro cliente»). Si devuelve un mensaje, se muestra y el foco vuelve al campo. Se usa para validaciones que conviene avisar apenas el
+  /// usuario sale del campo.
+  final String? Function(String sValor, String sIdioma, Map<String, String> mapValores)? funcValidarAlPerderFoco;
 
   /// Búsqueda asistida (ENTER sobre campo vacío → lista). Recibe los valores actuales del formulario (mapValores) para filtrar las opciones (ej: las cuentas del ejercicio y la
   /// sucursal elegidos). Devuelve [{id, etiqueta}, ...], una lista vacía o null: null = no hay nada que buscar (se muestra el aviso "No se encontró ningún registro"); lista vacía =
@@ -165,6 +175,11 @@ class ClaseCampoAbm {
   /// proveedor de la compra) y devuelve la opción del registro grabado ({id, etiqueta}, con la misma forma que las de funcBuscarAsistida) para que el diálogo la elija, o null
   /// si se canceló el alta. La ventana de alta la abre esta función (ver funcMostrarVentanaFormulario). Si es null, la búsqueda no muestra el botón Agregar.
   final Future<Map<String, String>?> Function(Map<String, String> mapValores)? funcAgregarAsistida;
+
+  /// Aviso del campo cuando la búsqueda asistida (funcBuscarAsistida) no tiene nada que listar, calculado con los valores actuales del formulario (mapValores): se consulta antes de
+  /// sMensajeSinOpciones y del texto traducido de 'abmNoEncontrado' ('No se encontró ningún registro'). Uso: la Factura N° de Retenciones a Clientes (falta el Cliente o el
+  /// Ejercicio, o el cliente no tiene ninguna Factura en ese Ejercicio). Si es null se usa sMensajeSinOpciones.
+  final String? Function(Map<String, String> mapValores)? funcMensajeSinOpciones;
 
   /// Aviso al elegir una opción de un campo de lista (opcional): lo llama ClaseCampoFormulario._elegirDeLista cuando ELIGE EL USUARIO (clic o ENTER dentro del menú desplegable, o la
   /// letra pulsada de ClaseComboPorLetra) con el valor que mostraba el campo, el valor elegido y los valores actuales del formulario. No cambia nada por sí mismo (el valor lo aplica
@@ -185,6 +200,11 @@ class ClaseCampoAbm {
   /// al cerrarla, la celda recupera el foco: el foco permanece en el campo donde ocurrió el error y no se avanza a la celda siguiente). Si está definida, la celda se dibuja
   /// escribible (el usuario escribe el código) en lugar de solo lectura con búsqueda.
   final Future<ClaseResolucionAsistida?> Function(Map<String, String> mapValores, String sTexto)? funcResolverAsistida;
+
+  /// Sangría visual de esta columna en la grilla lateral de registros: espacios en blanco que se dibujan ANTES del texto de la celda (ej: el nombre de la cuenta del Plan de
+  /// Cuentas, sangrado por nivel: (nivel - 1) * 2). Es solo visual: el texto que la grilla usa para ordenar, buscar y copiar no cambia (ver getSangriaGrilla). Si es null, la
+  /// celda no lleva sangría.
+  final int Function(Map<String, dynamic> oRegistro)? funcSangriaGrilla;
 
   // ── Título en la grilla lateral ──────────────────────────────────────────
 
@@ -235,6 +255,9 @@ class ClaseCampoAbm {
 
   /// Separador de la etiqueta visible de los campos asistidos ("Código - Nombre" en las vistas *_CN* de Firebird).
   static const String _sSeparadorEtiqueta = ' - ';
+
+  /// Espacios en blanco que la grilla lateral dibuja antes del texto de esta celda (ver funcSangriaGrilla). 0 si el campo no define sangría o si el registro no aplica.
+  int getSangriaGrilla(Map<String, dynamic> oRegistro) => funcSangriaGrilla?.call(oRegistro) ?? 0;
 
   // ── Máscara efectiva ─────────────────────────────────────────────────────
 

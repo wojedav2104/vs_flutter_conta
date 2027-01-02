@@ -1,4 +1,5 @@
-/// Textos del idioma: Retenciones a Clientes (specs 02_05_01 y 02_05_02).
+/// Textos del idioma: Retenciones a Clientes (specs 02_05_01 y 02_05_02) y Retenciones a Proveedores (specs 02_04_01 y 02_04_02); las claves compartidas por las dos pantallas
+/// viven una sola vez acá (con paridad exacta es/fr).
 abstract final class ClaseIdiomasRetenciones {
 
   static const Map<String, String> mapEs = <String, String>{
@@ -23,7 +24,6 @@ abstract final class ClaseIdiomasRetenciones {
     'retExentas'                  : 'Exentas',
     'retGravadas'                 : 'Gravadas',
     'retIva'                      : 'I.V.A.',
-    'retImponibleRenta'           : 'Imponible Renta',
     'retTotal'                    : 'Total',
     'retComentarios'              : 'Comentarios',
     // ── Detalles (pestaña Detalles) ───────────────────────────────────────
@@ -52,6 +52,37 @@ abstract final class ClaseIdiomasRetenciones {
     'retGrillaValorTotal'         : 'Valor total',
     'retGrillaVigenteDesde'       : 'Vigente desde',
     'retGrillaVigenteHasta'       : 'Vigente hasta',
+    // ── Mensajes de la conexión con la Base de Datos ──────────────────────
+    'retVentaId'                    : 'ID de la venta',
+    'retCompraId'                   : 'ID de la compra',
+    'retErrSucursalNoExiste'        : 'La sucursal no existe',
+    'retErrClienteNoExiste'         : 'El cliente no existe',
+    'retErrProveedorNoExiste'       : 'El proveedor no existe',
+    'retErrTimbradoNoAfecta'        : 'El Timbrado N° no afecta a las Retenciones',
+    'retErrTimbradoNoExiste'        : 'El Timbrado N° no existe',
+    'retErrTimbradoAmbig'           : 'El Timbrado N° está repetido en más de un proveedor: no se puede identificar',
+    'retErrTimbradoPropioAmbig'     : 'El Timbrado N° está repetido en más de un timbrado activo: no se puede identificar',
+    'retErrTimbradoNoVigente'       : 'El Timbrado N° no está vigente en la Fecha de la retención',
+    'retErrFacturaNoExiste'         : 'La Factura N° no existe para este cliente en este ejercicio',
+    'retErrFacturaOtroCliente'      : 'La Factura N° es de otro cliente',
+    'retErrFacturaProveedorNoExiste': 'La Factura N° no existe para este proveedor en este ejercicio',
+    'retErrFacturaOtroProveedor'    : 'La Factura N° es de otro proveedor',
+    'retErrComprobanteRepetido'     : 'Ya existe una retención con ese cliente, timbrado y comprobante',
+    'retErrSinRetencion'            : 'Debe ingresar un importe mayor que cero en el Importe retenido del I.V.A. o en el Importe retenido de renta',
+    'retErrCuadre'                  : 'La suma del Debe y la suma del Haber deben ser iguales al Importe total de la retención y mayores que cero',
+    // ── Avisos del campo Timbrado N°: falta la Fecha de la retención (la búsqueda asistida no se abre) o, con Fecha, no hay ningún timbrado propio de retención vigente ──
+    'retFaltaFecha'                 : 'Escribe primero la Fecha de la retención',
+    'retSinTimbradosRetencion'      : 'No hay ningún timbrado propio activo que afecte a retenciones y esté vigente en la Fecha de la retención',
+    // ── Avisos del campo Factura N° cuando la búsqueda asistida no se abre o el cliente no tiene facturas en el Ejercicio ──
+    'retFaltaClienteEjercicio'      : 'Escribe primero el Cliente y el Ejercicio',
+    'retSinFacturasCliente'         : 'Este cliente no tiene ninguna Factura en este Ejercicio',
+    // ── Lo mismo para Retenciones a Proveedores (la Factura N° es una compra del proveedor) ──
+    'retFaltaProveedorEjercicio'    : 'Escribe primero el Proveedor y el Ejercicio',
+    'retSinFacturasProveedor'       : 'Este proveedor no tiene ninguna Factura en este Ejercicio',
+    // ── Comentario y Concepto por defecto de la retención (misma regla que el comentario por defecto de Compras) ──
+    'retComentarioRetencion'          : 'Retención realizada por %C en fecha %D según comprobante N° %N',
+    'retComentarioRetencionProveedor' : 'Retención realizada a %C en fecha %D según comprobante N° %N',
+    'retConceptoRetencion'            : 'Retención de %C',
   };
 
   static const Map<String, String> mapFr = <String, String>{
@@ -76,7 +107,6 @@ abstract final class ClaseIdiomasRetenciones {
     'retExentas'                  : 'Exonérées',
     'retGravadas'                 : 'Taxables',
     'retIva'                      : 'T.V.A.',
-    'retImponibleRenta'           : 'Imponible revenu',
     'retTotal'                    : 'Total',
     'retComentarios'              : 'Commentaires',
     // ── Detalles (pestaña Detalles) ───────────────────────────────────────
@@ -105,6 +135,37 @@ abstract final class ClaseIdiomasRetenciones {
     'retGrillaValorTotal'         : 'Valeur totale',
     'retGrillaVigenteDesde'       : 'Valide depuis',
     'retGrillaVigenteHasta'       : 'Valide jusqu\'au',
+    // ── Mensajes de la conexión con la Base de Datos ──────────────────────
+    'retVentaId'                    : 'ID de la vente',
+    'retCompraId'                   : 'ID de l\'achat',
+    'retErrSucursalNoExiste'        : 'La succursale n\'existe pas',
+    'retErrClienteNoExiste'         : 'Le client n\'existe pas',
+    'retErrProveedorNoExiste'       : 'Le fournisseur n\'existe pas',
+    'retErrTimbradoNoAfecta'        : 'Le Timbrado N° n\'affecte pas les Retenues',
+    'retErrTimbradoNoExiste'        : 'Le Timbrado N° n\'existe pas',
+    'retErrTimbradoAmbig'           : 'Le Timbrado N° est répété chez plus d\'un fournisseur : impossible de l\'identifier',
+    'retErrTimbradoPropioAmbig'     : 'Le Timbrado N° est répété sur plus d\'un timbrado actif : impossible de l\'identifier',
+    'retErrTimbradoNoVigente'       : 'Le Timbrado N° n\'est pas valide à la date de la retenue',
+    'retErrFacturaNoExiste'         : 'La Facture N° n\'existe pas pour ce client dans cet exercice',
+    'retErrFacturaOtroCliente'      : 'La Facture N° appartient à un autre client',
+    'retErrFacturaProveedorNoExiste': 'La Facture N° n\'existe pas pour ce fournisseur dans cet exercice',
+    'retErrFacturaOtroProveedor'    : 'La Facture N° appartient à un autre fournisseur',
+    'retErrComprobanteRepetido'     : 'Il existe déjà une retenue avec ce client, ce timbrado et ce justificatif',
+    'retErrSinRetencion'            : 'Saisis un montant supérieur à zéro dans le Montant retenu de la T.V.A. ou dans le Montant retenu sur le revenu',
+    'retErrCuadre'                  : 'La somme du Doit et la somme de l\'Avoir doivent être égales au Montant total de la retenue et supérieures à zéro',
+    // ── Avis du champ Timbrado N° : il manque la Date de la retenue (la recherche assistée ne s'ouvre pas) ou, avec la Date, aucun timbrado propre de retenue n'est valide ──
+    'retFaltaFecha'                 : 'Saisis d\'abord la Date de la retenue',
+    'retSinTimbradosRetencion'      : 'Il n\'y a aucun timbrado propre actif qui affecte les retenues et qui soit valide à la Date de la retenue',
+    // ── Avis du champ Facture N° quand la recherche assistée ne s'ouvre pas ou que le client n'a aucune facture dans l'Exercice ──
+    'retFaltaClienteEjercicio'      : 'Saisis d\'abord le Client et l\'Exercice',
+    'retSinFacturasCliente'         : 'Ce client n\'a aucune Facture dans cet Exercice',
+    // ── Les mêmes avis pour Retenciones a Proveedores (la Facture N° est un achat du fournisseur) ──
+    'retFaltaProveedorEjercicio'    : 'Saisis d\'abord le Fournisseur et l\'Exercice',
+    'retSinFacturasProveedor'       : 'Ce fournisseur n\'a aucune Facture dans cet Exercice',
+    // ── Comentario y Concepto por defecto de la retención (misma regla que el comentario por defecto de Compras) ──
+    'retComentarioRetencion'          : 'Retenue effectuée par %C en date du %D selon le justificatif N° %N',
+    'retComentarioRetencionProveedor' : 'Retenue effectuée à %C en date du %D selon le justificatif N° %N',
+    'retConceptoRetencion'            : 'Retenue de %C',
   };
 
 }

@@ -3,10 +3,12 @@ Los números son solamente para que entiendas la estructura del menú, no los de
 1. Archivos
 1.1 Plan de Cuentas
 1.2 Asientos
-1.3 Compras
-1.4 Retenciones a los Proveedores
-1.5 Retenciones de los Clientes
-1.6 Ventas
+1.3 Cobranzas
+1.4 Compras
+1.5 Pagos
+1.6 Retenciones a los Proveedores
+1.7 Retenciones de los Clientes
+1.8 Ventas
 
 2. Tablas
 2.1 Empresa

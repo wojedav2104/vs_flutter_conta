@@ -135,22 +135,24 @@ Future<void> funcMostrarVentanaConFoco(Future<void> Function() funcMostrar, {Foc
 /// Valida el valor de un campo (o de una celda de la grilla de detalles) al perder el foco con la MISMA regla del Grabar (ClaseCapValidar.validarCampoAbm: obligatorio, longitud
 /// máxima y la validación propia del campo), con los grupos completos del número de documento cuando el campo tiene la máscara 999-999-9999999 ([sMascara] = máscara efectiva del
 /// campo, la que puede salir de funcMascara: ClaseCapValidar.validarNumeroDocumentoAlSalir) y, si el campo define funcValidarAlPerderFoco, con esa también (regla 27 de
-/// 00_03_01_ABMs). Si hay error se muestra la ventana de error y, si se pasó [oFocoAlCerrar], el foco vuelve a ese control (regla 00_00_03: el foco permanece en el campo donde se
-/// detectó el error). Devuelve true si el valor pasó la validación.
+/// 00_03_01_ABMs), que recibe además los valores actuales del formulario ([mapValores], para las validaciones cruzadas como «la Factura N° es de otro cliente»). Si hay error se
+/// muestra la ventana de error y, si se pasó [oFocoAlCerrar], el foco vuelve a ese control (regla 00_00_03: el foco permanece en el campo donde se detectó el error). Devuelve
+/// true si el valor pasó la validación.
 Future<bool> funcValidarCampoAlPerderFoco(
   BuildContext oContexto,
   ClaseCampoAbm oCampo,
   String       sValor,
   String       sIdioma, {
-  bool       bValidarObligatorio = true,
-  FocusNode? oFocoAlCerrar,
-  String?    sMascara,
+  bool                   bValidarObligatorio = true,
+  FocusNode?             oFocoAlCerrar,
+  String?                sMascara,
+  Map<String, String>?   mapValores,
 }) async {
   if (!oContexto.mounted) return true;
   if (funcFocoDeLaAplicacion()) return true;     // ya hay una ventana de aviso abierta o se está devolviendo el foco: una sola ventana por vez, no se encadenan
   final String? sError = ClaseCapValidar.validarCampoAbm(oCampo, sValor, sIdioma, bValidarObligatorio: bValidarObligatorio)
       ?? ClaseCapValidar.validarNumeroDocumentoAlSalir(sValor, sMascara, oCampo.sEtiqueta, sIdioma)
-      ?? oCampo.funcValidarAlPerderFoco?.call(sValor, sIdioma);
+      ?? oCampo.funcValidarAlPerderFoco?.call(sValor, sIdioma, mapValores ?? const <String, String>{});
   if (sError == null) return true;
   await funcMostrarVentanaConFoco(
     () => funcMostrarError(oContexto, sIdioma, ClaseIdiomas.getTexto('aplicacion', sIdioma), sError),
@@ -375,7 +377,8 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
       if (!funcFocoEnOtroCampoDeEntrada(widget)) return;
       if (!await _validarFechaHora()) return;
       if (!mounted) return;
-      await funcValidarCampoAlPerderFoco(context, widget.oCampo, sValorValidar, widget.sIdioma, oFocoAlCerrar: oFoco, sMascara: _getMascara());
+      await funcValidarCampoAlPerderFoco(context, widget.oCampo, sValorValidar, widget.sIdioma,
+          oFocoAlCerrar: oFoco, sMascara: _getMascara(), mapValores: widget.mapValores);
     });
   }
 
@@ -833,15 +836,18 @@ class _ClaseEstadoCampoFormulario extends State<ClaseCampoFormulario> {
     });
   }
 
-  /// Abre la búsqueda asistida del campo (funcBuscarAsistida) y devuelve la opción elegida (null si se canceló o si no hay nada que listar, en cuyo caso se muestra el aviso del campo
-  /// (ClaseCampoAbm.sMensajeSinOpciones) o, si no lo tiene, "No se encontró ningún registro"). Punto único de la apertura del diálogo: lo usan el campo asistido de solo lectura
-  /// (_abrirBusquedaAsistida) y el asistido escribible (_alEnterAsistidoEscribible). Si el campo sabe dar de alta (ClaseCampoAbm.funcAgregarAsistida), la ventana abre aunque la lista
-  /// venga vacía: es el caso en que más se necesita el botón Agregar (todavía no hay nada para elegir) y la propia ventana avisa "No se encontró ningún registro" en el lugar de la lista.
+  /// Abre la búsqueda asistida del campo (funcBuscarAsistida) y devuelve la opción elegida (null si se canceló o si no hay nada que listar, en cuyo caso se muestra el aviso del campo:
+  /// el de ClaseCampoAbm.funcMensajeSinOpciones con los valores actuales del formulario, si no ClaseCampoAbm.sMensajeSinOpciones y, si tampoco, "No se encontró ningún registro").
+  /// Punto único de la apertura del diálogo: lo usan el campo asistido de solo lectura (_abrirBusquedaAsistida) y el asistido escribible (_alEnterAsistidoEscribible). Si el campo sabe
+  /// dar de alta (ClaseCampoAbm.funcAgregarAsistida), la ventana abre aunque la lista venga vacía: es el caso en que más se necesita el botón Agregar (todavía no hay nada para elegir)
+  /// y la propia ventana avisa "No se encontró ningún registro" en el lugar de la lista.
   Future<Map<String, String>?> _elegirOpcionAsistida(BuildContext oContexto) async {
     final List<Map<String, String>>? lstOpciones = await widget.oCampo.funcBuscarAsistida!.call(widget.mapValores);
     if (!mounted) return null;
     if (lstOpciones == null || (lstOpciones.isEmpty && widget.oCampo.funcAgregarAsistida == null)) {
-      final String sMensaje = widget.oCampo.sMensajeSinOpciones ?? ClaseIdiomas.getTexto('abmNoEncontrado', widget.sIdioma);
+      final String sMensaje = widget.oCampo.funcMensajeSinOpciones?.call(widget.mapValores)
+          ?? widget.oCampo.sMensajeSinOpciones
+          ?? ClaseIdiomas.getTexto('abmNoEncontrado', widget.sIdioma);
       _bVentanaAbierta = true;
       try {
         await funcMostrarInformacion(oContexto, widget.sIdioma, ClaseIdiomas.getTexto('aplicacion', widget.sIdioma), sMensaje);

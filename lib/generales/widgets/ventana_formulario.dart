@@ -9,6 +9,7 @@ import '../temas/espacios.dart';
 import '../temas/layout.dart';
 import '../utilitarios/formatos.dart';
 import 'abm_comun.dart';
+import 'campo_formulario.dart';
 import 'ventana_mensaje.dart';
 
 /// Ventana modal genérica para dar de alta un registro seleccionable (proveedor, cliente, sucursal, timbrado, …) sin salir de la pantalla en la que se está trabajando:
@@ -251,14 +252,27 @@ class ClaseEstadoVentanaFormulario extends State<ClaseVentanaFormulario> {
     mapGrabar['_pk_servidor']      ??= 1;
     mapGrabar['_pk_identificador'] ??= 0;
     setState(() => bGrabando = true);
-    final String? sErrorBackend = await widget.funcGrabar(mapGrabar);
-    if (!mounted) return;
-    setState(() => bGrabando = false);
-    if (sErrorBackend != null) {
-      await _mostrarError(sErrorBackend);
-      return;
+    // Mientras la ventana espera al backend queda BLOQUEADA (ver build: los campos quedan absorbidos y fuera del recorrido del foco, la botonera deshabilitada con el
+    // indicador de progreso en Grabar, la X y la tecla ESC sin efecto y el botón Atrás bloqueado con PopScope). El foco se suelta con la guarda de "el foco lo mueve la
+    // aplicación", así el campo que lo deja no valida al salir ni avisa al formulario (regla 27 de 00_03_01_ABMs).
+    funcSostenerFocoDeLaAplicacion();
+    FocusManager.instance.primaryFocus?.unfocus();
+    String? sErrorBackend;
+    try {
+      sErrorBackend = await widget.funcGrabar(mapGrabar);
+    } finally {
+      funcSoltarFocoDeLaAplicacion();
+      // El estado vuelve a "no grabando" aunque funcGrabar lance una excepción: la ventana no puede quedar trabada con el candado puesto.
+      if (mounted) setState(() => bGrabando = false);
     }
     if (!mounted) return;
+    if (sErrorBackend != null) {
+      await _mostrarError(sErrorBackend);
+      if (!mounted) return;
+      // La ventana sigue abierta con los datos escritos y vuelve a escuchar el teclado: el foco regresa a su campo inicial (igual que al abrirse la ventana).
+      _enfocarInicial();
+      return;
+    }
     Navigator.of(context).pop(Map<String, String>.from(mapValores));
   }
 
@@ -269,57 +283,88 @@ class ClaseEstadoVentanaFormulario extends State<ClaseVentanaFormulario> {
     final double dAncho = math.min(widget.dAncho, oTamanoSistema.width  - ClaseGenLayout.dAnchoReservaVentanaFormulario);
     final double dAlto  = math.min(widget.dAlto,  oTamanoSistema.height - ClaseGenLayout.dAltoReservaVentanaFormulario);
     return funcConstruirEnvoltorioTeclado(
-      oAlEscape  : () => Navigator.of(oContexto).pop(),
+      // Mientras la ventana espera al backend (bGrabando) no se cierra de ninguna manera: ni con ESC, ni con la X, ni con un clic afuera (barrierDismissible en false),
+      // ni con el botón Atrás de la plataforma (PopScope).
+      oAlEscape  : () {
+        if (bGrabando) return;
+        Navigator.of(oContexto).pop();
+      },
       // El foco no lo toma la ventana sino el campo inicial (ver _enfocarInicial); la tecla ESC sube por la cadena de foco hasta este atajo.
       bTomarFoco : false,
-      oVentana   : AlertDialog(
-        title: Row(
-          children: <Widget>[
-            Icon(widget.oIcono ?? Icons.add_circle_outline, color: Theme.of(oContexto).colorScheme.primary, size: ClaseGenLayout.dTamanoIconoVentana),
-            const SizedBox(width: ClaseGenEspacios.dEspacio08),
-            Expanded(
-              child: Text(widget.sTitulo, style: ClaseGenEstilosTexto.subtituloMediano(oContexto)),
+      oVentana   : PopScope(
+        canPop: !bGrabando,
+        child: AlertDialog(
+          title: Row(
+            children: <Widget>[
+              Icon(widget.oIcono ?? Icons.add_circle_outline, color: Theme.of(oContexto).colorScheme.primary, size: ClaseGenLayout.dTamanoIconoVentana),
+              const SizedBox(width: ClaseGenEspacios.dEspacio08),
+              Expanded(
+                child: Text(widget.sTitulo, style: ClaseGenEstilosTexto.subtituloMediano(oContexto)),
+              ),
+              IconButton(
+                tooltip   : ClaseIdiomas.getTexto('cerrar', widget.sIdioma),
+                icon      : const Icon(Icons.close),
+                onPressed : bGrabando ? null : () => Navigator.of(oContexto).pop(),
+              ),
+            ],
+          ),
+          // Ancho y alto fijos: la ventana no depende del ancho natural de los controles y el formulario se desplaza solo si los campos no caben.
+          content: SizedBox(
+            width  : dAncho,
+            height : dAlto,
+            child  : Column(
+              children: <Widget>[
+                // Mientras la ventana espera al backend (bGrabando) se ve la barra de progreso arriba y los campos quedan BLOQUEADOS: AbsorbPointer se come el clic, el
+                // toque y la rueda del ratón y ExcludeFocus los saca del recorrido del teclado (no se puede escribir ni mover el foco mientras se espera).
+                if (bGrabando)
+                  const Padding(
+                    padding : EdgeInsets.only(bottom: ClaseGenEspacios.dEspacio08),
+                    child   : LinearProgressIndicator(minHeight: ClaseGenEspacios.dEspacio04),
+                  ),
+                Expanded(
+                  child: ExcludeFocus(
+                    excluding : bGrabando,
+                    child     : AbsorbPointer(
+                      absorbing : bGrabando,
+                      child     : ClaseFormularioCampos(
+                        key                        : _oLlaveFormulario,
+                        funcAlCambiarCampo         : _alCambiarCampo,
+                        funcAlCambiarCampoConClave : _alCambiarCampo,
+                        funcAlPerderFoco           : widget.funcAlPerderFoco,
+                        funcEsHabilitado           : _getHabilitado,
+                        listCampos                 : widget.listCampos,
+                        mapValores                 : mapValores,
+                        sIdioma                    : widget.sIdioma,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            IconButton(
-              tooltip   : ClaseIdiomas.getTexto('cerrar', widget.sIdioma),
-              icon      : const Icon(Icons.close),
-              onPressed : () => Navigator.of(oContexto).pop(),
+          ),
+          // Botonera: Grabar primero y Cancelar después (regla 29 de 00_03_01_ABMs: en un formulario con Grabar y Cancelar el botón que queda seleccionado es Grabar). El orden
+          // de la lista es el del recorrido del foco (lectura, de izquierda a derecha), así al salir del último campo con TAB o ENTER el foco cae en Grabar (se pinta con
+          // colorBotonConFoco) y nunca en Cancelar, y ENTER graba; igual que la botonera ABM (ClaseBotoneraAbm).
+          actions: <Widget>[
+            // Mientras espera al backend: Grabar queda deshabilitado con su indicador de progreso (bCargando) y Cancelar deshabilitado (bHabilitado), así no se repite la
+            // grabación ni se descarta la ventana en medio del pedido.
+            funcConstruirBoton(
+              oContexto : oContexto,
+              sTexto    : ClaseIdiomas.getTexto('abmGrabar', widget.sIdioma),
+              oIcono    : Icons.save_outlined,
+              oAlClicar : _grabar,
+              bCargando : bGrabando,
+            ),
+            funcConstruirBoton(
+              oContexto   : oContexto,
+              sTexto      : ClaseIdiomas.getTexto('abmCancelar', widget.sIdioma),
+              oIcono      : Icons.cancel_outlined,
+              bRelleno    : false,
+              bHabilitado : !bGrabando,
+              oAlClicar   : () => Navigator.of(oContexto).pop(),
             ),
           ],
         ),
-        // Ancho y alto fijos: la ventana no depende del ancho natural de los controles y el formulario se desplaza solo si los campos no caben.
-        content: SizedBox(
-          width  : dAncho,
-          height : dAlto,
-          child  : ClaseFormularioCampos(
-            key                        : _oLlaveFormulario,
-            funcAlCambiarCampo         : _alCambiarCampo,
-            funcAlCambiarCampoConClave : _alCambiarCampo,
-            funcAlPerderFoco           : widget.funcAlPerderFoco,
-            funcEsHabilitado           : _getHabilitado,
-            listCampos                 : widget.listCampos,
-            mapValores                 : mapValores,
-            sIdioma                    : widget.sIdioma,
-          ),
-        ),
-        // Botonera: Grabar primero y Cancelar después (regla 29 de 00_03_01_ABMs: en un formulario con Grabar y Cancelar el botón que queda seleccionado es Grabar). El orden de la
-        // lista es el del recorrido del foco (lectura, de izquierda a derecha), así al salir del último campo con TAB o ENTER el foco cae en Grabar (se pinta con
-        // colorBotonConFoco) y nunca en Cancelar, y ENTER graba; igual que la botonera ABM (ClaseBotoneraAbm).
-        actions: <Widget>[
-          funcConstruirBoton(
-            oContexto : oContexto,
-            sTexto    : ClaseIdiomas.getTexto('abmGrabar', widget.sIdioma),
-            oIcono    : Icons.save_outlined,
-            oAlClicar : _grabar,
-          ),
-          funcConstruirBoton(
-            oContexto : oContexto,
-            sTexto    : ClaseIdiomas.getTexto('abmCancelar', widget.sIdioma),
-            oIcono    : Icons.cancel_outlined,
-            bRelleno  : false,
-            oAlClicar : () => Navigator.of(oContexto).pop(),
-          ),
-        ],
       ),
     );
   }

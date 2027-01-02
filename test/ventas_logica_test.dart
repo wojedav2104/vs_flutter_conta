@@ -435,6 +435,19 @@ void main() {
   // Comentario por defecto de la venta (regla 32 de 00_03_01_ABMs): el campo Comentarios sale vacío o con la plantilla de venComentarioVenta y se recalcula con el NOMBRE del
   // cliente (%P), el N° de documento (%N) y la Fecha de la venta (%D); si falta uno de los tres datos el texto de la regla se borra y el comentario del usuario nunca se pisa.
 
+  group('Timbrado N°: aviso de la búsqueda asistida (getClaveMensajeSinTimbrados)', () {
+
+    test('sin Fecha de la venta (vacía o a medio escribir) avisa que falta la Fecha', () {
+      expect(ClaseVentasLogica.getClaveMensajeSinTimbrados(<String, String>{}), 'venFaltaFecha');
+      expect(ClaseVentasLogica.getClaveMensajeSinTimbrados(<String, String>{'fecha': ''}), 'venFaltaFecha');
+      expect(ClaseVentasLogica.getClaveMensajeSinTimbrados(<String, String>{'fecha': '15/03/'}), 'venFaltaFecha');
+    });
+
+    test('con la Fecha válida avisa que no hay ningún timbrado propio vigente', () {
+      expect(ClaseVentasLogica.getClaveMensajeSinTimbrados(<String, String>{'fecha': '15/03/2026'}), 'venSinTimbradosVigentes');
+    });
+  });
+
   group('Comentario por defecto de la venta (comentarioPorDefecto)', () {
 
     const String sCliente = 'JUAN PEREZ';

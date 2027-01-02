@@ -12,6 +12,8 @@ import '../../generales/validaciones/cap_validar.dart';
 import '../../generales/widgets/formulario_cabecera_detalle.dart';
 import '../../generales/widgets/ventana_mensaje.dart';
 
+import '../tablas/empresa.dart';
+
 import 'asientos_campos.dart';
 import 'asientos_datos.dart';
 import 'asientos_logica.dart';
@@ -48,8 +50,10 @@ class ClaseEstadoAsientos extends State<ClaseAsientos> {
   List<ClaseCampoAbm>        listCamposDetalle  = <ClaseCampoAbm>[];
   List<Map<String, dynamic>> listRegistros      = <Map<String, dynamic>>[];
 
-  final int _iEjercicio = ClaseFechas.getAnoMaximo();
-  int _iSucursal = 0;
+  /// Ejercicio por defecto del campo Ejercicio (el de la Empresa, EMPRESA.EMP_EJECON: ver ClaseEmpresa.getEjercicioContable) y sucursal por defecto (la primera del
+  /// servidor): se cargan en _initializeAsync. No se usa el año en curso: la Empresa puede estar en un ejercicio anterior.
+  int _iEjercicio = 0;
+  int _iSucursal  = 0;
 
   List<Map<String, dynamic>> _lstSucursalesCache = <Map<String, dynamic>>[];
 
@@ -69,10 +73,16 @@ class ClaseEstadoAsientos extends State<ClaseAsientos> {
   }
 
   Future<void> _initializeAsync() async {
-    _lstSucursalesCache = await _oContaService.listarSucursales();
+    final List<List<Map<String, dynamic>>> listRespuestas = await Future.wait(<Future<List<Map<String, dynamic>>>>[
+      _oContaService.listarSucursales(),
+      _oContaService.listarEmpresas(),
+    ]);
+    _lstSucursalesCache = listRespuestas[0];
+    final Map<String, dynamic>? oEmpresa = listRespuestas[1].isEmpty ? null : listRespuestas[1].first;
     if (_lstSucursalesCache.isNotEmpty && _iSucursal == 0) {
-      _iSucursal = (_lstSucursalesCache.first['identificador'] as int?) ?? 0;
+      _iSucursal = funcEnteroApi(_lstSucursalesCache.first['identificador']);
     }
+    if (_iEjercicio <= 0) _iEjercicio = ClaseEmpresa.getEjercicioContable(oEmpresa);
     final String sIdioma = getIdioma();
     listCamposCabecera = ClaseAsientosCampos.crearCamposCabecera(
       funcBuscarSucursales : _buscarSucursales,

@@ -177,6 +177,14 @@ abstract final class ClaseVentasLogica {
   /// Lo usa ClaseVentas._actualizarCamposAlCambiar (lib/opciones/archivos/ventas.dart).
   static bool esImporteGrupo1(String sClave) => listClavesGrupo1.any((String sClaveGrupo1) => sClaveGrupo1 == sClave);
 
+  // ── Timbrado N°: aviso de la búsqueda asistida ──────────────────────────
+
+  /// Clave del aviso del campo Timbrado N° cuando la búsqueda asistida no tiene nada que listar (ClaseCampoAbm.funcMensajeSinOpciones): 'venFaltaFecha' si la Fecha de la venta
+  /// falta o está a medio escribir (la lista no se abre: sin Fecha no se puede comprobar la vigencia) y 'venSinTimbradosVigentes' cuando la Fecha es válida pero ningún
+  /// timbrado propio activo está vigente en esa Fecha (la lista llega vacía). Las claves viven en ClaseIdiomasVentas.
+  static String getClaveMensajeSinTimbrados(Map<String, String> mapValores) =>
+      (funcParsearFecha(mapValores['fecha'] ?? '') == null) ? 'venFaltaFecha' : 'venSinTimbradosVigentes';
+
   // ── Comentario por defecto de la venta ──────────────────────────────────
 
   /// Comentario por defecto de la venta (regla 32 de 00_03_01_ABMs). El campo Comentarios es "de la regla" cuando está VACÍO o cuando tiene el texto de la plantilla de

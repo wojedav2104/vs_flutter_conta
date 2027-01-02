@@ -232,7 +232,9 @@ class ClaseEstadoFormularioCabeceraDetalle
 
   void _reemplazarDetalles(List<Map<String, String>> listNuevas, {bool bAvisar = true}) {
     _liberarControles();
-    listDetalles  = listNuevas;
+    // Orden del detalle (regla 42 de 00_03_01_ABMs): todas las filas del Debe antes que las del Haber y las filas sin importe al final. Rige para todo lo que entra o sale
+    // de la grilla (carga desde la API, seleccionar, agregar, modificar, cancelar, borrar, grabación sin backend y el detalle automático de la cabecera).
+    listDetalles  = ClaseDetalleValidar.ordenarDebeAntesDeHaber(listNuevas, widget.sClaveDebe, widget.sClaveHaber);
     listControles = <Map<String, TextEditingController>>[
       for (final Map<String, String> mapFila in listDetalles) _crearControles(mapFila),
     ];
@@ -455,8 +457,13 @@ class ClaseEstadoFormularioCabeceraDetalle
     }
 
     // 3) Validación cruzada del registro completo (puede ser async: validaciones con BD).
-    final List<Map<String, String>> listLimpias = ClaseDetalleValidar.listDetallesLimpias(
-        listDetalles, widget.sClaveDebe, widget.sClaveHaber);
+    //    Lo que se graba va en el orden del detalle (regla 42 de 00_03_01_ABMs): todas las filas del Debe antes que las del Haber. La validación de arriba ya corrió sobre
+    //    el orden que el usuario ve en la grilla (los «Fila N» de los mensajes son los de la pantalla).
+    final List<Map<String, String>> listLimpias = ClaseDetalleValidar.ordenarDebeAntesDeHaber(
+      ClaseDetalleValidar.listDetallesLimpias(listDetalles, widget.sClaveDebe, widget.sClaveHaber),
+      widget.sClaveDebe,
+      widget.sClaveHaber,
+    );
     final Map<String, dynamic> oRegistro = Map<String, dynamic>.from(mapValores)
       ..[ClaseFormularioCabeceraDetalle.sClaveDetalles] = listLimpias;
     final String? sError = await widget.funcValidarRegistro?.call(oRegistro);
@@ -749,6 +756,9 @@ class ClaseEstadoFormularioCabeceraDetalle
       case EnumBotonAbm.agregar:   agregar();
       case EnumBotonAbm.borrar:    borrar();
       case EnumBotonAbm.cancelar:  cancelar();
+      // El botón Copiar solo existe en los formularios de ClaseFormularioAbm que lo declaran (Plan de Cuentas y Cuentas Asignadas): en una pantalla con cabecera y detalle
+      // no se muestra (no está en _getBotonesHabilitados ni en la botonera), así que no hay nada que hacer.
+      case EnumBotonAbm.copiar:    break;
       case EnumBotonAbm.encontrar: encontrar();
       case EnumBotonAbm.fin:       Navigator.of(context).pop();
       case EnumBotonAbm.grabar:    grabar();

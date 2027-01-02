@@ -63,6 +63,13 @@ class ClaseGrillaDetalles extends StatelessWidget {
   /// número de cuenta escrito en esta columna.
   static const String sClaveCuenta = 'cuenta';
 
+  /// Clave de la columna Nombre de la cuenta (la misma en todas las grillas de introducción de datos): en las filas con el importe en el Haber su texto se dibuja
+  /// iSangriaCuentaHaber caracteres a la derecha (regla 41 de 00_03_01_ABMs); es solo visual, el valor guardado es el mismo nombre sin espacios.
+  static const String sClaveNombreCuenta = 'nombreCuenta';
+
+  /// Caracteres que se corre a la derecha el Nombre de la cuenta en las filas del Haber (regla 41 de 00_03_01_ABMs).
+  static const int iSangriaCuentaHaber = 2;
+
   /// true mientras se edita el registro: habilita celdas y acciones.
   final bool bModoEdicion;
 
@@ -129,9 +136,17 @@ class ClaseGrillaDetalles extends StatelessWidget {
     return dAncho + _getPaddingColumna().horizontal;
   }
 
-  /// Ancho base de la columna de un campo: el que pide por sus caracteres (getAnchoColumna) o, si es mayor, el que necesita su título para verse completo.
-  double _getAnchoBaseColumna(BuildContext oContexto, ClaseCampoAbm oCampo) =>
-      math.max(oCampo.getAnchoColumna(), _getAnchoTitulo(oContexto, oCampo));
+  /// Ancho en píxeles de la sangría del Nombre de la cuenta en las filas del Haber: se mide con la MISMA unidad de carácter que ClaseCampoAbm.getAnchoColumna, así los 2
+  /// caracteres de la sangría son exactamente 2 caracteres de ancho de columna (regla 41 de 00_03_01_ABMs).
+  double _getAnchoSangria() =>
+      iSangriaCuentaHaber * ClaseGenLayout.dAnchoCaracter * ClaseGenEstilosTexto.dFactorTexto * ClaseGenLayout.dEscala;
+
+  /// Ancho base de la columna de un campo: el que pide por sus caracteres (getAnchoColumna) o, si es mayor, el que necesita su título para verse completo. La columna
+  /// Nombre de la cuenta suma la sangría de las filas del Haber para que el nombre no se corte cuando la fila se dibuja 2 caracteres a la derecha (regla 41).
+  double _getAnchoBaseColumna(BuildContext oContexto, ClaseCampoAbm oCampo) {
+    final double dAncho = math.max(oCampo.getAnchoColumna(), _getAnchoTitulo(oContexto, oCampo));
+    return oCampo.sClave == sClaveNombreCuenta ? dAncho + _getAnchoSangria() : dAncho;
+  }
 
   double _getAnchoDetalle(BuildContext oContexto) {
     double dAncho = ClaseGenLayout.dAnchoAccionesFila;
@@ -386,6 +401,9 @@ class ClaseGrillaDetalles extends StatelessWidget {
         return ClaseCeldaTexto(
           bHabilitado         : bHabilitado,
           bValidarObligatorio : bValidarObligatorio,
+          // Regla 41 de 00_03_01_ABMs: en las filas con el importe en el Haber, el Nombre de la cuenta se dibuja 2 caracteres a la derecha (solo el texto: la celda
+          // y su valor guardado no cambian).
+          dSangriaIzquierda   : _getSangriaCelda(iFila, oCampo),
           funcAlCambiar       : (String sValor) => funcAlCambiarFila(iFila, oCampo.sClave, sValor),
           // Regla UI/UX (regla 37 de 00_03_01_ABMs): ENTER en el Concepto copia el texto a la fila siguiente y, en la última fila, agrega una fila con el mismo Concepto.
           funcAlEnter         : _getFuncAlEnter(iFila, oCampo, bHabilitado),
@@ -395,6 +413,14 @@ class ClaseGrillaDetalles extends StatelessWidget {
           sIdioma             : sIdioma,
         );
     }
+  }
+
+  /// Sangría izquierda de una celda (regla 41 de 00_03_01_ABMs): solo el Nombre de la cuenta de las filas con el importe en el Haber se dibuja iSangriaCuentaHaber
+  /// caracteres a la derecha; las demás columnas y las filas del Debe (o sin importe) quedan como estaban.
+  double _getSangriaCelda(int iFila, ClaseCampoAbm oCampo) {
+    if (oCampo.sClave != sClaveNombreCuenta) return 0;
+    if (!ClaseDetalleValidar.esFilaHaber(listDetalles[iFila], sClaveDebe, sClaveHaber)) return 0;
+    return _getAnchoSangria();
   }
 
   /// Acción de ENTER de una celda de texto (columna Concepto, regla 37 de 00_03_01_ABMs): en la última fila agrega una fila debajo con el mismo Concepto (solo si la última fila
@@ -605,6 +631,7 @@ class ClaseCeldaTexto extends StatefulWidget {
     super.key,
     required this.bHabilitado,
     this.bValidarObligatorio = true,
+    this.dSangriaIzquierda = 0,
     required this.funcAlCambiar,
     this.funcAlEnter,
     required this.funcValorActual,
@@ -617,6 +644,10 @@ class ClaseCeldaTexto extends StatefulWidget {
 
   /// false cuando la fila todavía no tiene importe (el Grabar descarta esas filas): la celda vacía no se marca como obligatoria al salir (regla 27 de 00_03_01_ABMs).
   final bool                         bValidarObligatorio;
+
+  /// Píxeles que se suman al relleno izquierdo del texto (regla 41 de 00_03_01_ABMs: el Nombre de la cuenta de las filas del Haber se ve 2 caracteres a la derecha). Es solo
+  /// visual: el recuadro de la celda sigue en su columna y el valor guardado no cambia.
+  final double                       dSangriaIzquierda;
 
   final void Function(String sValor) funcAlCambiar;
 
@@ -704,6 +735,7 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
 
   @override
   Widget build(BuildContext oContexto) {
+    final double dRellenoVertical = ClaseGenMedidasCampo.getRellenoVerticalTexto(oContexto);
     return TextField(
       controller      : widget.oControl,
       enabled         : widget.bHabilitado,
@@ -726,9 +758,11 @@ class ClaseEstadoCeldaTexto extends State<ClaseCeldaTexto> {
         fillColor : widget.bHabilitado
             ? ClaseGenTemas.colorFondoCampoHabilitado(oContexto)
             : ClaseGenTemas.colorFondoCampoDeshabilitado(oContexto),
-        contentPadding : EdgeInsets.symmetric(
-          horizontal : ClaseGenEspacios.dEspacio08,
-          vertical   : ClaseGenMedidasCampo.getRellenoVerticalTexto(oContexto),
+        contentPadding : EdgeInsets.only(
+          left   : ClaseGenEspacios.dEspacio08 + widget.dSangriaIzquierda,   // regla 41 de 00_03_01_ABMs: el Nombre de la cuenta del Haber se ve 2 caracteres a la derecha
+          right  : ClaseGenEspacios.dEspacio08,
+          top    : dRellenoVertical,
+          bottom : dRellenoVertical,
         ),
         border    : const OutlineInputBorder(),
       ),

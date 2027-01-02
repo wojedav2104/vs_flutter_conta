@@ -8,9 +8,11 @@ import '../../generales/preferencias/preferencias.dart';
 import '../../generales/servicios/auth_service.dart';
 import '../../generales/servicios/conta_service.dart';
 import '../../generales/validaciones/cap_validar.dart';
+import '../../generales/varios/copiar_comun.dart';
 import '../../generales/varios/listas.dart';
 import '../../generales/varios/paises.dart';
 import '../../generales/widgets/formulario_abm.dart';
+import '../../generales/widgets/ventana_mensaje.dart';
 
 import '../../opciones/tablas/empresa.dart';
 
@@ -42,10 +44,20 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
   final AuthService _oAuthService = AuthService();
   late final ContaService _oContaService = ContaService(oAuth: _oAuthService);
 
-  int _iEjercicio = DateTime.now().year;
+  /// Ejercicio y sucursal que muestra la grilla. Se cargan en _initializeAsync: el ejercicio sale de la Empresa (EMPRESA.EMP_EJECON, ver
+  /// ClaseEmpresa.getEjercicioContable) y la sucursal es la primera del servidor. Ya no se usa el año en curso: la Empresa puede estar en un ejercicio anterior.
+  int _iEjercicio = 0;
   int _iSucursal  = 0;
+
+  /// Registro de la Empresa (GET /api/conta/empresa): de él sale el Ejercicio contable por defecto; null si no está cargado.
+  Map<String, dynamic>? _oEmpresa;
+
   List<Map<String, dynamic>> _lstSucursalesCache = <Map<String, dynamic>>[];
   bool _bCargado = false;
+
+  /// Número del pedido de carga de la grilla que está en curso: si el usuario cambia el ejercicio o la sucursal varias veces seguidas, solo se aplica la respuesta del último
+  /// pedido (las respuestas viejas se descartan).
+  int _iPedidoCuentas = 0;
 
   @override
   void initState() {
@@ -54,16 +66,26 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
   }
 
   Future<void> _initializeAsync() async {
-    _lstSucursalesCache = await _oContaService.listarSucursales();
-    if (_lstSucursalesCache.isNotEmpty && _iSucursal == 0) {
-      _iSucursal = (_lstSucursalesCache.first['identificador'] as int?) ?? 0;
+    final List<List<Map<String, dynamic>>> listRespuestas = await Future.wait(<Future<List<Map<String, dynamic>>>>[
+      _oContaService.listarSucursales(),
+      _oContaService.listarEmpresas(),
+    ]);
+    _lstSucursalesCache = listRespuestas[0];
+    _oEmpresa           = listRespuestas[1].isEmpty ? null : listRespuestas[1].first;
+    if (_iSucursal == 0 && _lstSucursalesCache.isNotEmpty) {
+      _iSucursal = funcEnteroApi(_lstSucursalesCache.first['identificador']);
     }
+    if (_iEjercicio <= 0) _iEjercicio = ClaseEmpresa.getEjercicioContable(_oEmpresa);
     listCampos = crearCampos();
     await _cargarCuentas();
     if (mounted) setState(() => _bCargado = true);
   }
 
+  /// Carga la grilla con las cuentas del (ejercicio, sucursal) que muestra la pantalla. La lista se reemplaza siempre por una nueva (aunque venga vacía), así el formulario
+  /// detecta el cambio y vuelve a la primera fila (o a ninguna si la lista quedó vacía). Si la API falló, la lista quedó vacía por el error y no porque no haya cuentas: se
+  /// avisa con el mensaje del servidor, así el usuario no ve una grilla vacía sin explicación.
   Future<void> _cargarCuentas() async {
+    final int iPedido = ++_iPedidoCuentas;
     if (_iSucursal <= 0) {
       if (mounted) setState(() => listRegistros = <Map<String, dynamic>>[]);
       return;
@@ -72,8 +94,31 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       ejercicio: _iEjercicio,
       sucursal: _iSucursal,
     );
-    if (!mounted) return;
+    if (!mounted || iPedido != _iPedidoCuentas) return;
+    final String? sError = _oContaService.getUltimoError();
     setState(() => listRegistros = lst.map(_cuentaDesdeApi).toList());
+    if (lst.isEmpty && sError != null) _avisarErrorCarga(sError);
+  }
+
+  /// Ventana de advertencia con el error de la carga de la grilla (el texto del servidor o la clave de idioma que devolvió ContaService): la grilla ya muestra el aviso de que
+  /// no hay registros y esta ventana explica por qué.
+  Future<void> _avisarErrorCarga(String sMensaje) async {
+    if (!mounted) return;
+    final String sIdioma = getIdioma();
+    await funcMostrarAdvertencia(context, sIdioma, ClaseIdiomas.getTexto('aplicacion', sIdioma), ClaseIdiomas.getTexto(sMensaje, sIdioma));
+  }
+
+  /// Ejercicio y sucursal que muestra la grilla: cuando el usuario cambia el Ejercicio o la Sucursal de la cabecera, el Plan que se ve pasa a ser el del (ejercicio, sucursal)
+  /// nuevo y la grilla se recarga sola. Un Ejercicio a medio escribir o fuera del rango admitido (el campo lo valida al salir) o una Sucursal vacía no recargan nada.
+  void _revisarCambioEncabezado(Map<String, String> mapValores) {
+    final int iEjercicio = funcAnoEjercicio(mapValores['ejercicio'] ?? '');
+    final int iSucursal  = funcEnteroApi(mapValores['sucursal'] ?? '');
+    if (iEjercicio == _iEjercicio && iSucursal == _iSucursal) return;
+    if (iEjercicio < ClaseFechas.iAnoMinimo || iEjercicio > ClaseFechas.getAnoMaximo()) return;
+    if (iSucursal <= 0) return;
+    _iEjercicio = iEjercicio;
+    _iSucursal  = iSucursal;
+    _cargarCuentas();
   }
 
   Map<String, dynamic> _cuentaDesdeApi(Map<String, dynamic> o) {
@@ -82,8 +127,8 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
     final String sAltNom  = (o['nombreAlt']          ?? '').toString();
     final String sAltEtiq = sAltNum.isEmpty ? '' : '$sAltNum - $sAltSub  $sAltNom';
     return <String, dynamic>{
-      'servidor'                  : o['servidor'],
-      'identificador'             : o['identificador'],
+      'servidor'                  : funcEnteroApi(o['servidor']),
+      'identificador'             : funcEnteroApi(o['identificador']),
       'ejercicio'                 : (o['ejercicio']  ?? '').toString(),
       'sucursal'                  : (o['sucursal']   ?? '').toString(),
       'sucursalEtiqueta'          : (o['sucursalEtiqueta'] ?? '').toString(),
@@ -121,6 +166,8 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
   // ── Auto-cálculo de campos dependientes ─────────────────────────────────
 
   Map<String, String>? _actualizarCampos(Map<String, String> mapValores) {
+    // Si el usuario cambia el Ejercicio o la Sucursal de la cabecera, la grilla pasa a mostrar el Plan del (ejercicio, sucursal) nuevo.
+    _revisarCambioEncabezado(mapValores);
     final Map<String, String> mapActualizaciones = <String, String>{};
 
     // Resolver etiqueta de sucursal si hay ID pero no etiqueta.
@@ -296,13 +343,70 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
   }
 
   Future<String?> _borrarCuenta(Map<String, dynamic> oRegistro) async {
-    final int iServidor      = (oRegistro['servidor']      as num?)?.toInt() ?? 0;
-    final int iIdentificador = (oRegistro['identificador'] as num?)?.toInt() ?? 0;
+    final int iServidor      = funcEnteroApi(oRegistro['servidor']);
+    final int iIdentificador = funcEnteroApi(oRegistro['identificador']);
     final String? sErrorRegistro = ClaseCapValidar.validarRegistroParaBorrar(iServidor, iIdentificador, getIdioma());
     if (sErrorRegistro != null) return sErrorRegistro;
     final String? sError = await _oContaService.borrarCuenta(iServidor, iIdentificador);
     if (sError == null) await _cargarCuentas();
     return sError;
+  }
+
+  // ── Copiar el Plan de un ejercicio y una sucursal a otro ────────────────
+
+  /// Botón Copiar: abre el diálogo (ClaseCopiarComun.funcMostrarCopiar) con el ejercicio y la sucursal que está mostrando la pantalla como origen, copia el Plan de Cuentas
+  /// con la API (POST /api/conta/cuentas/copiar) y, si la copia salió bien, avisa y la grilla ya muestra el Plan copiado (ver _grabarCopiaCuentas).
+  Future<void> _copiarCuentas() async {
+    final String sIdioma = getIdioma();
+    final bool bCopiado = await ClaseCopiarComun.funcMostrarCopiar(
+      oContexto            : context,
+      funcBuscarSucursales : _buscarSucursales,
+      funcCopiar           : _grabarCopiaCuentas,
+      sEjercicio           : _iEjercicio.toString(),
+      sIdioma              : sIdioma,
+      sSucursal            : _iSucursal > 0 ? _iSucursal.toString() : '',
+      sSucursalEtiqueta    : _getEtiquetaSucursal(_iSucursal),
+    );
+    if (!bCopiado || !mounted) return;
+    await funcMostrarInformacion(
+      context,
+      sIdioma,
+      ClaseIdiomas.getTexto('aplicacion', sIdioma),
+      ClaseIdiomas.getTexto('grabacionExitosa', sIdioma),
+      iSegundosAutoCierre : 3,
+    );
+  }
+
+  /// Grabación de la copia del Plan de Cuentas (funcCopiar del diálogo): llama a la API con el origen y el destino y, si salió bien, la pantalla queda en el destino (el
+  /// Ejercicio y la Sucursal pasan a ser los valores por defecto de los campos y la grilla se recarga con las cuentas copiadas).
+  Future<String?> _grabarCopiaCuentas(Map<String, String> mapOrigen, Map<String, String> mapDestino) async {
+    final int iEjercicioOrigen  = funcAnoEjercicio(mapOrigen['ejercicio']  ?? '');
+    final int iSucursalOrigen   = int.tryParse(mapOrigen['sucursal']  ?? '') ?? 0;
+    final int iEjercicioDestino = funcAnoEjercicio(mapDestino['ejercicio'] ?? '');
+    final int iSucursalDestino  = int.tryParse(mapDestino['sucursal'] ?? '') ?? 0;
+    final String? sError = await _oContaService.copiarCuentas(
+      iEjercicioDestino : iEjercicioDestino,
+      iEjercicioOrigen  : iEjercicioOrigen,
+      iSucursalDestino  : iSucursalDestino,
+      iSucursalOrigen   : iSucursalOrigen,
+    );
+    if (sError != null) return sError;
+    if (!mounted) return null;
+    setState(() {
+      _iEjercicio = iEjercicioDestino;
+      _iSucursal  = iSucursalDestino;
+      listCampos  = crearCampos();
+    });
+    await _cargarCuentas();
+    return null;
+  }
+
+  /// Etiqueta 'Código - Nombre' de una sucursal de la caché ('' si no está): es el texto visible del campo Sucursal origen del diálogo de la copia.
+  String _getEtiquetaSucursal(int iSucursal) {
+    for (final Map<String, dynamic> o in _lstSucursalesCache) {
+      if (funcEnteroApi(o['identificador']) == iSucursal) return (o['etiqueta'] ?? '').toString();
+    }
+    return '';
   }
 
   // ── Build ───────────────────────────────────────────────────────────────
@@ -318,6 +422,7 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
     return ClaseFormularioAbm(
       funcActualizarCampos : _actualizarCampos,
       funcBorrar           : _borrarCuenta,
+      funcCopiar           : _copiarCuentas,
       funcEtiquetaGrupo    : (String sClave) => (sClave == 'planPrincipal')
           ? '${ClaseIdiomas.getTexto('planPrincipal', getIdioma())} '
             '(${ClasePaises.getNombre(ClaseEmpresa.getPaisElegido(), getIdioma())})'
@@ -361,12 +466,19 @@ class ClaseEstadoCuentas extends State<ClaseCuentas> {
       ClaseCampoAbm(
         bObligatorio     : bPri,
         funcValidarCampo : (sValor, sIdioma) => ClaseCapValidar.validarLongitudMinimaOpcional(sValor, ClaseIdiomas.getTexto('planNombre', sIdioma), 3, sIdioma),
-        iAnchoCaracteres : 40,
-        oTipo            : EnumTipoCampoAbm.texto,
-        sClave           : '${sPrefijo}Nombre',
-        sEtiqueta        : ClaseIdiomas.getTexto('planNombre', sIdioma),
-        sGrupo           : sGrupo,
-        sHint            : ClaseIdiomas.getTexto('planHintNombreCuenta', sIdioma),
+        // En la grilla lateral el nombre de la cuenta va sangrado según el nivel de la cuenta: (CUE_NIVELX - 1) * 2 espacios (nivel 1 sin sangría, nivel 5 con 8). La columna se
+        // fija en 48 caracteres = 40 del nombre (el ancho del campo) + 8 de la sangría máxima, así el nombre nunca se corta por la sangría.
+        funcSangriaGrilla   : (Map<String, dynamic> oRegistro) {
+          final int iNivel = int.tryParse((oRegistro['${sPrefijo}Nivel'] ?? '').toString()) ?? 1;
+          return (iNivel > 1) ? (iNivel - 1) * 2 : 0;
+        },
+        iAnchoCaracteres    : 40,
+        iAnchoColumnaGrilla : 48,
+        oTipo               : EnumTipoCampoAbm.texto,
+        sClave              : '${sPrefijo}Nombre',
+        sEtiqueta           : ClaseIdiomas.getTexto('planNombre', sIdioma),
+        sGrupo              : sGrupo,
+        sHint               : ClaseIdiomas.getTexto('planHintNombreCuenta', sIdioma),
       ),
 
       ClaseCampoAbm(

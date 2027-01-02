@@ -11,6 +11,18 @@ abstract final class ClaseIdiomasCatalogos {
     'catAgregarProveedor' : 'Agregar proveedor',
     // ── Alta rápida de un cliente desde la búsqueda asistida del campo Cliente (Ventas y las futuras pantallas que piden un cliente) ──
     'catAgregarCliente'   : 'Agregar cliente',
+    // ── Alta rápida de un timbrado de proveedor y su vigencia en las búsquedas asistidas del campo Timbrado N° (Compras y Retenciones a Clientes) ──
+    'catAgregarTimbrado'  : 'Agregar timbrado',
+    'catVigenteDesde'     : 'Vigente desde',
+    'catVigenteHasta'     : 'Vigente hasta',
+    // ── Botón Copiar: copiar los datos de un ejercicio y una sucursal (origen) a otro ejercicio y otra sucursal (destino) (Plan de Cuentas y Cuentas Asignadas) ──
+    'catCopiarEjercicioDestino' : 'Ejercicio destino',
+    'catCopiarEjercicioOrigen'  : 'Ejercicio origen',
+    'catCopiarHintSucursal'     : 'Código y Nombre de la sucursal',
+    'catCopiarMismoOrigen'      : 'El ejercicio y la sucursal de destino tienen que ser distintos de los de origen',
+    'catCopiarSucursalDestino'  : 'Sucursal destino',
+    'catCopiarSucursalOrigen'   : 'Sucursal origen',
+    'catCopiarTitulo'           : 'Copiar datos de un ejercicio y una sucursal a otro',
     // ── Estado actual frente al Marangatú (pestaña Resolución 90/2021 de Compras y Ventas; en la base, D_BOOLEAN 'T'/'F') ──
     'catEstadoMarangatu'          : 'Estado actual',
     'catEstadoMarangatuNoEnviado' : 'Aún no fue enviado al Marangatú',
@@ -40,6 +52,19 @@ abstract final class ClaseIdiomasCatalogos {
     'catAgregarProveedor' : 'Ajouter un fournisseur',
     // ── Ajout rapide d'un client depuis la recherche assistée du champ Client (Ventes et les futurs écrans qui demandent un client) ──
     'catAgregarCliente'   : 'Ajouter un client',
+    // ── Ajout rapide d'un timbrado de fournisseur et sa validité dans les recherches assistées du champ Timbrado N° (Achats et Retenues de Clients) ──
+    'catAgregarTimbrado'  : 'Ajouter un timbrado',
+    'catVigenteDesde'     : 'Valide depuis',
+    'catVigenteHasta'     : 'Valide jusqu\'au',
+    // ── Bouton Copier : copier les données d'un exercice et d'une succursale (origine) vers un autre exercice et une autre succursale (destination) (Plan de Comptes et
+    // Comptes assignés) ──
+    'catCopiarEjercicioDestino' : 'Exercice de destination',
+    'catCopiarEjercicioOrigen'  : 'Exercice d\'origine',
+    'catCopiarHintSucursal'     : 'Code et nom de la succursale',
+    'catCopiarMismoOrigen'      : 'L\'exercice et la succursale de destination doivent être différents de ceux d\'origine',
+    'catCopiarSucursalDestino'  : 'Succursale de destination',
+    'catCopiarSucursalOrigen'   : 'Succursale d\'origine',
+    'catCopiarTitulo'           : 'Copier les données d\'un exercice et d\'une succursale vers un autre',
     // ── État actuel face au Marangatú (onglet Résolution 90/2021 des Achats et des Ventes ; dans la base, D_BOOLEAN 'T'/'F') ──
     'catEstadoMarangatu'          : 'État actuel',
     'catEstadoMarangatuNoEnviado' : 'Pas encore envoyé au Marangatú',

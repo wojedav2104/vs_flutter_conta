@@ -64,6 +64,7 @@ abstract final class ClaseIdiomasVentas {
     'venErrTimbradoNoExiste'  : 'El Timbrado N° no existe',
     'venErrTimbradoNoVigente' : 'El Timbrado N° no está vigente en la Fecha de la venta',
     'venFaltaFecha'           : 'Escribe primero la Fecha de la venta',
+    'venSinTimbradosVigentes' : 'No hay ningún timbrado propio activo y vigente en la Fecha de la venta',
     // ── Comentario por defecto (se escribe al abrir la pestaña Detalles; %P nombre del cliente, %N N° de documento, %D Fecha de la venta) ──
     'venComentarioVenta'      : 'Nuestra venta a %P según comprobante N° %N de fecha %D',
     // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ──────
@@ -140,6 +141,7 @@ abstract final class ClaseIdiomasVentas {
     'venErrTimbradoNoExiste'  : 'Le n° de timbrado n\'existe pas',
     'venErrTimbradoNoVigente' : 'Le n° de timbrado n\'est pas valide à la Date de la vente',
     'venFaltaFecha'           : 'Saisis d\'abord la Date de la vente',
+    'venSinTimbradosVigentes' : 'Il n\'y a aucun timbrado propre actif et valide à la Date de la vente',
     // ── Commentaire par défaut (écrit à l'ouverture de l'onglet Détails ; %P nom du client, %N N° du justificatif, %D Date de la vente) ──
     'venComentarioVenta'      : 'Notre vente à %P selon le justificatif N° %N en date du %D',
     // ── Títulos de la grilla lateral de registros (sEtiquetaGrilla) ──────

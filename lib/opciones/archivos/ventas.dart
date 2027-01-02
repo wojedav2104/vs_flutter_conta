@@ -16,6 +16,8 @@ import '../../generales/varios/timbrados_comun.dart';
 import '../../generales/widgets/formulario_cabecera_detalle.dart';
 import '../../generales/widgets/ventana_mensaje.dart';
 
+import '../tablas/empresa.dart';
+
 import 'ventas_campos.dart';
 import 'ventas_datos.dart';
 import 'ventas_logica.dart';
@@ -116,14 +118,15 @@ class ClaseEstadoVentas extends State<ClaseVentas> {
     _oEmpresa              = listRespuestas[5].isEmpty ? null : listRespuestas[5].first;
     final String sIdioma = getIdioma();
     listCamposCabecera = ClaseVentasCampos.crearCamposCabecera(
-      funcAgregarCliente   : _agregarCliente,
-      funcBuscarClientes   : _buscarClientes,
-      funcBuscarSucursales : _buscarSucursales,
-      funcBuscarTimbrados  : _buscarTimbrados,
-      funcComentario       : _comentarVenta,
-      sEjercicio           : ClaseFechas.getAnoMaximo().toString(),
-      sIdioma              : sIdioma,
-      sSucursal            : _getSucursalPorDefecto(),
+      funcAgregarCliente      : _agregarCliente,
+      funcBuscarClientes      : _buscarClientes,
+      funcBuscarSucursales    : _buscarSucursales,
+      funcBuscarTimbrados     : _buscarTimbrados,
+      funcComentario          : _comentarVenta,
+      funcMensajeSinTimbrados : _getMensajeSinTimbrados,
+      sEjercicio              : ClaseEmpresa.getEjercicioContable(_oEmpresa).toString(),
+      sIdioma                 : sIdioma,
+      sSucursal               : _getSucursalPorDefecto(),
     );
     listCamposDetalle = ClaseVentasCampos.crearCamposDetalle(
       funcBuscarCuentas     : _oPlanCuentas.buscarCuentas,
@@ -295,8 +298,8 @@ class ClaseEstadoVentas extends State<ClaseVentas> {
 
   /// Opciones del Timbrado N° (campo asistido escribible: ENTER con el campo vacío abre la lista): los timbrados propios activos que están vigentes en la Fecha de la venta
   /// ('fecha'). El número del timbrado viaja como id y la etiqueta muestra el número con su vigencia traducida ('venGrillaVigenteDesde' / 'venGrillaVigenteHasta'). Sin Fecha
-  /// de la venta válida devuelve null: se muestra el aviso propio del campo (sMensajeSinOpciones, 'venFaltaFecha') y no se lista nada. Se ordena por fecha de inicio
-  /// descendente y luego por número.
+  /// de la venta válida devuelve null (la lista no se abre): el aviso propio del campo (funcMensajeSinOpciones → _getMensajeSinTimbrados, 'venFaltaFecha') sale de ahí, y con
+  /// la Fecha pero sin timbrados propios vigentes la lista llega vacía y el aviso es 'venSinTimbradosVigentes'. Se ordena por fecha de inicio descendente y luego por número.
   Future<List<Map<String, String>>?> _buscarTimbrados(Map<String, String> mapValores) async {
     final String sIdioma = getIdioma();
     final DateTime? fFecha = funcParsearFecha(mapValores['fecha'] ?? '');
@@ -319,6 +322,12 @@ class ClaseEstadoVentas extends State<ClaseVentas> {
       'etiqueta' : _getEtiquetaTimbrado(o, sIdioma),
     }).toList();
   }
+
+  /// Aviso del campo Timbrado N° cuando la búsqueda asistida no tiene nada que listar (ClaseCampoAbm.funcMensajeSinOpciones): 'venFaltaFecha' si falta la Fecha de la venta (la
+  /// lista no se abre) y 'venSinTimbradosVigentes' si la Fecha es válida pero ningún timbrado propio activo está vigente en esa Fecha. La decisión vive en
+  /// ClaseVentasLogica.getClaveMensajeSinTimbrados (único punto de cambio).
+  String _getMensajeSinTimbrados(Map<String, String> mapValores) =>
+      ClaseIdiomas.getTexto(ClaseVentasLogica.getClaveMensajeSinTimbrados(mapValores), getIdioma());
 
   // ── Auto-cálculos de la cabecera ─────────────────────────────────────────
 

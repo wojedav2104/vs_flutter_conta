@@ -19,6 +19,8 @@ import '../../generales/widgets/formulario_cabecera_detalle.dart';
 import '../../generales/widgets/ventana_formulario.dart';
 import '../../generales/widgets/ventana_mensaje.dart';
 
+import '../tablas/empresa.dart';
+
 import 'compras_campos.dart';
 import 'compras_datos.dart';
 import 'compras_logica.dart';
@@ -126,7 +128,7 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       funcBuscarTimbrados   : _buscarTimbrados,
       funcComentario        : _comentarCompra,
       funcRecordarMarangatu : _recordarMarangatu,
-      sEjercicio            : ClaseFechas.getAnoMaximo().toString(),
+      sEjercicio            : ClaseEmpresa.getEjercicioContable(_oEmpresa).toString(),
       sIdioma               : sIdioma,
       sSucursal             : _getSucursalPorDefecto(),
     );
@@ -187,18 +189,9 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
   }
 
   /// Etiqueta visible de una opción del Timbrado N°: el número y su vigencia traducida ('00123456 - Vigente desde 01/01/2026 - Vigente hasta 31/12/2026'; sin Fecha de fin, solo
-  /// 'Vigente desde', como en los Documentos Electrónicos).
-  String _getEtiquetaTimbrado(Map<String, dynamic> oTimbrado, String sIdioma) {
-    final String sNumero = (oTimbrado['numero']      ?? '').toString().trim();
-    final String sInicio = (oTimbrado['fechaInicio'] ?? '').toString().trim();
-    final String sFin    = (oTimbrado['fechaFin']    ?? '').toString().trim();
-    final List<String> listPartes = <String>[
-      sNumero,
-      if (sInicio.isNotEmpty) '${ClaseIdiomas.getTexto('comVigenteDesde', sIdioma)} $sInicio',
-      if (sFin.isNotEmpty)    '${ClaseIdiomas.getTexto('comVigenteHasta', sIdioma)} $sFin',
-    ];
-    return listPartes.join(' - ');
-  }
+  /// 'Vigente desde', como en los Documentos Electrónicos). La etiqueta es la de ClaseTimbradosComun.getEtiquetaTimbrado (la misma que usa Retenciones a Clientes).
+  String _getEtiquetaTimbrado(Map<String, dynamic> oTimbrado, String sIdioma) =>
+      ClaseTimbradosComun.getEtiquetaTimbrado(oTimbrado, sIdioma);
 
   @override
   Widget build(BuildContext oContexto) {
@@ -321,7 +314,7 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
 
   /// Opciones del Timbrado N° (campo asistido escribible: ENTER con el campo vacío abre la lista): los timbrados activos del proveedor elegido en el campo oculto
   /// 'proveedorCodigo' que están vigentes en la Fecha de la compra ('fecha'). El número de timbrado viaja como id y la etiqueta muestra el número con su vigencia traducida
-  /// ('comVigenteDesde' / 'comVigenteHasta'). Sin proveedor elegido o sin Fecha de la compra válida devuelve null: se muestra el aviso propio del campo (sMensajeSinOpciones,
+  /// ('catVigenteDesde' / 'catVigenteHasta'). Sin proveedor elegido o sin Fecha de la compra válida devuelve null: se muestra el aviso propio del campo (sMensajeSinOpciones,
   /// 'comFaltaProveedorFecha') y no se lista nada (tampoco se puede dar de alta un timbrado sin proveedor y sin Fecha). Con proveedor y Fecha pero sin timbrados que cumplan, devuelve
   /// la lista vacía: la ventana abre igual, avisa "No se encontró ningún registro" en el lugar de la lista y deja a mano el botón Agregar (funcAgregarTimbrado). La comparación de la
   /// vigencia vive en ClaseTimbradosComun.esVigenteEnFecha (sin fecha o sin Fecha de inicio no hay timbrado vigente). Se ordena por fecha de inicio descendente y luego por número.
@@ -395,7 +388,7 @@ class ClaseEstadoCompras extends State<ClaseCompras> {
       mapValoresIniciales : <String, String>{'proveedor': ClaseProveedoresComun.getEtiqueta(oProveedor)},
       sFocoInicial        : 'numero',
       sIdioma             : sIdioma,
-      sTitulo             : ClaseIdiomas.getTexto('comAgregarTimbrado', sIdioma),
+      sTitulo             : ClaseIdiomas.getTexto('catAgregarTimbrado', sIdioma),
     );
   }
 

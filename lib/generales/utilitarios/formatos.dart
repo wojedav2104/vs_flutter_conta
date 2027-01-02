@@ -380,6 +380,13 @@ String funcImporteATexto(dynamic oValor) {
   return funcFormatearNumeroPlano(dValor);
 }
 
+/// Entero de un valor que llega del JSON de la API (un número o un texto como '1' o '2026'): 0 si no se puede leer. Es la conversión tolerante de los identificadores,
+/// los ejercicios y las sucursales que el backend puede mandar como texto (las columnas de Firebird llegan como cadenas) y el formulario necesita como número.
+int funcEnteroApi(dynamic oValor) {
+  if (oValor is num) return oValor.toInt();
+  return int.tryParse((oValor ?? '').toString().trim()) ?? 0;
+}
+
 
 // ── Ejercicio contable ──────────────────────────────────────────────────────
 

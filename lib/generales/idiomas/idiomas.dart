@@ -1,6 +1,7 @@
 import 'idiomas_asientos.dart';
 import 'idiomas_catalogos.dart';
 import 'idiomas_clientes.dart';
+import 'idiomas_cobranzas.dart';
 import 'idiomas_compras.dart';
 import 'idiomas_configuracion.dart';
 import 'idiomas_cuentas.dart';
@@ -38,6 +39,7 @@ abstract final class ClaseIdiomas {
     ...ClaseIdiomasCompras.mapEs,
     ...ClaseIdiomasRetenciones.mapEs,
     ...ClaseIdiomasVentas.mapEs,
+    ...ClaseIdiomasCobranzas.mapEs,
   };
 
   static final Map<String, String> mapTextosFr = <String, String>{
@@ -57,6 +59,7 @@ abstract final class ClaseIdiomas {
     ...ClaseIdiomasCompras.mapFr,
     ...ClaseIdiomasRetenciones.mapFr,
     ...ClaseIdiomasVentas.mapFr,
+    ...ClaseIdiomasCobranzas.mapFr,
   };
 
   /// Devuelve el texto traducido de una clave. Si la clave no existe, devuelve la propia clave (facilita detectar textos faltantes durante el desarrollo).

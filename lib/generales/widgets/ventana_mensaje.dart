@@ -259,14 +259,23 @@ Widget funcConstruirVentana({
 /// botones secundarios (No, Cancelar).
 /// Regla UI/UX: el botón con foco de teclado se pinta con el amarillo de atención (mismo par fondo/texto que la botonera ABM y la grilla de
 /// detalles). Con bAutoFoco el botón toma el foco al abrirse la ventana: el usuario ve qué botón responde a la tecla ENTER.
+/// Con bHabilitado=false el botón queda deshabilitado (no responde al clic ni al ENTER) y con bCargando=true queda deshabilitado y su icono se cambia
+/// por un indicador de progreso circular: el usuario ve que la ventana está trabajando y no puede repetir la acción (ver ClaseVentanaFormulario, que
+/// bloquea la ventana mientras espera al backend). Los dos interruptores tienen por defecto el comportamiento de siempre.
 Widget funcConstruirBoton({
   required BuildContext oContexto,
   required String       sTexto,
   required IconData     oIcono,
   required VoidCallback oAlClicar,
-  bool                  bRelleno  = true,
-  bool                  bAutoFoco = false,
+  bool                  bRelleno    = true,
+  bool                  bAutoFoco   = false,
+  bool                  bCargando   = false,
+  bool                  bHabilitado = true,
 }) {
+  final bool bActivo = bHabilitado && !bCargando;
+  final Widget oIconoBoton = bCargando
+      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+      : Icon(oIcono);
   final TextStyle oEstilo = ClaseGenEstilosTexto.normalMediano(oContexto);
   // resolveWith devuelve null en los estados sin foco: el botón conserva su color normal (el del tema).
   final ButtonStyle oEstiloBoton = ButtonStyle(
@@ -288,17 +297,17 @@ Widget funcConstruirBoton({
   );
   return bRelleno
       ? FilledButton.icon(
-          onPressed : oAlClicar,
-          autofocus : bAutoFoco,
+          onPressed : bActivo ? oAlClicar : null,
+          autofocus : bAutoFoco && bActivo,
           style     : oEstiloBoton,
-          icon      : Icon(oIcono),
+          icon      : oIconoBoton,
           label     : Text(sTexto),
         )
       : OutlinedButton.icon(
-          onPressed : oAlClicar,
-          autofocus : bAutoFoco,
+          onPressed : bActivo ? oAlClicar : null,
+          autofocus : bAutoFoco && bActivo,
           style     : oEstiloBoton,
-          icon      : Icon(oIcono),
+          icon      : oIconoBoton,
           label     : Text(sTexto),
         );
 }

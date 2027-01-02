@@ -752,6 +752,22 @@ class ClaseCapValidar {
     return null;
   }
 
+  /// Cuadre de la grilla del detalle de una retención: la grilla ES el asiento de la retención, así que la suma del Debe, la suma del Haber y el Importe total de la
+  /// retención tienen que ser el mismo número (y mayor que cero). Si hay diferencias, la retención no se graba.
+  static String? validarDetalleIgualTotalRetencion(double dDebe, double dHaber, double dTotalRetencion, String sIdioma) {
+    final bool bIguales = dTotalRetencion > 0 && (dDebe - dTotalRetencion).abs() <= 0.005 && (dHaber - dTotalRetencion).abs() <= 0.005;
+    if (!bIguales) return ClaseIdiomas.getTexto('retErrCuadre', sIdioma);
+    return null;
+  }
+
+  /// Cuadre de la grilla del detalle de una cobranza: la grilla ES el asiento de la cobranza, así que la suma del Debe, la suma del Haber y el Monto cobrado tienen que ser el
+  /// mismo número (y mayor que cero). Si hay diferencias, la cobranza no se graba.
+  static String? validarDetalleIgualTotalCobranza(double dDebe, double dHaber, double dTotal, String sIdioma) {
+    final bool bIguales = dTotal > 0 && (dDebe - dTotal).abs() <= 0.005 && (dHaber - dTotal).abs() <= 0.005;
+    if (!bIguales) return ClaseIdiomas.getTexto('cobErrCuadre', sIdioma);
+    return null;
+  }
+
   // ── Registro completo del Plan de Cuentas y de Cuentas Asignadas ──────
 
   /// Pestaña Alternativo del Plan de Cuentas: es opcional, pero si se cargó algún dato, el Número de cuenta y el Nombre son obligatorios.

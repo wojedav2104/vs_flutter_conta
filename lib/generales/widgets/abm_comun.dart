@@ -20,7 +20,7 @@ import '../widgets/icono_expandir_grilla.dart';
 import '../widgets/ventana_mensaje.dart';
 
 /// Botones de la botonera ABM.
-enum EnumBotonAbm { agregar, borrar, cancelar, encontrar, fin, grabar, modificar }
+enum EnumBotonAbm { agregar, borrar, cancelar, copiar, encontrar, fin, grabar, modificar }
 
 
 /// Valida el valor de un campo: obligatorio, longitud máxima (según
@@ -553,8 +553,9 @@ class ClaseGrillaRegistros extends StatefulWidget {
   /// true si la grilla está en su ancho máximo: tapa el formulario y muestra todas las columnas que van a la grilla.
   final bool                       bMaximizada;
 
-  /// true si el formulario está en modo edición: el campo Buscar, el botón Actualizar, el botón para expandir/contraer la grilla y la opción «Buscar por este valor» del menú
-  /// contextual quedan deshabilitados y el filtro ya escrito sigue aplicado (reglas 30 y 31 de 00_03_02_ABMs).
+  /// true si el formulario está en modo edición: TODO control de la grilla lateral con el que el usuario no pueda ingresar ni seleccionar un dato queda deshabilitado (campo Buscar,
+  /// botón Actualizar, expandir/contraer, los 4 iconos de la paginación, la selección de fila por clic o con las flechas, el orden por columna y el menú contextual de la celda) y el
+  /// filtro ya escrito sigue aplicado; al volver al modo consulta se habilitan otra vez (regla 40 de 00_03_01_ABMs y reglas 30 y 31 de 00_03_02_ABMs).
   final bool                       bModoEdicion;
 
   /// Ancho de la grilla lateral en su ancho mínimo (ClaseGenLayout.getAnchoGrillaMinima): la barra de abajo mide siempre esto, así el botón para expandir/contraer
@@ -591,11 +592,19 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
 
   final TextEditingController oControlFiltro = TextEditingController();
 
+  /// Foco del campo Buscar de la grilla: al tocar su «X» (dejar la búsqueda en blanco) el foco vuelve al campo para escribir la búsqueda nueva.
+  final FocusNode _oFocoFiltro = FocusNode();
+
   /// Nodo de foco interno de la grilla (item 23).
   final FocusNode _oFocoInterno = FocusNode();
 
   /// Nodo de foco que usa la grilla: el externo si el formulario lo provee, o el propio. Se elige una sola vez en initState.
   late final FocusNode oFocoGrilla = widget.oFocoExterno ?? _oFocoInterno;
+
+  /// true si el formulario está en modo edición (regla 40 de 00_03_01_ABMs y reglas 30 y 31 de 00_03_02_ABMs): ÚNICO punto de la regla. Mientras el usuario edita, todo control de
+  /// la grilla lateral con el que no pueda ingresar ni seleccionar un dato queda deshabilitado (campo Buscar, botón Actualizar, expandir/contraer, paginación, selección de fila por
+  /// clic o con las flechas, orden por columna y el menú contextual de la celda); al volver al modo consulta se habilitan otra vez.
+  bool get _bEditando => widget.bModoEdicion;
 
   @override
   void initState() {
@@ -612,6 +621,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
   @override
   void dispose() {
     oControlFiltro.dispose();
+    _oFocoFiltro.dispose();
     _oFocoInterno.dispose();
     super.dispose();
   }
@@ -641,6 +651,8 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
 
   /// Flechas arriba/abajo: mueven la selección a la fila anterior o siguiente (item 23). La navegación respeta el filtro y el orden actuales de la grilla.
   KeyEventResult _alPulsarTecla(FocusNode oNodo, KeyEvent oEvento) {
+    // Regla 30 de 00_03_02_ABMs: en modo edición las flechas no cambian la fila seleccionada (el usuario está editando el registro seleccionado).
+    if (_bEditando) return KeyEventResult.ignored;
     if (oEvento is! KeyDownEvent) return KeyEventResult.ignored;
     if (oEvento.logicalKey != LogicalKeyboardKey.arrowDown
         && oEvento.logicalKey != LogicalKeyboardKey.arrowUp) {
@@ -725,10 +737,10 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
           value : 'copiarValor',
           child : Text(ClaseIdiomas.getTexto('menuCopiarValor', widget.sIdioma)),
         ),
-        // Regla 30 de 00_03_02_ABMs: en modo edición «Buscar por este valor» queda deshabilitado, igual que el campo Buscar y el botón Actualizar.
+        // Regla 30 de 00_03_02_ABMs: en modo edición el menú contextual de la celda ni siquiera se abre (lo impide _construirCelda); la guarda de «Buscar por este valor» queda como refuerzo.
         PopupMenuItem<String>(
           value   : 'buscarValor',
-          enabled : !widget.bModoEdicion,
+          enabled : !_bEditando,
           child   : Text(ClaseIdiomas.getTexto('menuBuscarValor', widget.sIdioma)),
         ),
         PopupMenuItem<String>(
@@ -826,8 +838,16 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
   }
 
   /// Ancho natural de una columna: lo que pide su título (encabezado de la grilla) o su dato más largo entre los registros filtrados, lo que sea mayor, acotado al tope de
-  /// ClaseGenLayout.iMaxCaracteresColumnaGrilla caracteres (un dato más largo se ve cortado con puntos suspensivos). La columna de orden activa suma el hueco de su flechita.
+  /// ClaseGenLayout.iMaxCaracteresColumnaGrilla caracteres (un dato más largo se ve cortado con puntos suspensivos). Si el campo declara iAnchoColumnaGrilla (ancho fijo en
+  /// caracteres), ese manda y no se mide nada. La columna de orden activa suma el hueco de su flechita.
   double _getAnchoNaturalColumna(BuildContext oContexto, ClaseCampoAbm oCampo, List<Map<String, dynamic>> listFiltrados, double dAnchoCaracter) {
+    // Ancho fijo de la columna (iAnchoColumnaGrilla, en caracteres): manda sobre el título y el dato más largo y no tiene el tope de iMaxCaracteresColumnaGrilla. La columna de
+    // orden activa suma igual el hueco de su flechita.
+    if (oCampo.iAnchoColumnaGrilla > 0) {
+      double dAnchoFijo = oCampo.iAnchoColumnaGrilla * dAnchoCaracter;
+      if (sClaveOrden == oCampo.sClave) dAnchoFijo += ClaseGenEspacios.dEspacio04 + _dTamanoFlechaOrden;
+      return dAnchoFijo;
+    }
     String sLargo = '';
     for (final Map<String, dynamic> oRegistro in listFiltrados) {
       final String sValor = _getTextoValor(oCampo, oRegistro);
@@ -886,21 +906,58 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     return listVisibles;
   }
 
+  /// La «X» del campo Buscar (dejarlo en blanco) se ve solo con el campo habilitado y con texto escrito: es la misma «X» de los campos de texto de los formularios (regla 3
+  /// de 00_03_01_ABMs) y en modo edición no se muestra porque el campo está deshabilitado (regla 30 de 00_03_02_ABMs).
+  bool _getMostrarLimpiarFiltro() => !_bEditando && sFiltro.isNotEmpty;
+
+  /// Deja en blanco la búsqueda de la grilla (texto del campo, filtro y página de vuelta a la 1): único punto de la «X» del campo Buscar y del botón Actualizar. Con
+  /// bEnfocarCampo el foco vuelve al campo Buscar para escribir la búsqueda nueva sin volver a hacer clic (camino de la «X»).
+  void _limpiarFiltro({bool bEnfocarCampo = false}) {
+    setState(() {
+      sFiltro             = '';
+      oControlFiltro.text = '';
+      iPagina             = 0;
+    });
+    if (bEnfocarCampo) _oFocoFiltro.requestFocus();
+  }
+
+  Widget _construirBotonLimpiarFiltro() {
+    // «X» como GestureDetector + Icon chico (16 px), igual que la de los campos (ClaseCampoFormulario._construirBotonBorrarCampo): el IconButton arrastra un mínimo de
+    // 48x48 que haría más alta la fila de la cabecera de la grilla; ExcludeFocus la saca del orden del Tab (no es un campo del formulario).
+    return ExcludeFocus(
+      excluding : true,
+      child     : Tooltip(
+        message : ClaseIdiomas.getTexto('borrarCampo', widget.sIdioma),
+        child   : GestureDetector(
+          onTap    : () => _limpiarFiltro(bEnfocarCampo: true),
+          behavior : HitTestBehavior.opaque,
+          child    : const Padding(
+            padding : EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child   : Icon(Icons.close, size: 16),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Cuadro de búsqueda de la grilla: mismo alto que los campos de los formularios (ClaseGenMedidasCampo). La lupa conserva su hueco horizontal pero con el
   /// alto del campo: el mínimo táctil de 48 px era lo que hacía más alta la fila de la cabecera de la grilla.
   ///
   /// Regla 30 de 00_03_02_ABMs: está habilitado solo fuera del modo edición; deshabilitado usa el relleno, el texto y la lupa de un control deshabilitado, y el filtro ya
-  /// escrito sigue aplicado.
+  /// escrito sigue aplicado. A la derecha lleva la «X» para dejarlo en blanco (_construirBotonLimpiarFiltro); su hueco se reserva siempre para que el texto no cambie de
+  /// ancho cuando la «X» aparece.
   Widget _construirCampoFiltro(BuildContext oContexto) {
-    final bool      bHabilitado = !widget.bModoEdicion;
-    final Color     oColorIcono = bHabilitado
+    final bool      bHabilitado     = !_bEditando;
+    final bool      bMostrarLimpiar = _getMostrarLimpiarFiltro();
+    final Color     oColorIcono     = bHabilitado
         ? ClaseGenTemas.colorTextoCampoHabilitado(oContexto)
         : ClaseGenTemas.colorTextoHintCampo(oContexto);
-    final TextStyle oEstilo     = bHabilitado
+    final TextStyle oEstilo         = bHabilitado
         ? ClaseGenEstilosTexto.celdaGrilla(oContexto).copyWith(color: ClaseGenTemas.colorTextoCampoHabilitado(oContexto))
         : ClaseGenEstilosTexto.celdaGrilla(oContexto);
     return TextField(
       controller : oControlFiltro,
+      focusNode  : _oFocoFiltro,
       enabled    : bHabilitado,
       style      : oEstilo,
       decoration : InputDecoration(
@@ -908,9 +965,16 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
         hintText   : ClaseIdiomas.getTexto('abmBuscar', widget.sIdioma),
         prefixIcon : Icon(Icons.search, color: oColorIcono),
         prefixIconConstraints : ClaseGenMedidasCampo.getRestriccionesIconoIzquierdo(oContexto),
-        contentPadding : EdgeInsets.symmetric(
-          horizontal : ClaseGenEspacios.dEspacio08,
-          vertical   : ClaseGenMedidasCampo.getRellenoVerticalEstilo(oContexto, oEstilo),
+        suffixIcon  : bMostrarLimpiar ? _construirBotonLimpiarFiltro() : const SizedBox(width: ClaseGenLayout.dAnchoSuffixBorrar),
+        suffixIconConstraints : const BoxConstraints(
+          minWidth : ClaseGenLayout.dAnchoSuffixBorrar,
+          maxWidth : ClaseGenLayout.dAnchoSuffixBorrar,
+        ),
+        contentPadding : EdgeInsets.only(
+          left   : ClaseGenEspacios.dEspacio08,
+          right  : bMostrarLimpiar ? ClaseGenEspacios.dEspacio01 : ClaseGenEspacios.dEspacio08,
+          top    : ClaseGenMedidasCampo.getRellenoVerticalEstilo(oContexto, oEstilo),
+          bottom : ClaseGenMedidasCampo.getRellenoVerticalEstilo(oContexto, oEstilo),
         ),
         filled     : true,
         fillColor  : bHabilitado
@@ -930,61 +994,77 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
   /// Encabezado de una columna de la grilla (título con la flechita de orden): se dibuja en el ancho que le calculó _getAnchosColumnas. Un clic ordena por esa columna; si
   /// ya era la columna activa, invierte el sentido (ascendente/descendente).
   Widget _construirEncabezadoColumna(BuildContext oContexto, ClaseCampoAbm oCampo) {
-    return GestureDetector(
-      onTap: () => setState(() {
-        if (sClaveOrden == oCampo.sClave) {
-          bOrdenDesc = !bOrdenDesc;
-        } else {
-          sClaveOrden = oCampo.sClave;
-          bOrdenDesc  = false;
-        }
-      }),
-      child: Tooltip(
-        message : ClaseIdiomas.getTexto('ordenarPor', widget.sIdioma),
-        // Regla UI/UX: la flechita junto al nombre indica la columna activa de orden y su sentido (ascendente/descendente). Solo se muestra en esa columna.
-        child   : Align(
-          alignment : _getAlineacionCelda(oCampo),
-          child : Row(
-            mainAxisSize : MainAxisSize.min,
-            children     : <Widget>[
-              Flexible(
-                child : Text(
-                  oCampo.getEtiquetaGrilla(),
-                  style    : ClaseGenEstilosTexto.encabezadoGrilla(oContexto).copyWith(
-                               color: ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto)),
-                  maxLines : 1,
-                  overflow : TextOverflow.ellipsis,
-                ),
-              ),
-              if (sClaveOrden == oCampo.sClave) ...<Widget>[
-                const SizedBox(width: ClaseGenEspacios.dEspacio04),
-                Icon(
-                  bOrdenDesc ? Icons.arrow_downward : Icons.arrow_upward,
-                  size  : _dTamanoFlechaOrden,
-                  color : ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto),
-                ),
-              ],
-            ],
+    // Regla UI/UX: la flechita junto al nombre indica la columna activa de orden y su sentido (ascendente/descendente). Solo se muestra en esa columna.
+    final Widget oContenido = Align(
+      alignment : _getAlineacionCelda(oCampo),
+      child     : Row(
+        mainAxisSize : MainAxisSize.min,
+        children     : <Widget>[
+          Flexible(
+            child : Text(
+              oCampo.getEtiquetaGrilla(),
+              style    : ClaseGenEstilosTexto.encabezadoGrilla(oContexto).copyWith(
+                           color: ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto)),
+              maxLines : 1,
+              overflow : TextOverflow.ellipsis,
+            ),
           ),
-        ),
+          if (sClaveOrden == oCampo.sClave) ...<Widget>[
+            const SizedBox(width: ClaseGenEspacios.dEspacio04),
+            Icon(
+              bOrdenDesc ? Icons.arrow_downward : Icons.arrow_upward,
+              size  : _dTamanoFlechaOrden,
+              color : ClaseGenTemas.colorTextoEncabezadoGrilla(oContexto),
+            ),
+          ],
+        ],
       ),
+    );
+    // Regla 30 de 00_03_02_ABMs: en modo edición el encabezado no ordena la grilla (ni muestra el aviso de orden), igual que el resto de los controles de la grilla lateral.
+    return GestureDetector(
+      onTap: _bEditando
+          ? null
+          : () => setState(() {
+              if (sClaveOrden == oCampo.sClave) {
+                bOrdenDesc = !bOrdenDesc;
+              } else {
+                sClaveOrden = oCampo.sClave;
+                bOrdenDesc  = false;
+              }
+            }),
+      child: _bEditando
+          ? oContenido
+          : Tooltip(
+              message : ClaseIdiomas.getTexto('ordenarPor', widget.sIdioma),
+              child   : oContenido,
+            ),
     );
   }
 
   /// Celda de una fila de la grilla: se dibuja en el ancho que le calculó _getAnchosColumnas, con el texto que ve el usuario (regla 28 de 00_03_02_ABMs), y al mantener
-  /// presionado abre el menú contextual de la celda.
-  Widget _construirCelda(BuildContext oContexto, Map<String, dynamic> oRegistro, ClaseCampoAbm oCampo) {
+  /// presionado abre el menú contextual de la celda (Copiar valor / Copiar fila / Buscar por este valor). En modo edición la celda no abre el menú (regla 30 de 00_03_02_ABMs).
+  /// El campo puede pedir una sangría visual (funcSangriaGrilla, ej: el árbol del Plan de Cuentas).
+  Widget _construirCelda(BuildContext oContexto, Map<String, dynamic> oRegistro, ClaseCampoAbm oCampo, double dAnchoCaracter) {
+    final int iSangria = oCampo.getSangriaGrilla(oRegistro);
     return GestureDetector(
-      onLongPressStart: (oDetalle) => _mostrarMenuCelda(oContexto, oRegistro, oCampo, oDetalle.globalPosition),
-      child: Text(
-        // La grilla muestra el texto que ve el usuario: el NOMBRE de la etiqueta del campo asistido, sin el código ni el guion (ej: 'ASUNCION', 'MARIA BENITEZ') o la opción
-        // elegida en la lista (ej: 'Sí', 'R.U.C.'), nunca el ID ni el código guardado. Mismo criterio en todos los formularios (regla 28 de 00_03_02_ABMs).
-        _getTextoValor(oCampo, oRegistro),
-        // Alineación de la celda según la columna.
-        textAlign : _getTextAlignCelda(oCampo),
-        style    : ClaseGenEstilosTexto.celdaGrilla(oContexto),
-        maxLines : 1,
-        overflow : TextOverflow.ellipsis,
+      // Regla 30 de 00_03_02_ABMs: en modo edición la celda no abre el menú contextual (el usuario está editando el registro, no consultando la grilla).
+      onLongPressStart: _bEditando
+          ? null
+          : (oDetalle) => _mostrarMenuCelda(oContexto, oRegistro, oCampo, oDetalle.globalPosition),
+      // Sangría del árbol (funcSangriaGrilla): se dibuja como relleno a la izquierda y no como espacios en el texto, así «Copiar valor», «Copiar fila», el orden y la búsqueda
+      // siguen trabajando con el texto limpio. Se mide en caracteres de la fuente monoespaciada, igual que la separación entre columnas.
+      child: Padding(
+        padding : EdgeInsets.only(left: iSangria > 0 ? iSangria * dAnchoCaracter : 0),
+        child   : Text(
+          // La grilla muestra el texto que ve el usuario: el NOMBRE de la etiqueta del campo asistido, sin el código ni el guion (ej: 'ASUNCION', 'MARIA BENITEZ') o la opción
+          // elegida en la lista (ej: 'Sí', 'R.U.C.'), nunca el ID ni el código guardado. Mismo criterio en todos los formularios (regla 28 de 00_03_02_ABMs).
+          _getTextoValor(oCampo, oRegistro),
+          // Alineación de la celda según la columna.
+          textAlign : _getTextAlignCelda(oCampo),
+          style    : ClaseGenEstilosTexto.celdaGrilla(oContexto),
+          maxLines : 1,
+          overflow : TextOverflow.ellipsis,
+        ),
       ),
     );
   }
@@ -1020,6 +1100,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
             final List<ClaseCampoAbm> listVisibles     = _getAnchosColumnas(
                 oContextoGrilla, _getListColumnas(), listFiltrados, dAnchoDisponible, listAnchos);
             final double              dSeparacion      = _getSeparacionColumnas(oContextoGrilla);
+            final double              dAnchoCaracter   = _getAnchoCaracterGrilla(oContextoGrilla);
             return Column(
               children: <Widget>[
                 Padding(
@@ -1032,14 +1113,9 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                       IconButton(
                         tooltip   : ClaseIdiomas.getTexto('menuActualizar', widget.sIdioma),
                         icon      : const Icon(Icons.refresh),
-                        // Regla 30 de 00_03_02_ABMs: en modo edición el botón Actualizar queda deshabilitado, igual que el campo Buscar.
-                        onPressed : widget.bModoEdicion
-                            ? null
-                            : () => setState(() {
-                                sFiltro            = '';
-                                oControlFiltro.text = '';
-                                iPagina            = 0;
-                              }),
+                        // Regla 30 de 00_03_02_ABMs: en modo edición el botón Actualizar queda deshabilitado, igual que el campo Buscar. Limpia la búsqueda por el mismo
+                        // camino que la «X» del campo (_limpiarFiltro), sin mover el foco.
+                        onPressed : _bEditando ? null : () => _limpiarFiltro(),
                       ),
                     ],
                   ),
@@ -1067,7 +1143,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                 ),
                 const Divider(height: ClaseGenEspacios.dEspacio01),
                 Expanded(
-                  child: ListView.builder(
+                  child: listPagina.isEmpty ? _construirAvisoSinRegistros(oContexto) : ListView.builder(
                     itemCount : listPagina.length,
                     itemBuilder: (oContextoFila, i) {
                       final Map<String, dynamic> oRegistro = listPagina[i];
@@ -1075,10 +1151,14 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                       final bool bSeleccionado = (iIndice == widget.iRegistro);
                       return InkWell(
                         canRequestFocus : false,                 // ← CAMBIO item 23
-                        onTap: () {                              // ← CAMBIO item 23
-                          oFocoGrilla.requestFocus();
-                          widget.funcSeleccionar(iIndice);
-                        },
+                        // Regla 30 de 00_03_02_ABMs: en modo edición la fila no se puede seleccionar (ni con el clic ni con las flechas): el usuario está editando el registro
+                        // seleccionado y no cambia de registro por accidente; se sale de la edición solo con Grabar o Cancelar.
+                        onTap : _bEditando
+                            ? null
+                            : () {                               // ← CAMBIO item 23
+                                oFocoGrilla.requestFocus();
+                                widget.funcSeleccionar(iIndice);
+                              },
                         child : Container(
                           decoration : BoxDecoration(
                             color  : bSeleccionado
@@ -1102,7 +1182,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                                 if (j > 0) SizedBox(width: dSeparacion),
                                 SizedBox(
                                   width : listAnchos[j],
-                                  child : _construirCelda(oContexto, oRegistro, listVisibles[j]),
+                                  child : _construirCelda(oContexto, oRegistro, listVisibles[j], dAnchoCaracter),
                                 ),
                               ],
                             ],
@@ -1123,12 +1203,29 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
     );
   }
 
+  /// Aviso que va en el lugar de las filas cuando no hay nada que mostrar: la lista de registros viene vacía (ej. el ejercicio elegido no tiene datos) o el filtro del
+  /// campo Buscar no encuentra nada. La grilla conserva el campo Buscar, el encabezado, el contador «1 / 1» y la barra de abajo, así nunca queda en blanco sin explicación;
+  /// vale para todos los ABM y para las pantallas de cabecera y detalle (clave abmNoEncontrado).
+  Widget _construirAvisoSinRegistros(BuildContext oContexto) {
+    return Center(
+      child: Padding(
+        padding : const EdgeInsets.all(ClaseGenEspacios.dEspacio16),
+        child   : Text(
+          ClaseIdiomas.getTexto('abmNoEncontrado', widget.sIdioma),
+          style     : ClaseGenEstilosTexto.celdaGrilla(oContexto),
+          textAlign : TextAlign.center,
+        ),
+      ),
+    );
+  }
+
   /// Barra de abajo de la grilla: botón para expandir/contraer la grilla y paginación. Mide siempre el ancho de la grilla MINIMIZADA (dAnchoGrillaMinimo) y va pegada al
   /// borde izquierdo, así el botón, los 4 iconos de la paginación y el contador «página / total» quedan en la misma posición con la grilla minimizada y con la maximizada: no
   /// se corren al maximizar la grilla (regla 31 de 00_03_02_ABMs). El icono del botón es propio y se dibuja con CustomPaint (ClaseIconoExpandirGrilla, fuera del font de
-  /// iconos, así se ve siempre aunque el font recortado de la compilación venga cacheado); en modo edición el botón queda deshabilitado, igual que el campo Buscar y el botón
-  /// Actualizar (regla 30 de 00_03_02_ABMs); a su derecha, la paginación de 25 filas por página (ClaseGenLayout.iFilasPorPagina): los 4 iconos se muestran solo cuando hay más
-  /// de una página y el contador queda siempre visible y centrado en el espacio que sobra a la derecha del botón de expandir.
+  /// iconos, así se ve siempre aunque el font recortado de la compilación venga cacheado). En modo edición quedan deshabilitados el botón de expandir/contraer y los 4 iconos de
+  /// la paginación, igual que el campo Buscar y el botón Actualizar (reglas 30 y 31 de 00_03_02_ABMs): no se cambia de página mientras el usuario edita y el contador sigue
+  /// mostrando la página en la que está. A su derecha, la paginación de 25 filas por página (ClaseGenLayout.iFilasPorPagina): los 4 iconos se muestran solo cuando hay más de
+  /// una página y el contador queda siempre visible y centrado en el espacio que sobra a la derecha del botón de expandir.
   Widget _construirBarraInferior(BuildContext oContexto, int iPaginaActual, int iTotalPaginas) {
     return Align(
       alignment : Alignment.centerLeft,
@@ -1143,22 +1240,24 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                 icon      : ClaseIconoExpandirGrilla(bExpandida: widget.bMaximizada),
                 // Regla 30 de 00_03_02_ABMs: en modo edición el botón para expandir/contraer la grilla queda deshabilitado, igual que el campo Buscar y el botón
                 // Actualizar (regla 31 de 00_03_02_ABMs); al volver al modo consulta se habilita otra vez.
-                onPressed : widget.bModoEdicion ? null : _alternarAncho,
+                onPressed : _bEditando ? null : _alternarAncho,
               ),
               Expanded(
                 child: Row(
                   children: <Widget>[
+                    // Reglas 30 y 31 de 00_03_02_ABMs: en modo edición la paginación queda deshabilitada (el usuario está editando y no cambia de página ni de fila);
+                    // iPagina no se toca, así la vista no salta y el contador sigue mostrando la página en la que está.
                     if (iTotalPaginas > 1)
                       IconButton(
                         tooltip   : ClaseIdiomas.getTexto('menuPrimeraFila', widget.sIdioma),
                         icon      : const Icon(Icons.first_page),
-                        onPressed : (iPaginaActual > 0) ? () => setState(() => iPagina = 0) : null,
+                        onPressed : (!_bEditando && iPaginaActual > 0) ? () => setState(() => iPagina = 0) : null,
                       ),
                     if (iTotalPaginas > 1)
                       IconButton(
                         tooltip   : ClaseIdiomas.getTexto('paginaAnterior', widget.sIdioma),
                         icon      : const Icon(Icons.chevron_left),
-                        onPressed : (iPaginaActual > 0)
+                        onPressed : (!_bEditando && iPaginaActual > 0)
                             ? () => setState(() => iPagina = iPaginaActual - 1)
                             : null,
                       ),
@@ -1173,7 +1272,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                       IconButton(
                         tooltip   : ClaseIdiomas.getTexto('paginaSiguiente', widget.sIdioma),
                         icon      : const Icon(Icons.chevron_right),
-                        onPressed : (iPaginaActual < iTotalPaginas - 1)
+                        onPressed : (!_bEditando && iPaginaActual < iTotalPaginas - 1)
                             ? () => setState(() => iPagina = iPaginaActual + 1)
                             : null,
                       ),
@@ -1181,7 +1280,7 @@ class ClaseEstadoGrillaRegistros extends State<ClaseGrillaRegistros> {
                       IconButton(
                         tooltip   : ClaseIdiomas.getTexto('menuUltimaFila', widget.sIdioma),
                         icon      : const Icon(Icons.last_page),
-                        onPressed : (iPaginaActual < iTotalPaginas - 1)
+                        onPressed : (!_bEditando && iPaginaActual < iTotalPaginas - 1)
                             ? () => setState(() => iPagina = iTotalPaginas - 1)
                             : null,
                       ),
@@ -1204,6 +1303,7 @@ class ClaseAndamiajeAbm extends StatefulWidget {
 
   const ClaseAndamiajeAbm({
     super.key,
+    this.bConCopiar = false,
     this.bModoEdicion = false,
     required this.funcAlClicar,
     required this.funcSeleccionar,
@@ -1217,8 +1317,11 @@ class ClaseAndamiajeAbm extends StatefulWidget {
     required this.sTitulo,
   });
 
-  /// true si el formulario está en modo edición: la grilla lateral deshabilita el campo Buscar, el botón Actualizar, el botón para expandir/contraer la grilla y «Buscar por
-  /// este valor» (reglas 30 y 31 de 00_03_02_ABMs).
+  /// true si la botonera ofrece el botón Copiar (a la izquierda de Agregar): lo declara el formulario que tiene funcCopiar (Plan de Cuentas y Cuentas Asignadas).
+  final bool                               bConCopiar;
+
+  /// true si el formulario está en modo edición: la grilla lateral deshabilita el campo Buscar, el botón Actualizar, el botón para expandir/contraer la grilla, la paginación, la
+  /// selección de fila (clic y flechas), el orden por columna y el menú contextual de la celda (regla 40 de 00_03_01_ABMs y reglas 30 y 31 de 00_03_02_ABMs).
   final bool                               bModoEdicion;
 
   final void Function(EnumBotonAbm oBoton) funcAlClicar;
@@ -1329,6 +1432,7 @@ class ClaseEstadoAndamiajeAbm extends State<ClaseAndamiajeAbm> {
           ),
           // ← CAMBIO items 1,2,3,6: botonera al pie, delegada a ClaseBotoneraAbm
           ClaseBotoneraAbm(
+            bConCopiar   : widget.bConCopiar,
             esHabilitado : (EnumBotonAbm oBoton) => widget.setHabilitados.contains(oBoton),
             funcAccion   : _alClicarBoton,
             sIdioma      : widget.sIdioma,
@@ -1354,10 +1458,15 @@ class ClaseBotoneraAbm extends StatelessWidget {
 
   const ClaseBotoneraAbm({
     super.key,
+    this.bConCopiar = false,
     required this.esHabilitado,
     required this.funcAccion,
     required this.sIdioma,
   });
+
+  /// true si el formulario ofrece el botón Copiar (copia los datos de un ejercicio y una sucursal a otro): va a la IZQUIERDA de Agregar y solo lo declaran las pantallas
+  /// que tienen funcCopiar (Plan de Cuentas y Cuentas Asignadas).
+  final bool bConCopiar;
 
   /// Devuelve true si el botón debe estar habilitado en el estado actual.
   final bool Function(EnumBotonAbm oBoton) esHabilitado;
@@ -1384,6 +1493,7 @@ class ClaseBotoneraAbm extends StatelessWidget {
   static const Set<EnumBotonAbm> _setBotonesEdicion = <EnumBotonAbm>{
     EnumBotonAbm.agregar,
     EnumBotonAbm.borrar,
+    EnumBotonAbm.copiar,
     EnumBotonAbm.modificar,
     EnumBotonAbm.grabar,
     EnumBotonAbm.cancelar,
@@ -1394,11 +1504,19 @@ class ClaseBotoneraAbm extends StatelessWidget {
       !_setBotonesEdicion.contains(oBoton)
       || ClasePermisos.puedeEditar(ClaseSesion.getPais());
 
+  /// Botones que se dibujan, en el orden del recorrido del foco: el Copiar (cuando el formulario lo declara) va a la IZQUIERDA de Agregar y el resto sigue el orden fijo
+  /// de _listOrden (así Grabar sigue antes que Cancelar, regla 29 de 00_03_01_ABMs).
+  List<EnumBotonAbm> _getListBotones() => <EnumBotonAbm>[
+    if (bConCopiar) EnumBotonAbm.copiar,
+    ..._listOrden,
+  ];
+
   String _getEtiqueta(EnumBotonAbm oBoton) {
     switch (oBoton) {
       case EnumBotonAbm.agregar:   return ClaseIdiomas.getTexto('abmAgregar', sIdioma);
       case EnumBotonAbm.borrar:    return ClaseIdiomas.getTexto('abmBorrar', sIdioma);
       case EnumBotonAbm.cancelar:  return ClaseIdiomas.getTexto('abmCancelar', sIdioma);
+      case EnumBotonAbm.copiar:    return ClaseIdiomas.getTexto('abmCopiar', sIdioma);
       case EnumBotonAbm.encontrar: return ClaseIdiomas.getTexto('abmEncontrar', sIdioma);
       case EnumBotonAbm.fin:       return ClaseIdiomas.getTexto('abmFin', sIdioma);
       case EnumBotonAbm.grabar:    return ClaseIdiomas.getTexto('abmGrabar', sIdioma);
@@ -1412,6 +1530,7 @@ class ClaseBotoneraAbm extends StatelessWidget {
       case EnumBotonAbm.agregar:   return Icons.add_circle_outline;
       case EnumBotonAbm.borrar:    return Icons.delete_outline;
       case EnumBotonAbm.cancelar:  return Icons.cancel_outlined;
+      case EnumBotonAbm.copiar:    return Icons.copy_outlined;
       case EnumBotonAbm.encontrar: return Icons.search;
       case EnumBotonAbm.fin:       return Icons.exit_to_app;
       case EnumBotonAbm.grabar:    return Icons.save_outlined;
@@ -1421,6 +1540,7 @@ class ClaseBotoneraAbm extends StatelessWidget {
 
   @override
   Widget build(BuildContext oContexto) {
+    final List<EnumBotonAbm> listBotones = _getListBotones();
     return Padding(
       padding : const EdgeInsets.symmetric(
         horizontal : ClaseGenEspacios.dEspacio16,
@@ -1429,9 +1549,9 @@ class ClaseBotoneraAbm extends StatelessWidget {
       child : Row(
         mainAxisAlignment : MainAxisAlignment.center,
         children : <Widget>[
-          for (int i = 0; i < _listOrden.length; i++) ...<Widget>[
+          for (int i = 0; i < listBotones.length; i++) ...<Widget>[
             if (i > 0) const SizedBox(width: ClaseGenEspacios.dEspacio08),
-            _construirBoton(_listOrden[i], oContexto),
+            _construirBoton(listBotones[i], oContexto),
           ],
         ],
       ),

@@ -69,9 +69,10 @@ abstract final class ClaseTimbradosComun {
   }
 
   /// Los campos de un timbrado de PROVEEDOR sin el Proveedor (cada consumidor agrega el suyo): N° de timbrado, Fecha de inicio, Fecha de fin, Medio de generación y las seis
-  /// afectaciones (Sí/No), con las mismas etiquetas, anchos y validaciones que la pantalla Timbrados de Proveedores. Los usan esa pantalla (que antepone el campo Proveedor) y el
-  /// alta rápida desde Archivo Compras (ver ClaseCompras._agregarTimbrado), así las dos vistas muestran lo mismo y validan con las mismas reglas.
-  static List<ClaseCampoAbm> crearCamposProveedor(String sIdioma) {
+  /// afectaciones (Sí/No), con las mismas etiquetas, anchos y validaciones que la pantalla Timbrados de Proveedores. Los usan esa pantalla (que antepone el campo Proveedor), el
+  /// alta rápida desde Archivo Compras (ver ClaseCompras._agregarTimbrado) y el alta rápida desde Retenciones a Clientes (que pide «Afecta a Retenciones» = Sí por defecto con
+  /// sAfectaRetencionDefecto), así las vistas muestran lo mismo y validan con las mismas reglas.
+  static List<ClaseCampoAbm> crearCamposProveedor(String sIdioma, {String sAfectaRetencionDefecto = ClaseSiNo.no}) {
     return <ClaseCampoAbm>[
       // 1. Número de Timbrado.
       ClaseCampoAbm(
@@ -172,7 +173,7 @@ abstract final class ClaseTimbradosComun {
         sClave           : 'afectaRetencion',
         sEtiqueta        : ClaseIdiomas.getTexto('timAfectaRetencion', sIdioma),
         sEtiquetaGrilla  : ClaseIdiomas.getTexto('timGrillaAfectaRetencion', sIdioma),
-        sValorDefecto    : ClaseSiNo.no,
+        sValorDefecto    : sAfectaRetencionDefecto,
       ),
     ];
   }
@@ -199,6 +200,59 @@ abstract final class ClaseTimbradosComun {
     final DateTime fFin = funcParsearFecha((oTimbrado['fechaFin'] ?? '').toString()) ?? getFechaFinPorDefecto();
     if (fFecha.isAfter(DateTime(fFin.year, fFin.month, fFin.day))) return false;
     return true;
+  }
+
+  /// Un timbrado es de retenciones cuando AFECTA A RETENCIONES: TIM_AFERET = 'T' en la base (la API lo devuelve como 'afectaRetencion' = 'S'). Punto único de la regla: la
+  /// búsqueda asistida del Timbrado N° de Retenciones a Clientes lista solo estos timbrados (junto con el estado activo y la vigencia) y al grabar se rechaza cualquier otro.
+  static bool esDeRetencion(Map<String, dynamic> oTimbrado) =>
+      (oTimbrado['afectaRetencion'] ?? ClaseSiNo.no).toString().trim().toUpperCase() == ClaseSiNo.si;
+
+  /// Timbrados que se pueden usar en una retención: ACTIVOS (estado 'A'), que AFECTAN A RETENCIONES (esDeRetencion) y VIGENTES en la fecha de la retención
+  /// (esVigenteEnFecha). Los devuelve ordenados por fecha de inicio descendente y luego por número: es la lista de la búsqueda asistida del Timbrado N° de Retenciones a
+  /// Clientes (timbrados de proveedores) y de Retenciones a Proveedores (timbrados propios). Con la fecha vacía o nula ninguno es elegible (esVigenteEnFecha devuelve false).
+  static List<Map<String, dynamic>> listDeRetencionVigentes(List<Map<String, dynamic>> listTimbrados, DateTime? fFecha) {
+    final List<Map<String, dynamic>> listFiltrados = listTimbrados.where((Map<String, dynamic> o) =>
+        (o['estado'] ?? 'A').toString() == 'A' && esDeRetencion(o) && esVigenteEnFecha(o, fFecha)).toList();
+    listFiltrados.sort((Map<String, dynamic> oA, Map<String, dynamic> oB) {
+      final DateTime? fInicioA = funcParsearFecha((oA['fechaInicio'] ?? '').toString());
+      final DateTime? fInicioB = funcParsearFecha((oB['fechaInicio'] ?? '').toString());
+      if (fInicioA != null && fInicioB != null) {
+        final int iOrden = fInicioB.compareTo(fInicioA);
+        if (iOrden != 0) return iOrden;
+      }
+      return (oA['numero'] ?? '').toString().compareTo((oB['numero'] ?? '').toString());
+    });
+    return listFiltrados;
+  }
+
+  /// Timbrados ACTIVOS cuyo número coincide con el escrito: por defecto SOLO los que afectan a retenciones (la resolución del Timbrado N° de la cabecera de las dos
+  /// pantallas de retenciones: la vigencia que se muestra, la ambigüedad y el identificador que viaja al backend). Con bSoloDeRetencion: false devuelve también los demás,
+  /// para distinguir al grabar «el Timbrado N° no existe» de «el Timbrado N° no afecta a las retenciones».
+  static List<Map<String, dynamic>> listDeRetencionPorNumero(List<Map<String, dynamic>> listTimbrados, String sNumero, {bool bSoloDeRetencion = true}) {
+    final String sClave = sNumero.trim();
+    if (sClave.isEmpty) return <Map<String, dynamic>>[];
+    return listTimbrados.where((Map<String, dynamic> o) =>
+        (o['estado'] ?? 'A').toString() == 'A' &&
+        (o['numero'] ?? '').toString().trim() == sClave &&
+        (!bSoloDeRetencion || esDeRetencion(o))).toList();
+  }
+
+  /// Etiqueta visible de un timbrado en las búsquedas asistidas: el número y su vigencia traducida ('00123456 - Vigente desde 01/01/2026 - Vigente hasta 31/12/2026'; sin Fecha de
+  /// fin, solo 'Vigente desde', como en los Documentos Electrónicos). Con bConProveedor se intercala el nombre del proveedor después del número ('00123456 - PROVEEDOR S.A. -
+  /// Vigente desde …'): la búsqueda del Timbrado N° de Retenciones a Clientes lista los timbrados de TODOS los proveedores y así se distingue uno de otro. Punto único de la
+  /// etiqueta (Archivo Compras y Retenciones a Clientes); las claves de la vigencia viven en idiomas_catalogos.dart (catVigenteDesde / catVigenteHasta), compartidas por las dos.
+  static String getEtiquetaTimbrado(Map<String, dynamic> oTimbrado, String sIdioma, {bool bConProveedor = false}) {
+    final String sNumero    = (oTimbrado['numero']          ?? '').toString().trim();
+    final String sProveedor = (oTimbrado['proveedorNombre'] ?? '').toString().trim();
+    final String sInicio    = (oTimbrado['fechaInicio']     ?? '').toString().trim();
+    final String sFin       = (oTimbrado['fechaFin']        ?? '').toString().trim();
+    final List<String> listPartes = <String>[
+      sNumero,
+      if (bConProveedor && sProveedor.isNotEmpty) sProveedor,
+      if (sInicio.isNotEmpty) '${ClaseIdiomas.getTexto('catVigenteDesde', sIdioma)} $sInicio',
+      if (sFin.isNotEmpty)    '${ClaseIdiomas.getTexto('catVigenteHasta', sIdioma)} $sFin',
+    ];
+    return listPartes.join(' - ');
   }
 
   /// Validación cruzada del registro completo, común a Timbrados Propios y Timbrados de Proveedores.

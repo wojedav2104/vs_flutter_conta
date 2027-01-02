@@ -17,6 +17,14 @@ class ContaService {
 
   Dio get _oDio => oAuth.oDio;
 
+  /// Mensaje del error de la última lectura (los catálogos de _listar, listarEmpresas y listarCuentas): null si la última lectura salió bien. Las lecturas devuelven una
+  /// lista vacía cuando la API falla, así que la pantalla consulta getUltimoError() para no confundir «no hay registros» con «la consulta falló» (modelo FoxPro: null=OK).
+  String? _sUltimoError;
+
+  /// Mensaje del error de la última lectura (null si la última lectura salió bien): el texto del servidor o la clave de ClaseIdiomas 'srvErrorComunicacion', que la
+  /// pantalla traduce al mostrar con ClaseIdiomas.getTexto().
+  String? getUltimoError() => _sUltimoError;
+
   // ── Catálogos de solo lectura ────────────────────────────────
 
   Future<List<Map<String, dynamic>>> listarPaises()        => _listar('/conta/paises');
@@ -28,8 +36,10 @@ class ContaService {
   Future<List<Map<String, dynamic>>> _listar(String sPath) async {
     try {
       final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>(sPath, options: await _opcionesConAuth());
+      _sUltimoError = null;
       return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
-    } on DioException {
+    } on DioException catch (oError) {
+      _sUltimoError = _mensajeError(oError);
       return <Map<String, dynamic>>[];
     }
   }
@@ -39,8 +49,10 @@ class ContaService {
   Future<List<Map<String, dynamic>>> listarEmpresas() async {
     try {
       final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/empresa', options: await _opcionesConAuth());
+      _sUltimoError = null;
       return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
-    } on DioException {
+    } on DioException catch (oError) {
+      _sUltimoError = _mensajeError(oError);
       return <Map<String, dynamic>>[];
     }
   }
@@ -231,8 +243,12 @@ class ContaService {
         '/conta/cuentas?ejercicio=$ejercicio&sucursal=$sucursal',
         options: await _opcionesConAuth(),
       );
+      _sUltimoError = null;
       return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
-    } on DioException { return <Map<String, dynamic>>[]; }
+    } on DioException catch (oError) {
+      _sUltimoError = _mensajeError(oError);
+      return <Map<String, dynamic>>[];
+    }
   }
 
   Future<String?> grabarCuenta(Map<String, dynamic> mapDatos) async {
@@ -245,6 +261,25 @@ class ContaService {
   Future<String?> borrarCuenta(int iServidor, int iIdentificador) async {
     try {
       await _oDio.delete<void>('/conta/cuentas/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  /// Copia el Plan de Cuentas del ejercicio y la sucursal de origen al ejercicio y la sucursal de destino (el botón Copiar del Plan de Cuentas): POST /conta/cuentas/copiar.
+  /// Las cuentas se copian con su árbol (principal y alternativo) y sus nombres; el destino tiene que estar vacío. Devuelve null si la copia se hizo o el mensaje de la API.
+  Future<String?> copiarCuentas({
+    required int iEjercicioDestino,
+    required int iEjercicioOrigen,
+    required int iSucursalDestino,
+    required int iSucursalOrigen,
+  }) async {
+    try {
+      await _oDio.post<void>('/conta/cuentas/copiar', data: <String, dynamic>{
+        'ejercicioDestino' : iEjercicioDestino,
+        'ejercicioOrigen'  : iEjercicioOrigen,
+        'sucursalDestino'  : iSucursalDestino,
+        'sucursalOrigen'   : iSucursalOrigen,
+      }, options: await _opcionesConAuth());
       return null;
     } on DioException catch (oError) { return _mensajeError(oError); }
   }
@@ -268,6 +303,26 @@ class ContaService {
   Future<String?> borrarCuentaAsignada(int iServidor, int iIdentificador) async {
     try {
       await _oDio.delete<void>('/conta/cuentas-asignadas/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  /// Copia las Cuentas Asignadas del ejercicio y la sucursal de origen al ejercicio y la sucursal de destino (el botón Copiar de Cuentas Asignadas): POST
+  /// /conta/cuentas-asignadas/copiar. Las 33 cuentas se traducen al Plan de Cuentas del destino (misma cuenta y subcuenta), así que el Plan del destino tiene que existir; el
+  /// registro de destino no puede existir. Devuelve null si la copia se hizo o el mensaje de la API.
+  Future<String?> copiarCuentasAsignadas({
+    required int iEjercicioDestino,
+    required int iEjercicioOrigen,
+    required int iSucursalDestino,
+    required int iSucursalOrigen,
+  }) async {
+    try {
+      await _oDio.post<void>('/conta/cuentas-asignadas/copiar', data: <String, dynamic>{
+        'ejercicioDestino' : iEjercicioDestino,
+        'ejercicioOrigen'  : iEjercicioOrigen,
+        'sucursalDestino'  : iSucursalDestino,
+        'sucursalOrigen'   : iSucursalOrigen,
+      }, options: await _opcionesConAuth());
       return null;
     } on DioException catch (oError) { return _mensajeError(oError); }
   }
@@ -353,6 +408,75 @@ class ContaService {
   Future<String?> borrarVenta(int iServidor, int iIdentificador) async {
     try {
       await _oDio.delete<void>('/conta/ventas/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  // ── Retenciones a Clientes (Cabecera + Detalle) ─────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarRetencionesClientes() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/retenciones-clientes', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarRetencionCliente(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/retenciones-clientes', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarRetencionCliente(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/retenciones-clientes/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  // ── Retenciones a Proveedores (Cabecera + Detalle) ──────────────────────
+
+  Future<List<Map<String, dynamic>>> listarRetencionesProveedores() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/retenciones-proveedores', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarRetencionProveedor(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/retenciones-proveedores', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarRetencionProveedor(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/retenciones-proveedores/$iServidor/$iIdentificador', options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  // ── Cobranzas (Cabecera + Detalle) ──────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> listarCobranzas() async {
+    try {
+      final Response<List<dynamic>> oResp = await _oDio.get<List<dynamic>>('/conta/cobranzas', options: await _opcionesConAuth());
+      return (oResp.data ?? <dynamic>[]).cast<Map<String, dynamic>>();
+    } on DioException { return <Map<String, dynamic>>[]; }
+  }
+
+  Future<String?> grabarCobranza(Map<String, dynamic> mapDatos) async {
+    try {
+      await _oDio.post<void>('/conta/cobranzas', data: mapDatos, options: await _opcionesConAuth());
+      return null;
+    } on DioException catch (oError) { return _mensajeError(oError); }
+  }
+
+  Future<String?> borrarCobranza(int iServidor, int iIdentificador) async {
+    try {
+      await _oDio.delete<void>('/conta/cobranzas/$iServidor/$iIdentificador', options: await _opcionesConAuth());
       return null;
     } on DioException catch (oError) { return _mensajeError(oError); }
   }

@@ -6,33 +6,93 @@ Nota 2: Más adelante, cuando tengamos conexión con la Base de Datos, el usuari
 
 Nota 3: El formato de los números de cuenta es: 9.99.99.99.99 pero no es necesario que complete todos los dígitos hasta el final. Números de cuenta válidos son: 1, 1.01, 1.01.04, 2.03.05.17
 
-Los campos de esta tabla son:
+Los campos de esta tabla son (33 cuentas en 7 pestañas; ver la NOTA 5 del 30-dic-2026 al final). Validación de todas las cuentas: la de la Nota 4 (búsqueda asistida: solo las cuentas asentables del Plan del ejercicio y la sucursal del registro).
+
+Identificación del registro:
 - Ejercicio contable (numérico, 4, máscara de entrada: "9.999", obligatorio). Validación: El año debe ser igual o mayor a 2020 y menor o igual al año actual
 - Sucursal (carácter, 44, "Código y Nombre de la sucursal", obligatorio). 
-- Caja (carácter, 58, "Número de la cuenta Caja", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- I.V.A Crédito Fiscal 10% (carácter, 58, "Número de la cuenta I.V.A Crédito Fiscal 10%", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- I.V.A Crédito Fiscal 5% (carácter, 58, "Número de la cuenta I.V.A Crédito Fiscal 5%", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- I.V.A Débito Fiscal 10% (carácter, 58, "Número de la cuenta I.V.A Débito Fiscal 10%", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- I.V.A Débito Fiscal 5% (carácter, 58, "Número de la cuenta I.V.A Débito Fiscal 5%", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Mercaderías Exentas (carácter, 58, "Número de la cuenta Mercaderías Exentas", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Mercaderías Gravadas 10% (carácter, 58, "Número de la cuenta Mercaderías Gravadas 10%", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Mercaderías Gravadas 5% (carácter, 58, "Número de la cuenta Mercaderías Gravadas 5%", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Ventas Exentas (carácter, 58, "Número de la cuenta Ventas Exentas", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Ventas Gravadas 10% (carácter, 58, "Número de la cuenta Ventas Gravadas 10%", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Ventas Gravadas 5% (carácter, 58, "Número de la cuenta Ventas Gravadas 5%", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Debe en Ventas al contado (carácter, 58, "Número de la cuenta a poner en el Debe cuando es contado", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Debe en Ventas a crédito (carácter, 58, "Número de la cuenta a poner en el Debe cuando es crédito", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Haber en Compras al contado (carácter, 58, "Número de la cuenta a poner en el Haber cuando es contado", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Haber en Compras a crédito (carácter, 58, "Número de la cuenta a poner en el Haber cuando es crédito", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
-- Resultados del Ejercicio (carácter, 58, "Número de la cuenta Resultados del Ejercicio", opcional). Validación: Solamente se deben aceptar números que cumplen con el formato de números de cuenta
+
+Pestaña Compras:
+- I.V.A Crédito Fiscal 10% (carácter, 58, "Número de la cuenta I.V.A Crédito Fiscal 10%", opcional)
+- I.V.A Crédito Fiscal 5% (carácter, 58, "Número de la cuenta I.V.A Crédito Fiscal 5%", opcional)
+- Mercaderías Exentas (carácter, 58, "Número de la cuenta Mercaderías Exentas", opcional)
+- Mercaderías Gravadas 10% (carácter, 58, "Número de la cuenta Mercaderías Gravadas 10%", opcional)
+- Mercaderías Gravadas 5% (carácter, 58, "Número de la cuenta Mercaderías Gravadas 5%", opcional)
+- Haber en Compras al contado (carácter, 58, "Número de la cuenta a poner en el Haber cuando es contado", opcional)
+- Haber en Compras a crédito (carácter, 58, "Número de la cuenta a poner en el Haber cuando es crédito", opcional)
+
+Pestaña Ventas:
+- I.V.A Débito Fiscal 10% (carácter, 58, "Número de la cuenta I.V.A Débito Fiscal 10%", opcional)
+- I.V.A Débito Fiscal 5% (carácter, 58, "Número de la cuenta I.V.A Débito Fiscal 5%", opcional)
+- Ventas Exentas (carácter, 58, "Número de la cuenta Ventas Exentas", opcional)
+- Ventas Gravadas 10% (carácter, 58, "Número de la cuenta Ventas Gravadas 10%", opcional)
+- Ventas Gravadas 5% (carácter, 58, "Número de la cuenta Ventas Gravadas 5%", opcional)
+- Debe en Ventas al contado (carácter, 58, "Número de la cuenta a poner en el Debe cuando es contado", opcional)
+- Debe en Ventas a crédito (carácter, 58, "Número de la cuenta a poner en el Debe cuando es crédito", opcional)
+
+Pestaña Retenciones de los Clientes:
+- Retención I.V.A. Crédito Fiscal (carácter, 58, "Número de la cuenta Retención I.V.A. Crédito Fiscal", opcional)
+- Retención Renta (carácter, 58, "Número de la cuenta Retención Renta", opcional)
+- Retención Ley 3439/07 (carácter, 58, "Número de la cuenta Retención Ley 3439/07", opcional)
+- Haber en facturas al contado (carácter, 58, "Número de la cuenta a poner en el Haber en facturas al contado", opcional)
+- Haber en facturas a crédito (carácter, 58, "Número de la cuenta a poner en el Haber en facturas a crédito", opcional)
+
+Pestaña Retenciones a Proveedores:
+- Debe en facturas al contado (carácter, 58, "Número de la cuenta a poner en el Debe en facturas al contado", opcional)
+- Debe en facturas a crédito (carácter, 58, "Número de la cuenta a poner en el Debe en facturas a crédito", opcional)
+- I.V.A. Crédito Fiscal (carácter, 58, "Número de la cuenta I.V.A. Crédito Fiscal", opcional)
+- Retenciones de impuestos (carácter, 58, "Número de la cuenta Retenciones de impuestos", opcional)
+- Retención Renta, Debe en factura contado (carácter, 58, "Número de la cuenta a poner en el Debe por la Retención Renta en facturas al contado", opcional)
+- Retención Renta, Debe en factura crédito (carácter, 58, "Número de la cuenta a poner en el Debe por la Retención Renta en facturas a crédito", opcional)
+- Haber en Retención Renta (carácter, 58, "Número de la cuenta a poner en el Haber en la Retención Renta", opcional)
+- Haber. Artículo 10 de la Ley 125/91 (carácter, 58, "Número de la cuenta a poner en el Haber. Artículo 10 de la Ley 125/91", opcional)
+
+Pestaña Cobranzas:
+- Debe en Cobranzas (carácter, 58, "Número de la cuenta a poner en el Debe en las Cobranzas", opcional)
+- Haber en Cobranzas (carácter, 58, "Número de la cuenta a poner en el Haber en las Cobranzas", opcional)
+
+Pestaña Pagos:
+- Debe en Pagos (carácter, 58, "Número de la cuenta a poner en el Debe en los Pagos", opcional)
+- Haber en Pagos (carácter, 58, "Número de la cuenta a poner en el Haber en los Pagos", opcional)
+
+Pestaña Generales:
+- Caja (carácter, 58, "Número de la cuenta Caja", opcional)
+- Resultados del Ejercicio (carácter, 58, "Número de la cuenta Resultados del Ejercicio", opcional)
 
 Lo que está entre comillas debe mostrarse como "hint" del campo.
 
 Nota 4 (20-dic-2026): Implementación vigente con conexión a la Base de Datos (reemplaza la Nota 2 en todo lo relativo a escribir a mano los números de cuenta):
 - El ejercicio y la sucursal identifican al registro: no puede haber dos registros con el mismo ejercicio y la misma sucursal (UQ_CUENTAS_ASIG).
 - La sucursal se elige por búsqueda asistida (ENTER) entre las sucursales de la empresa; se guarda su identificador y se muestra "Código y Nombre de la sucursal".
-- Cada una de las 16 cuentas se elige por búsqueda asistida (ENTER) desde el Plan de Cuentas del ejercicio y la sucursal del registro; solo se ofrecen las cuentas asentables. Se guarda el identificador de la cuenta (0 = sin asignar) y se muestra su número y nombre.
+- Cada una de las 33 cuentas se elige por búsqueda asistida (ENTER) desde el Plan de Cuentas del ejercicio y la sucursal del registro; solo se ofrecen las cuentas asentables. Se guarda el identificador de la cuenta (0 = sin asignar) y se muestra su número y nombre.
 - Las cuentas se pueden repetir entre sí (por ejemplo, la misma cuenta para Caja y para Debe en Ventas al contado).
 - Debe haber al menos una cuenta asignada para poder grabar el registro.
-- La grilla lateral muestra solo Ejercicio y Sucursal; las 16 cuentas se ven en el formulario.
+- La grilla lateral muestra solo Ejercicio y Sucursal; las 33 cuentas se ven en el formulario.
 - Si el usuario cambia el ejercicio o la sucursal después de elegir cuentas, al grabar se avisa que esas cuentas no pertenecen al Plan del nuevo ejercicio/sucursal (hay que borrarlas con la X y volver a elegirlas).
+
+NOTA 5 (30-dic-2026): la tabla pasa de 16 a 33 cuentas (33 columnas CUA_IDE*, todas NOT NULL DEFAULT 0; 0 = sin asignar) y la pantalla pasa de una sola columna a 7 pestañas. El ejercicio y
+la sucursal quedan arriba, sin pestaña. Las 7 pestañas y sus cuentas (en el orden de los campos) son:
+
+- Compras: I.V.A Crédito Fiscal 10% (CUA_IDEIC1), I.V.A Crédito Fiscal 5% (CUA_IDEIC5), Mercaderías Exentas (CUA_IDEMEX), Mercaderías Gravadas 10% (CUA_IDEM10), Mercaderías
+  Gravadas 5% (CUA_IDEM05), Haber en Compras al contado (CUA_IDEHCO), Haber en Compras a crédito (CUA_IDEHCR).
+- Ventas: I.V.A Débito Fiscal 10% (CUA_IDEID1), I.V.A Débito Fiscal 5% (CUA_IDEID5), Ventas Exentas (CUA_IDEVEX), Ventas Gravadas 10% (CUA_IDEV10), Ventas Gravadas 5% (CUA_IDEV05),
+  Debe en Ventas al contado (CUA_IDEDCO), Debe en Ventas a crédito (CUA_IDEDCR).
+- Retenciones de los Clientes (nuevas): Retención I.V.A. Crédito Fiscal (CUA_IDERIC), Retención Renta (CUA_IDERRE), Retención Ley 3439/07 (CUA_IDELEY), Haber en facturas al contado
+  (CUA_IDEHFC), Haber en facturas a crédito (CUA_IDEHFR).
+- Retenciones a Proveedores (nuevas): Debe en facturas al contado (CUA_IDEDPC), Debe en facturas a crédito (CUA_IDEDPR), I.V.A. Crédito Fiscal (CUA_IDEPIC), Retenciones de
+  impuestos (CUA_IDEPRI), Retención Renta, Debe en factura contado (CUA_IDERRC), Retención Renta, Debe en factura crédito (CUA_IDERRR), Haber en Retención Renta (CUA_IDEHRR),
+  Haber. Artículo 10 de la Ley 125/91 (CUA_IDEA10).
+- Cobranzas (nuevas): Debe en Cobranzas (CUA_IDECOD), Haber en Cobranzas (CUA_IDECOH).
+- Pagos (nuevas): Debe en Pagos (CUA_IDEPAD), Haber en Pagos (CUA_IDEPAH).
+- Generales: Caja (CUA_IDECAJ), Resultados del Ejercicio (CUA_IDEREJ).
+
+Cuáles se usan hoy: 12 de las 16 históricas (las de Compras y Ventas, en ClaseComprasLogica y ClaseVentasLogica); Caja y Resultados del Ejercicio siguen sin uso y las 17 nuevas
+tampoco se usan todavía: se ven y se graban, pero ningún proceso las lee (21 cuentas pendientes de conectar). Al usuario solo se le muestra el nombre de la etiqueta de la cuenta (en el
+campo, "Código - Nombre"); a la API viaja el identificador de cada cuenta. Puntos únicos: `lib/opciones/tablas/cuentas_asignadas.dart` (`mapCuentasPorGrupo` = pestañas y cuentas en
+orden, `listClavesCuenta` = las 33 claves, `iAnchoEtiqueta` común por pestaña), `lib/generales/idiomas/idiomas_cuentas.dart` (claves `ctaGrupo*`, `cta<Cuenta>` y `ctaHint<Cuenta>`),
+`vs_api_firebird/lib/routes/conta_routes.dart` (`_listCuentasAsig`, 33 filas) y `lib/generales/basesdatos/cuentas_asignadas.txt` (tabla, vista, SP de 37 parámetros, 33
+`COMMENT ON COLUMN` y permisos). Los tenants con la estructura vieja (16 columnas) hay que parchearlos: ver la sección `/api/conta/cuentas-asignadas` de `vs_api_firebird/documentación/VPS.txt`; a la maestro le falta solo lo del script `lib/generales/basesdatos/cuentas_asignadas_parche_master.txt` (DEFAULT 0 de las 33 columnas y tres comentarios corregidos).
+
+NOTA (1-ene-2027) Botón Copiar: la pantalla tiene el botón Copiar en la botonera (a la izquierda de Agregar; regla 43 de `Documentación/00_03_01_ABMs.txt`), habilitado en modo consulta. Abre el diálogo «Copiar» (ClaseCopiarComun, `lib/generales/varios/copiar_comun.dart`) con el origen prellenado con el primer registro de la grilla (la lista viene ordenada por ejercicio descendente: es el ejercicio con datos más reciente) y pide la Sucursal destino y el Ejercicio destino. Al grabar llama a `POST /api/conta/cuentas-asignadas/copiar` (ClaseEstadoCuentasAsignadas._grabarCopiaCuentasAsignadas → ContaService.copiarCuentasAsignadas): las Cuentas Asignadas guardan el IDENTIFICADOR de cada cuenta (`CUA_IDE*` = `CUE_IDENTI`) y ese identificador es distinto en cada ejercicio y sucursal, así que la API traduce cada cuenta a la del MISMO número de cuenta y subcuenta del Plan de Cuentas del destino y la graba con `SP_CONTA_GRABAR_CUENTAS_ASIG` (identificador 0: lo asigna el trigger). Requisitos: el registro de destino no puede existir (uno por ejercicio y sucursal, `UQ_CUENTAS_ASIG`), el Plan del destino tiene que existir (primero se copia desde Plan de Cuentas con su botón Copiar) y cada cuenta traducida tiene que ser asentable en el destino; si falta alguna cuenta la API responde 400 con la lista de las cuentas que no están. Si la copia sale bien la grilla se recarga con el registro nuevo y se muestra el aviso `grabacionExitosa`.
+
+NOTA (31-dic-2026) — pestaña Retenciones a Proveedores en uso: con Retenciones a Proveedores conectada al backend (NOTA 31-dic-2026 de 02_04_01_Archivo_Retenciones_Proveedores), su asiento automático usa cinco de las ocho cuentas de la pestaña Retenciones a Proveedores: `retencionProveedorIvaCreditoFiscal` (Haber del Importe retenido del I.V.A.), `retencionRentaProveedorContado` o `retencionRentaProveedorCredito` (Haber del Importe retenido de renta, según la factura enlazada sea Factura Crédito o no) y `debeRetencionProveedorContado` o `debeRetencionProveedorCredito` (el Debe, por la suma de esos Haber, con el mismo criterio). Quedan asignadas sin uso todavía `retencionProveedorImpuestos`, `haberRetencionRentaProveedor` y `haberArticulo10Ley125` (la retención no tiene un importe para ellas). La regla vive en ClaseRetencionesProveedoresLogica.generarDetallesAsiento / getClaveCuentaRentaRetencion / getClaveCuentaDebeRetencion (`lib/opciones/archivos/retenciones_proveedores_logica.dart`).

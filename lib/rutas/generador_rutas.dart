@@ -4,7 +4,9 @@ import '../generales/preferencias/preferencias.dart';
 import '../generales/varios/pantalla_proximamente.dart';
 
 import '../opciones/archivos/asientos.dart';
+import '../opciones/archivos/cobranzas.dart';
 import '../opciones/archivos/compras.dart';
+import '../opciones/archivos/pagos.dart';
 import '../opciones/archivos/retenciones_clientes.dart';
 import '../opciones/archivos/retenciones_proveedores.dart';
 import '../opciones/archivos/ventas.dart';
@@ -103,10 +105,24 @@ Route<dynamic> funcGenerarRuta(
     );
   }
 
+  if (oConfiguracion.name == ClaseRutas.rutaCobranzas) {
+    return MaterialPageRoute<dynamic>(
+      settings : oConfiguracion,
+      builder  : (oContexto) => ClaseCobranzas(oPreferencias: oPreferencias),
+    );
+  }
+
   if (oConfiguracion.name == ClaseRutas.rutaCompras) {
     return MaterialPageRoute<dynamic>(
       settings : oConfiguracion,
       builder  : (oContexto) => ClaseCompras(oPreferencias: oPreferencias),
+    );
+  }
+
+  if (oConfiguracion.name == ClaseRutas.rutaPagos) {
+    return MaterialPageRoute<dynamic>(
+      settings : oConfiguracion,
+      builder  : (oContexto) => ClasePagos(oPreferencias: oPreferencias),
     );
   }
 
